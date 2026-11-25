@@ -365,18 +365,1824 @@ let system_effects =
 let syscall_path_log = Kernel_runtime_logging.log_path Log.info
 let syscall_unsupported_log = Kernel_runtime_logging.log_unsupported Log.warn
 
-let syscall_routes =
-  Kernel_syscall_providers.assemble
-    reg ret trace Guest.cstring syscall_path_log
-    filesystem_native filesystem_configure filesystem_perform
-    sysio_effects fd_effects events_effects wait_until process_call_effects
-    signal_call_effects system_effects network_effects network_native
-    mapping_effects mapping_state shared_maps shared_ranges
-    close_fd get_fd pipe_cap ebadf do_clone futex_effects Guest.sync_icache
-    nsys syscall_unsupported_log enosys
+(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)
+let (syscall_routes, syscall) =
+  let module Checked : sig
+    (* Generated from soma/kernel_routing_root.soma and its checked .exp; do not edit. *)
 
-let syscall =
-  Kernel_syscall_dispatch.dispatch_with syscall_routes Dispatch.classify Guest.high_base Guest.high_top
+    type __ = Obj.t
+
+
+    val __soma_brand_unit0 : < >
+
+
+    val __soma_brand_bool : < >
+
+
+    val __soma_brand_nat : < >
+
+
+    val __soma_brand_option : < >
+
+
+    val __soma_brand_prod : < >
+
+
+    val __soma_brand_list : < >
+
+
+    val __soma_brand_promise : < >
+
+
+    val __soma_brand_deferred : < >
+
+
+    val __soma_brand_reference : < >
+
+
+    val __soma_brand_exception_value : < >
+
+
+    val __soma_brand_ascii : < >
+
+
+    val __soma_brand_string : < >
+
+
+    val __soma_brand_callback : < >
+
+
+    val __soma_brand_vector : < >
+
+
+    val __soma_brand_text_buffer : < >
+
+
+    val __soma_brand_table : < >
+
+
+    val __soma_brand_triple : < >
+
+
+    val __soma_brand_progress : < >
+
+
+    val __soma_brand_program : < >
+    val __soma_brand_entry : < >
+
+
+    val __soma_brand_routes : < >
+
+    type file_node = Vfs.node
+
+    type terminal = Tty.t
+
+    type flow = Net.flow
+
+    type pipe =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe
+
+    type obj =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj
+
+    type okind =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind
+
+    type sock =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock
+
+    type epi =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi
+
+    type fd =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd
+
+    type 't wakeup = 't Lwt.u
+
+    type proc =
+      Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc
+
+    type thread =
+      Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread
+
+    type guest_cstring =
+      Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t
+
+    type seconds = float
+
+    type bytes = Bytes.t
+
+    type stack = Net.t
+
+    type 'f file_native = 'f Kernel_filesystem.filesystem_intrinsics
+
+    type network_native = Kernel_network.network_intrinsics
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f) file_completion =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f) Kernel_filesystem.filesystem_completion
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f, 'a) file_plan =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f, 'a) Kernel_filesystem.filesystem_action
+
+    type ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) io_plan =
+      ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) Kernel_sysio.action
+
+    type ('d, 'o, 'p, 's, 'f, 'a) fd_plan =
+      ('d, 'o, 'p, 's, 'f, 'a) Kernel_descriptor.descriptor_action
+
+    type ('p, 'o, 'h, 'e, 'c, 'm, 'a) event_plan =
+      ('p, 'o, 'h, 'e, 'c, 'm, 'a) Kernel_events.event_action
+
+    type ('p, 'o, 'h, 'e, 'c, 'm) event_program =
+      ('p, 'o, 'h, 'e, 'c, 'm) Kernel_events.event_program
+
+    type process_call = Kernel_process_calls.process_call
+
+    type ('p, 't, 'i) signal_plan = ('p, 't, 'i) Kernel_signal_calls.action
+
+    type 'f system_plan = 'f Kernel_system.action
+
+    type ('p, 'o, 'k, 'b, 'f, 'n, 'q, 's) network_plan =
+      ('p, 'o, 'k, 'b, 'f, 'n, 'q, 's) Kernel_network.network_action
+
+    type 'n mapping_plan = 'n Kernel_mapping.mapping_action
+
+    type map_state = Kernel_mapping.mapping_state
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f) file_effects =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f) Kernel_filesystem.NativeBindings.effects
+
+    type ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) io_effects =
+      ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) Kernel_sysio.NativeBindings.effects
+
+    type ('p, 't, 'i) signal_effects = ('p, 't, 'i) Kernel_signal_calls.effects
+
+    type 'f system_effects = 'f Kernel_system.operations
+
+    type ('p, 'o, 'k, 'b, 'f, 'n, 's) network_effects =
+      ('p, 'o, 'k, 'b, 'f, 'n, 's) Kernel_network.NativeBindings.effects
+
+    type 'n mapping_effects = 'n Kernel_mapping.effects
+
+    type ('t, 'w) futex_effects = ('t, 'w) Kernel_wait.futex_operations
+
+    type fd_factory =
+      Soma_callable_bdff5029ba525e9f67c0e4f446260ef071e0f0509bc5137aeb2d3ec7b9d1fb11.t
+
+    type event_factory =
+      Soma_callable_97335ce7aabf279f4428be8e41d202953359399cfd4715122b3d7a956452c7aa.t
+
+    type wait_factory =
+      Soma_callable_a4361c0e8d885e53ad2c91878f293be63e4a961ac4adbb4e0ed70ecff02148a8.t
+
+    type process_factory =
+      Soma_callable_7d2c46207a927dad561e39eb00c079ab79dff500a07524d60304463f8b308123.t
+
+    type kind =
+      Soma_enum_854a6f3355eaf7c1366a33c094086aaa4c0dbdfd1126645189b5aacf0852936b.t
+
+    type assembly_signature =
+      (thread -> int -> Uint63.t) -> (Uint63.t -> Uint63.t Soma_handles.promise)
+      -> bool Soma_handles.reference -> guest_cstring -> (proc -> thread ->
+      Uint63.t -> string -> unit) -> seconds file_native -> ((int -> Uint63.t) ->
+      (int -> string) -> (proc, thread, file_node, obj, (string, file_node)
+      Soma_effect.table, terminal, seconds) file_effects) -> ((proc, thread,
+      file_node, obj, (string, file_node) Soma_effect.table, terminal, seconds,
+      string) file_plan -> string) -> (thread -> (int -> Uint63.t) -> (proc, fd,
+      obj, file_node, (string * file_node) Soma_effect.vector option
+      Soma_handles.reference, (string * file_node) Soma_effect.vector, (string,
+      file_node) Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_effects) ->
+      fd_factory -> event_factory -> wait_factory -> process_factory -> ((int ->
+      Uint63.t) -> (proc, thread, unit -> unit) signal_effects) -> (thread ->
+      (int -> Uint63.t) -> seconds system_effects) -> (thread -> (int ->
+      Uint63.t) -> (proc, obj, sock, pipe, flow, stack, Soma_effect.text_buffer)
+      network_effects) -> network_native -> (proc -> file_node mapping_effects)
+      -> (proc -> map_state) -> (Uint63.t, (Uint63.t, Uint63.t, Uint63.t)
+      Soma_effect.triple list) Soma_effect.table -> (Uint63.t ->
+      ((Uint63.t * Uint63.t) * Uint63.t) list) -> (proc -> Uint63.t -> Uint63.t)
+      -> (proc -> Uint63.t -> fd option) -> Uint63.t -> Uint63.t -> (thread ->
+      Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t
+      Soma_handles.promise) -> ((int -> Uint63.t) -> (thread, unit wakeup)
+      futex_effects) -> (unit -> unit) -> (Uint63.t, unit) Soma_effect.table ->
+      (proc -> Uint63.t -> unit) -> Uint63.t -> (proc, thread, Uint63.t
+      Soma_handles.promise, (proc, thread, file_node, obj, (string, file_node)
+      Soma_effect.table, terminal, seconds, (proc, thread, file_node, obj,
+      (string, file_node) Soma_effect.table, terminal, seconds) file_completion)
+      file_plan, (proc, fd, obj, file_node, (string * file_node)
+      Soma_effect.vector option Soma_handles.reference, (string * file_node)
+      Soma_effect.vector, (string, file_node) Soma_effect.table, pipe,
+      Soma_effect.text_buffer option Soma_handles.reference,
+      Soma_effect.text_buffer, bytes) io_plan, (fd, obj, pipe, sock, flow,
+      Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi,
+      Uint63.t Soma_handles.reference, okind, Uint63.t) event_plan, (proc, obj,
+      (Uint63.t, epi) Soma_effect.table, epi, Uint63.t Soma_handles.reference,
+      okind, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind) event_program) event_plan, process_call,
+      (proc, thread, unit -> unit) signal_plan, seconds system_plan, (proc, obj,
+      sock, pipe, flow, stack, Uint63.t Soma_handles.promise,
+      Soma_effect.text_buffer) network_plan, file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t
+
+    type route_type =
+      (proc, thread, Uint63.t Soma_handles.promise, (proc, thread, file_node,
+      obj, (string, file_node) Soma_effect.table, terminal, seconds, (proc,
+      thread, file_node, obj, (string, file_node) Soma_effect.table, terminal,
+      seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd, obj,
+      pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+      event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+      event_program) event_plan, process_call, (proc, thread, unit -> unit)
+      signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+      Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+      file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t
+
+    val assemble : (unit, assembly_signature) Soma_effect.callback
+
+    type registers_type = thread -> int -> Uint63.t
+
+    val registers : (unit, registers_type) Soma_effect.callback
+
+    type returned_type = Uint63.t -> Uint63.t Soma_handles.promise
+
+    val returned : (unit, returned_type) Soma_effect.callback
+
+    type tracing_type = bool Soma_handles.reference
+
+    val tracing : (unit, tracing_type) Soma_effect.callback
+
+    type cstring_type = guest_cstring
+
+    val cstring : (unit, cstring_type) Soma_effect.callback
+
+    type path_log_type = proc -> thread -> Uint63.t -> string -> unit
+
+    val path_log : (unit, path_log_type) Soma_effect.callback
+
+    type files_type = seconds file_native
+
+    val files : (unit, files_type) Soma_effect.callback
+
+    type file_config_type =
+      (int -> Uint63.t) -> (int -> string) -> (proc, thread, file_node, obj,
+      (string, file_node) Soma_effect.table, terminal, seconds) file_effects
+
+    val file_config : (unit, file_config_type) Soma_effect.callback
+
+    type file_perform_type =
+      (proc, thread, file_node, obj, (string, file_node) Soma_effect.table,
+      terminal, seconds, string) file_plan -> string
+
+    val file_perform : (unit, file_perform_type) Soma_effect.callback
+
+    type io_config_type =
+      thread -> (int -> Uint63.t) -> (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_effects
+
+    val io_config : (unit, io_config_type) Soma_effect.callback
+
+    type fd_config_type = fd_factory
+
+    val fd_config : (unit, fd_config_type) Soma_effect.callback
+
+    type event_config_type = event_factory
+
+    val event_config : (unit, event_config_type) Soma_effect.callback
+
+    type wait_type = wait_factory
+
+    val wait : (unit, wait_type) Soma_effect.callback
+
+    type process_config_type = process_factory
+
+    val process_config : (unit, process_config_type) Soma_effect.callback
+
+    type signal_config_type =
+      (int -> Uint63.t) -> (proc, thread, unit -> unit) signal_effects
+
+    val signal_config : (unit, signal_config_type) Soma_effect.callback
+
+    type system_config_type =
+      thread -> (int -> Uint63.t) -> seconds system_effects
+
+    val system_config : (unit, system_config_type) Soma_effect.callback
+
+    type network_config_type =
+      thread -> (int -> Uint63.t) -> (proc, obj, sock, pipe, flow, stack,
+      Soma_effect.text_buffer) network_effects
+
+    val network_config : (unit, network_config_type) Soma_effect.callback
+
+    type network_type = network_native
+
+    val network : (unit, network_type) Soma_effect.callback
+
+    type mapping_config_type = proc -> file_node mapping_effects
+
+    val mapping_config : (unit, mapping_config_type) Soma_effect.callback
+
+    type mapping_state_type = proc -> map_state
+
+    val mapping_state : (unit, mapping_state_type) Soma_effect.callback
+
+    type maps_type =
+      (Uint63.t, (Uint63.t, Uint63.t, Uint63.t) Soma_effect.triple list)
+      Soma_effect.table
+
+    val maps : (unit, maps_type) Soma_effect.callback
+
+    type ranges_type = Uint63.t -> ((Uint63.t * Uint63.t) * Uint63.t) list
+
+    val ranges : (unit, ranges_type) Soma_effect.callback
+
+    type close_type = proc -> Uint63.t -> Uint63.t
+
+    val close : (unit, close_type) Soma_effect.callback
+
+    type descriptor_type = proc -> Uint63.t -> fd option
+
+    val descriptor : (unit, descriptor_type) Soma_effect.callback
+
+    type capacity_type = Uint63.t
+
+    val capacity : (unit, capacity_type) Soma_effect.callback
+
+    type bad_descriptor_type = Uint63.t
+
+    val bad_descriptor : (unit, bad_descriptor_type) Soma_effect.callback
+
+    type clone_type =
+      thread -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t ->
+      Uint63.t Soma_handles.promise
+
+    val clone : (unit, clone_type) Soma_effect.callback
+
+    type futex_type = (int -> Uint63.t) -> (thread, unit wakeup) futex_effects
+
+    val futex : (unit, futex_type) Soma_effect.callback
+
+    type synchronize_type = unit -> unit
+
+    val synchronize : (unit, synchronize_type) Soma_effect.callback
+
+    type unsupported_type = (Uint63.t, unit) Soma_effect.table
+
+    val unsupported : (unit, unsupported_type) Soma_effect.callback
+
+    type unsupported_log_type = proc -> Uint63.t -> unit
+
+    val unsupported_log : (unit, unsupported_log_type) Soma_effect.callback
+
+    type unsupported_number_type = Uint63.t
+
+    val unsupported_number : (unit, unsupported_number_type) Soma_effect.callback
+
+    val classify :
+      (unit, Uint63.t -> (int -> Uint63.t) -> Uint63.t -> kind)
+      Soma_effect.callback
+
+    val high_base : (unit, Uint63.t) Soma_effect.callback
+
+    val high_top : (unit, Uint63.t) Soma_effect.callback
+
+    val dispatch :
+      (unit, route_type -> (Uint63.t -> (int -> Uint63.t) -> Uint63.t -> kind) ->
+      Uint63.t -> Uint63.t -> thread -> Uint63.t -> Uint63.t
+      Soma_handles.promise) Soma_effect.callback
+
+    val body :
+      ((proc, thread, Uint63.t Soma_handles.promise, (proc, thread, file_node,
+      obj, (string, file_node) Soma_effect.table, terminal, seconds, (proc,
+      thread, file_node, obj, (string, file_node) Soma_effect.table, terminal,
+      seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd, obj,
+      pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+      event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+      event_program) event_plan, process_call, (proc, thread, unit -> unit)
+      signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+      Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+      file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t * (thread
+      -> Uint63.t -> Uint63.t Soma_handles.promise)) Soma_effect.entry
+
+    val soma_main :
+      unit -> ((proc, thread, Uint63.t Soma_handles.promise, (proc, thread,
+      file_node, obj, (string, file_node) Soma_effect.table, terminal, seconds,
+      (proc, thread, file_node, obj, (string, file_node) Soma_effect.table,
+      terminal, seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd, obj,
+      pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+      event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+      event_program) event_plan, process_call, (proc, thread, unit -> unit)
+      signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+      Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+      file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t * (thread
+      -> Uint63.t -> Uint63.t Soma_handles.promise)) Soma_effect.entry
+
+  end = struct
+    module Kernel_routing_root_bindings = struct
+      (* Generated by Soma (toplevel/somaOcamlBindings.ml). *)
+      (* Each value that a .definition declares, at its declared type. *)
+
+      (* native kernel_syscall_support_native.store_error *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_73746f72655f6572726f72 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> Uint63.t -> unit) =
+        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) value -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.serr <- value)
+
+      (* native kernel_syscall_support_native.read_cstring *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_726561645f63737472696e67 : ((Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t) * ((Soma_nat.nat option) * (Uint63.t))) -> (string) =
+        fun (a0, (a1, a2)) -> a0 ?max:a1 a2
+
+      (* native kernel_syscall_support_native.other_view *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_6f746865725f76696577 : (unit) -> (Kernel_socket.socket_view) =
+        fun a0 -> Kernel_socket.Socket_other
+
+      (* native kernel_syscall_support_native.perform_option *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_706572666f726d5f6f7074696f6e : (unit) -> ((Uint63.t) Soma_callable_f31aefb71ca521fa901e6742cd24c1e5b8b8d1acfcdef5342e8581481877dbae.t) =
+        fun a0 -> Kernel_socket_runtime.perform
+
+      (* native kernel_syscall_support_native.choose_socket *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_63686f6f73655f736f636b6574 : 'r. (unit) -> ((unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (Uint63.t -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> 'r) -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind -> 'r) =
+        fun a0 -> (fun handler0 handler1 handler2 handler3 handler4 handler5 handler6 handler7 handler8 handler9 handler10 handler11 handler12 value -> match value with | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Reg _ -> handler0 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Dirh _ -> handler1 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Tty _ -> handler2 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.PipeR _ -> handler3 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.PipeW _ -> handler4 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Sockpair { creator_pid = payload0; _ } -> handler5 payload0 | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Event _ -> handler6 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Epoll _ -> handler7 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Timer _ -> handler8 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Null -> handler9 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Zero -> handler10 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Rand -> handler11 () | Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Sock payload0 -> handler12 payload0)
+
+      (* native kernel_syscall_support_native.read_ref *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_726561645f726566 : 'a. (unit) -> ('a Soma_handles.reference -> 'a) =
+        fun a0 -> Stdlib.( ! )
+
+      (* native kernel_syscall_support_native.execute_path *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_657865637574655f70617468 : (unit) -> (Kernel_envelope.path_effects -> Uint63.t -> string) =
+        fun a0 -> Kernel_envelope.path_arg
+
+      (* native kernel_syscall_support_native.get_option *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_6765745f6f7074696f6e : (unit) -> (Kernel_socket.socket_view -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> (Uint63.t) Kernel_socket.socket_action) =
+        fun a0 -> Kernel_socket.get_option
+
+      (* native kernel_syscall_support_native.is_missing_noop *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_69735f6d697373696e675f6e6f6f70 : (Kernel_envelope.noop_role) -> (bool) =
+        fun a0 -> match a0 with Kernel_envelope.Noop_missing -> true | _ -> false
+
+      (* native kernel_syscall_support_native.unimplemented *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_756e696d706c656d656e746564 : (unit) -> (Kernel_envelope.unknown_effects -> Uint63.t -> Uint63.t) =
+        fun a0 -> Kernel_envelope.unimplemented
+
+      (* native kernel_syscall_support_native.unknown_fields *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_756e6b6e6f776e5f6669656c6473 : ((unit -> bool) * ((unit -> unit) * (unit -> unit))) -> (Kernel_envelope.unknown_effects) =
+        fun (a0, (a1, a2)) -> ({ Kernel_envelope.mem = a0; Kernel_envelope.replace = a1; Kernel_envelope.warn = a2 } : Kernel_envelope.unknown_effects)
+
+      (* native kernel_syscall_support_native.socket_fields *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_736f636b65745f6669656c6473 : 'd 's. ((Soma_nat.nat -> Uint63.t) * ((Uint63.t -> 'd option) * ((('d, 's, ('d, 's, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) Soma_callable_69abf2f934d7265d19d3b40593a1adfe9e518131d6cc8cd182c1edf1a593b1e8.t) * (('s -> Uint63.t) * (('s -> Uint63.t) * ((Uint63.t -> Kernel_socket.socket_view) * ((Uint63.t -> Uint63.t -> Kernel_socket.socket_view) * ((unit -> Kernel_socket.socket_view) * ((unit -> Kernel_socket.socket_view) * ((Kernel_envelope.noop_role -> unit -> unit) * (('s -> unit -> unit) * (Kernel_socket.socket_view -> (unit -> unit) -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t)))))))))))) -> (('d, 's, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_effects) =
+        fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, (a8, (a9, (a10, a11))))))))))) -> ({ Kernel_envelope.arg = a0; Kernel_envelope.lookup = a1; Kernel_envelope.inspect = a2; Kernel_envelope.error = a3; Kernel_envelope.kind = a4; Kernel_envelope.pair = a5; Kernel_envelope.internet_view = a6; Kernel_envelope.missing = a7; Kernel_envelope.other_view = a8; Kernel_envelope.noop = a9; Kernel_envelope.clear = a10; Kernel_envelope.perform = a11 } : ('d, 's, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_effects)
+
+      (* native kernel_syscall_support_native.missing_view *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_6d697373696e675f76696577 : (unit) -> (Kernel_socket.socket_view) =
+        fun a0 -> Kernel_socket.Socket_missing
+
+      (* native kernel_syscall_support_native.path_fields *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_706174685f6669656c6473 : ((Soma_nat.nat -> Uint63.t) * ((Uint63.t -> string) * ((unit -> bool) * ((string -> unit) * (string -> string))))) -> (Kernel_envelope.path_effects) =
+        fun (a0, (a1, (a2, (a3, a4)))) -> ({ Kernel_envelope.path_arg_read = a0; Kernel_envelope.cstring = a1; Kernel_envelope.trace = a2; Kernel_envelope.info = a3; Kernel_envelope.expand = a4 } : Kernel_envelope.path_effects)
+
+      (* native kernel_syscall_support_native.socket_error *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_736f636b65745f6572726f72 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> Uint63.t) =
+        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.serr)
+
+      (* native kernel_syscall_support_native.perform_with *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_706572666f726d5f77697468 : (((Uint63.t) Soma_callable_f31aefb71ca521fa901e6742cd24c1e5b8b8d1acfcdef5342e8581481877dbae.t) * (((string -> Uint63.t option) option) * (((unit -> unit) option) * ((Uint63.t) Kernel_socket.socket_action)))) -> (Uint63.t) =
+        fun (a0, (a1, (a2, a3))) -> a0 ?parse:a1 ?clear_error:a2 a3
+
+      (* native kernel_syscall_support_native.object_kind *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_6f626a6563745f6b696e64 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) =
+        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.k)
+
+      (* native kernel_syscall_support_native.is_other_noop *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_69735f6f746865725f6e6f6f70 : (Kernel_envelope.noop_role) -> (bool) =
+        fun a0 -> match a0 with Kernel_envelope.Noop_other -> true | _ -> false
+
+      (* native kernel_syscall_support_native.descriptor_object *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_64657363726970746f725f6f626a656374 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj) =
+        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd) -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj)
+
+      (* native kernel_syscall_support_native.internet_view *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_696e7465726e65745f76696577 : ((Uint63.t) * (Uint63.t)) -> (Kernel_socket.socket_view) =
+        fun (a0, a1) -> Kernel_socket.Socket_internet (a0, a1)
+
+      (* native kernel_syscall_support_native.pair_view *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_706169725f76696577 : (Uint63.t) -> (Kernel_socket.socket_view) =
+        fun a0 -> Kernel_socket.Socket_pair a0
+
+      (* native kernel_syscall_support_native.socket_kind *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_736f636b65745f6b696e64 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> Uint63.t) =
+        fun a0 -> (fun (record : Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) -> record.Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.stype)
+
+      (* native kernel_syscall_support_native.label_inspector *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_6c6162656c5f696e73706563746f72 : (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd -> (Uint63.t -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) -> (unit -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_action) Soma_callable_69abf2f934d7265d19d3b40593a1adfe9e518131d6cc8cd182c1edf1a593b1e8.t) =
+        fun a0 -> (fun value0 ~pair:value1 ~internet:value2 ~other:value3 -> a0 value0 value1 value2 value3)
+
+      (* native kernel_syscall_support_native.borrow *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_626f72726f77 : 'a 'r. (unit) -> (('a, 'r) Soma_effect.callback -> 'a -> 'r) =
+        fun a0 -> Fun.id
+
+      (* native kernel_syscall_support_native.execute_socket *)
+      let soma_native_6b65726e656c5f73797363616c6c5f737570706f72745f6e6174697665_657865637574655f736f636b6574 : 'd 's. (unit) -> (('d, 's, Kernel_socket.socket_view, unit -> unit) Kernel_envelope.socket_effects -> Uint63.t) =
+        fun a0 -> Kernel_envelope.getsockopt_with
+
+      (* native kernel_syscall_providers_native.action_sigtimedwait *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73696774696d656477616974 : (unit) -> (unit -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigtimedwait
+
+      (* native kernel_syscall_providers_native.event_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6576656e745f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.NativeBindings.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action -> Uint63.t) =
+        fun a0 -> Kernel_events.native_perform
+
+      (* native kernel_syscall_providers_native.system_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_73797374656d5f72756e : (unit) -> ((float) Kernel_system.operations -> (float) Kernel_system.action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_system.run
+
+      (* native kernel_syscall_providers_native.action_bind *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f62696e64 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_bind
+
+      (* native kernel_syscall_providers_native.action_dup3 *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f64757033 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.duplicate_to
+
+      (* native kernel_syscall_providers_native.action_exit *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f65786974 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_exit
+
+      (* native kernel_syscall_providers_native.action_pipe *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f70697065 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_pipe
+
+      (* native kernel_syscall_providers_native.action_read *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f72656164 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_read
+
+      (* native kernel_syscall_providers_native.action_seek *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7365656b : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.seek
+
+      (* native kernel_syscall_providers_native.action_stat *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73746174 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_stat
+
+      (* native kernel_syscall_providers_native.action_sigaltstack *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736967616c74737461636b : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigaltstack
+
+      (* native kernel_syscall_providers_native.action_vector_io *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f766563746f725f696f : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_vector
+
+      (* native kernel_syscall_providers_native.expand_path *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_657870616e645f70617468 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> string -> (string -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.expand_path
+
+      (* native kernel_syscall_providers_native.action_sigaction *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736967616374696f6e : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigaction
+
+      (* native kernel_syscall_providers_native.action_unlink_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f756e6c696e6b5f6174 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_unlink
+
+      (* native kernel_syscall_providers_native.action_sigreturn *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73696772657475726e : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigreturn
+
+      (* native kernel_syscall_providers_native.signed32 *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_7369676e65643332 : (unit) -> (Uint63.t -> Uint63.t) =
+        fun a0 -> Kernel_policy.s32
+
+      (* native kernel_syscall_providers_native.remember *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_72656d656d626572 : (unit) -> ((Uint63.t, unit) Soma_effect.table -> Uint63.t -> unit -> unit) =
+        fun a0 -> Hashtbl.replace
+
+      (* native kernel_syscall_providers_native.action_message_io *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6d6573736167655f696f : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_message_io
+
+      (* native kernel_syscall_providers_native.events_with *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6576656e74735f77697468 : ((Soma_callable_97335ce7aabf279f4428be8e41d202953359399cfd4715122b3d7a956452c7aa.t) * (((Soma_nat.nat -> Uint63.t) option) * (((Uint63.t -> (unit, Uint63.t option) Soma_effect.callback -> (Uint63.t) Kernel_events.reply Soma_handles.promise) option) * (unit)))) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.NativeBindings.effects) =
+        fun (a0, (a1, (a2, a3))) -> a0 ?arg:a1 ?wait:a2 a3
+
+      (* native kernel_syscall_providers_native.action_pselect *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7073656c656374 : (unit) -> (unit -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_pselect
+
+      (* native kernel_syscall_providers_native.action_timer_get *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f74696d65725f676574 : (unit) -> (unit -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_timer_get
+
+      (* native kernel_syscall_providers_native.action_timer_set *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f74696d65725f736574 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_timer_set
+
+      (* native kernel_syscall_providers_native.action_exit_group *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f657869745f67726f7570 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_exit_group
+
+      (* native kernel_syscall_providers_native.process_with *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_70726f636573735f77697468 : ((Soma_callable_7d2c46207a927dad561e39eb00c079ab79dff500a07524d60304463f8b308123.t) * ((Soma_nat.nat -> Uint63.t) * (Soma_nat.nat -> string))) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Uint63.t, Tty.t) Kernel_process_calls.NativeBindings.effects) =
+        fun (a0, (a1, a2)) -> a0 ~arg:a1 ~path:a2
+
+      (* native kernel_syscall_providers_native.syscall_unknown *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_73797363616c6c5f756e6b6e6f776e : (unit) -> (((Uint63.t, unit) Soma_effect.table -> Uint63.t -> bool) -> ((Uint63.t, unit) Soma_effect.table -> Uint63.t -> unit -> unit) -> (Uint63.t, unit) Soma_effect.table -> Uint63.t -> Uint63.t -> (unit -> unit) -> Uint63.t) =
+        fun a0 -> Kernel_syscall_support.unknown_provider
+
+      (* native kernel_syscall_providers_native.native_unmap *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6e61746976655f756e6d6170 : (unit) -> ((unit -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> (Soma_nat.nat -> Uint63.t) -> (((Uint63.t * Uint63.t) * Uint63.t) list -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) -> (unit -> (Vfs.node) Kernel_mapping.effects) -> ((Vfs.node) Kernel_mapping.effects -> (Vfs.node) Kernel_mapping.mapping_action -> Uint63.t Soma_handles.promise) -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_small.native_unmap
+
+      (* native kernel_syscall_providers_native.action_access_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6163636573735f6174 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_access
+
+      (* native kernel_syscall_providers_native.action_clock_getres *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f636c6f636b5f676574726573 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.clock_getres
+
+      (* native kernel_syscall_providers_native.map_high_madvise *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f686967685f6d616476697365 : (unit) -> (Kernel_mapping.mapping_state -> Uint63.t -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.high_madvise
+
+      (* native kernel_syscall_providers_native.action_rename_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f72656e616d655f6174 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_rename
+
+      (* native kernel_syscall_providers_native.fd_with *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_66645f77697468 : ((Soma_callable_bdff5029ba525e9f67c0e4f446260ef071e0f0509bc5137aeb2d3ec7b9d1fb11.t) * (((Soma_nat.nat -> Uint63.t) option) * (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc))) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow) Kernel_descriptor.effects) =
+        fun (a0, (a1, a2)) -> a0 ?arg:a1 a2
+
+      (* native kernel_syscall_providers_native.action_setpgid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73657470676964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_setpgid
+
+      (* native kernel_syscall_providers_native.map_high_munmap *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f686967685f6d756e6d6170 : (unit) -> (Kernel_mapping.mapping_state -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.high_munmap
+
+      (* native kernel_syscall_providers_native.mapping_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d617070696e675f72756e : (unit) -> ((Vfs.node) Kernel_mapping.effects -> (Vfs.node) Kernel_mapping.mapping_action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_mapping.perform
+
+      (* native kernel_syscall_providers_native.action_getdents *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657464656e7473 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_getdents
+
+      (* native kernel_syscall_providers_native.action_getlimit *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6765746c696d6974 : (unit) -> (bool -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.getlimit
+
+      (* native kernel_syscall_providers_native.action_getresid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6765747265736964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_getresid
+
+      (* native kernel_syscall_providers_native.action_getusage *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6765747573616765 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.getusage
+
+      (* native kernel_syscall_providers_native.action_affinity *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f616666696e697479 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.affinity
+
+      (* native kernel_syscall_providers_native.action_stat_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f737461745f6174 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_stat_at
+
+      (* native kernel_syscall_providers_native.action_sysinfo *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f737973696e666f : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.sysinfo
+
+      (* native kernel_syscall_providers_native.file_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_66696c655f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.NativeBindings.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_filesystem.native_syscall
+
+      (* native kernel_syscall_providers_native.action_epoll_wait *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f65706f6c6c5f77616974 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_epoll_wait
+
+      (* native kernel_syscall_providers_native.action_invalid_sigprocmask *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f696e76616c69645f73696770726f636d61736b : (unit) -> (Uint63.t -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_invalid_sigprocmask
+
+      (* native kernel_syscall_providers_native.action_symlink_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73796d6c696e6b5f6174 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_symlink
+
+      (* native kernel_syscall_providers_native.map_dontneed *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f646f6e746e656564 : (unit) -> (Kernel_mapping.mapping_state -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.dontneed
+
+      (* native kernel_syscall_providers_native.action_recvfrom *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7265637666726f6d : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_recvfrom
+
+      (* native kernel_syscall_providers_native.syscall_socket *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_73797363616c6c5f736f636b6574 : (unit) -> (unit -> (Soma_nat.nat -> Uint63.t) -> (Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd option) -> Uint63.t) =
+        fun a0 -> Kernel_syscall_support.socket_provider
+
+      (* native kernel_syscall_providers_native.wait_with *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_776169745f77697468 : ((Soma_callable_a4361c0e8d885e53ad2c91878f293be63e4a961ac4adbb4e0ed70ecff02148a8.t) * ((Uint63.t option) * ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread) * ((unit, Uint63.t option) Soma_effect.callback)))) -> ((Uint63.t) Kernel_events.reply Soma_handles.promise) =
+        fun (a0, (a1, (a2, a3))) -> a0 ?deadline:a1 a2 a3
+
+      (* native kernel_syscall_providers_native.process_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_70726f636573735f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Uint63.t, Tty.t) Kernel_process_calls.NativeBindings.effects -> Kernel_process_calls.process_call -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_process_calls.native_run
+
+      (* native kernel_syscall_providers_native.action_epoll_create *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f65706f6c6c5f637265617465 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_epoll_create
+
+      (* native kernel_syscall_providers_native.finish_path *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_66696e6973685f70617468 : (string) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.Fs_done a0
+
+      (* native kernel_syscall_providers_native.action_set_tid_address *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7365745f7469645f61646472657373 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_set_tid
+
+      (* native kernel_syscall_providers_native.action_sigpending *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73696770656e64696e67 : (unit) -> (unit -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigpending
+
+      (* native kernel_syscall_providers_native.action_mkdir_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6d6b6469725f6174 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_mkdir
+
+      (* native kernel_syscall_providers_native.native_flatten *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6e61746976655f666c617474656e : (unit) -> ((((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> ((Uint63.t -> (Uint63.t * Uint63.t * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> (Uint63.t -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> ((Uint63.t * Uint63.t) * Uint63.t) list) =
+        fun a0 -> Kernel_small.native_flatten
+
+      (* native kernel_syscall_providers_native.action_readlink_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f726561646c696e6b5f6174 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_readlink
+
+      (* native kernel_syscall_providers_native.action_getgroups *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657467726f757073 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_getgroups
+
+      (* native kernel_syscall_providers_native.action_getrandom *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657472616e646f6d : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.getrandom
+
+      (* native kernel_syscall_providers_native.flock *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_666c6f636b : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd option) -> Uint63.t -> Uint63.t) =
+        fun a0 -> Kernel_small.flock
+
+      (* native kernel_syscall_providers_native.map_brk *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f62726b : (unit) -> (Kernel_mapping.mapping_state -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.brk
+
+      (* native kernel_syscall_providers_native.owner *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6f776e6572 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc) =
+        fun a0 -> (fun (record : Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread) -> record.Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc)
+
+      (* native kernel_syscall_providers_native.action_connect *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f636f6e6e656374 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_connect
+
+      (* native kernel_syscall_providers_native.action_clock_gettime *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f636c6f636b5f67657474696d65 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.clock_gettime
+
+      (* native kernel_syscall_providers_native.futex_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_66757465785f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, (unit) Lwt.u) Kernel_wait.futex_operations -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_wait.futex
+
+      (* native kernel_syscall_providers_native.action_sigsuspend *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73696773757370656e64 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigsuspend
+
+      (* native kernel_syscall_providers_native.action_chdir *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6368646972 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_chdir
+
+      (* native kernel_syscall_providers_native.action_fcntl *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f66636e746c : (unit) -> (Uint63.t -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.control
+
+      (* native kernel_syscall_providers_native.action_ioctl *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f696f63746c : (unit) -> (unit -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.ioctl
+
+      (* native kernel_syscall_providers_native.action_memfd *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6d656d6664 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_memfd
+
+      (* native kernel_syscall_providers_native.action_ppoll *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f70706f6c6c : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_ppoll
+
+      (* native kernel_syscall_providers_native.action_prctl *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f707263746c : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_prctl
+
+      (* native kernel_syscall_providers_native.action_times *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f74696d6573 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.times
+
+      (* native kernel_syscall_providers_native.action_umask *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f756d61736b : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_umask
+
+      (* native kernel_syscall_providers_native.action_uname *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f756e616d65 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.uname
+
+      (* native kernel_syscall_providers_native.action_wait4 *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7761697434 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_wait4
+
+      (* native kernel_syscall_providers_native.action_write *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7772697465 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_write
+
+      (* native kernel_syscall_providers_native.action_yield *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7969656c64 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.yield
+
+      (* native kernel_syscall_providers_native.syscall_path *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_73797363616c6c5f70617468 : (unit) -> (Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t -> bool Soma_handles.reference -> (string -> unit) -> (string -> string) -> (Soma_nat.nat -> Uint63.t) -> Soma_nat.nat -> string) =
+        fun a0 -> Kernel_syscall_support.path_provider
+
+      (* native kernel_syscall_providers_native.action_sockname *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736f636b6e616d65 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_sockname
+
+      (* native kernel_syscall_providers_native.action_truncate *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7472756e63617465 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_truncate
+
+      (* native kernel_syscall_providers_native.signal_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_7369676e616c5f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_signal_calls.perform
+
+      (* native kernel_syscall_providers_native.action_nanosleep *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6e616e6f736c656570 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.nanosleep
+
+      (* native kernel_syscall_providers_native.action_eventfd *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6576656e746664 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_eventfd
+
+      (* native kernel_syscall_providers_native.rev_append *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_7265765f617070656e64 : (unit) -> (((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) =
+        fun a0 -> List.rev_append
+
+      (* native kernel_syscall_providers_native.action_gettimeofday *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657474696d656f66646179 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.gettimeofday
+
+      (* native kernel_syscall_providers_native.action_getpgid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657470676964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_getpgid
+
+      (* native kernel_syscall_providers_native.action_getppid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f67657470706964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_getppid
+
+      (* native kernel_syscall_providers_native.network_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6e6574776f726b5f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Soma_effect.text_buffer) Kernel_network.NativeBindings.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_network.perform
+
+      (* native kernel_syscall_providers_native.descriptor_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_64657363726970746f725f72756e : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow) Kernel_descriptor.effects -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action -> Uint63.t) =
+        fun a0 -> Kernel_descriptor.perform
+
+      (* native kernel_syscall_providers_native.action_positional_io *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f706f736974696f6e616c5f696f : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action) =
+        fun a0 -> Kernel_sysio.sys_positional
+
+      (* native kernel_syscall_providers_native.action_fchdir *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f666368646972 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_fchdir
+
+      (* native kernel_syscall_providers_native.action_execve *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f657865637665 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_execve
+
+      (* native kernel_syscall_providers_native.action_timer_create *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f74696d65725f637265617465 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_timer_create
+
+      (* native kernel_syscall_providers_native.action_getcwd *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f676574637764 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_getcwd
+
+      (* native kernel_syscall_providers_native.action_getpid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f676574706964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_getpid
+
+      (* native kernel_syscall_providers_native.action_gettid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f676574746964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_gettid
+
+      (* native kernel_syscall_providers_native.borrow *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_626f72726f77 : 'a 'r. (unit) -> (('a, 'r) Soma_effect.callback -> 'a -> 'r) =
+        fun a0 -> Fun.id
+
+      (* native kernel_syscall_providers_native.action_openat *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6f70656e6174 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_openat
+
+      (* native kernel_syscall_providers_native.action_sendto *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73656e64746f : (unit) -> (Kernel_network.network_intrinsics -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_sendto
+
+      (* native kernel_syscall_providers_native.action_setsid *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736574736964 : (unit) -> (Kernel_process_calls.process_call) =
+        fun a0 -> Kernel_process_calls.Call_setsid
+
+      (* native kernel_syscall_providers_native.action_signal *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f7369676e616c : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> bool -> bool -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_signal
+
+      (* native kernel_syscall_providers_native.action_sigprocmask *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f73696770726f636d61736b : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action) =
+        fun a0 -> Kernel_signal_calls.sys_sigprocmask
+
+      (* native kernel_syscall_providers_native.action_socket *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736f636b6574 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_socket
+
+      (* native kernel_syscall_providers_native.action_statfs *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f737461746673 : (unit) -> (unit -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_statfs
+
+      (* native kernel_syscall_providers_native.action_close_range *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f636c6f73655f72616e6765 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.close_range
+
+      (* native kernel_syscall_providers_native.io_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_696f5f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.NativeBindings.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_sysio.perform
+
+      (* native kernel_syscall_providers_native.map_mmap *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f6d6d6170 : (unit) -> (Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.mmap
+
+      (* native kernel_syscall_providers_native.member *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d656d626572 : (unit) -> ((Uint63.t, unit) Soma_effect.table -> Uint63.t -> bool) =
+        fun a0 -> Hashtbl.mem
+
+      (* native kernel_syscall_providers_native.action_socketpair *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f736f636b657470616972 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action) =
+        fun a0 -> Kernel_network.sys_socketpair
+
+      (* native kernel_syscall_providers_native.map_mremap *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f6d72656d6170 : (unit) -> (Kernel_mapping.mapping_state -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.mremap
+
+      (* native kernel_syscall_providers_native.map_munmap *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_6d61705f6d756e6d6170 : (unit) -> (((Uint63.t * Uint63.t) * Uint63.t) list -> Uint63.t -> Uint63.t -> (Vfs.node) Kernel_mapping.mapping_action) =
+        fun a0 -> Kernel_mapping.munmap
+
+      (* native kernel_syscall_providers_native.action_epoll_ctl *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f65706f6c6c5f63746c : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action) =
+        fun a0 -> Kernel_events.sys_epoll_ctl
+
+      (* native kernel_syscall_providers_native.action_clock_nanosleep *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f636c6f636b5f6e616e6f736c656570 : (unit) -> (unit -> (float) Kernel_system.action) =
+        fun a0 -> Kernel_system.clock_nanosleep
+
+      (* native kernel_syscall_providers_native.syscall_flush *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_73797363616c6c5f666c757368 : (unit) -> ((unit -> unit) -> (unit -> Uint63.t Soma_handles.promise) -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_syscall_support.flush_with
+
+      (* native kernel_syscall_providers_native.poll_run *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_706f6c6c5f72756e : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.NativeBindings.effects -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_events.native_syscall
+
+      (* native kernel_syscall_providers_native.action_dup *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f647570 : (unit) -> ((Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action) =
+        fun a0 -> Kernel_descriptor.duplicate
+
+      (* native kernel_syscall_providers_native.fold_shared *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_666f6c645f736861726564 : (unit) -> ((Uint63.t -> (Uint63.t * Uint63.t * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> (Uint63.t, (Uint63.t * Uint63.t * Uint63.t) list) Soma_effect.table -> ((Uint63.t * Uint63.t) * Uint63.t) list -> ((Uint63.t * Uint63.t) * Uint63.t) list) =
+        fun a0 -> Hashtbl.fold
+
+      (* native kernel_syscall_providers_native.action_link_at *)
+      let soma_native_6b65726e656c5f73797363616c6c5f70726f7669646572735f6e6174697665_616374696f6e5f6c696e6b5f6174 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action) =
+        fun a0 -> Kernel_filesystem.sys_link
+
+      (* native kernel_routing_root_primitives.path_log *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_706174685f6c6f67 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t -> string -> unit) =
+        fun a0 -> syscall_path_log
+
+      (* native kernel_routing_root_primitives.system_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_73797374656d5f636f6e666967 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (float) Kernel_system.operations) =
+        fun a0 -> system_effects
+
+      (* native kernel_routing_root_primitives.event_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6576656e745f636f6e666967 : (unit) -> (Soma_callable_97335ce7aabf279f4428be8e41d202953359399cfd4715122b3d7a956452c7aa.t) =
+        fun a0 -> events_effects
+
+      (* native kernel_routing_root_primitives.synchronize *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_73796e6368726f6e697a65 : (unit) -> (unit -> unit) =
+        fun a0 -> Guest.sync_icache
+
+      (* native kernel_routing_root_primitives.unsupported_number *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f727465645f6e756d626572 : (unit) -> (Uint63.t) =
+        fun a0 -> enosys
+
+      (* native kernel_routing_root_primitives.process_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_70726f636573735f636f6e666967 : (unit) -> (Soma_callable_7d2c46207a927dad561e39eb00c079ab79dff500a07524d60304463f8b308123.t) =
+        fun a0 -> process_call_effects
+
+      (* native kernel_routing_root_primitives.capacity *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6361706163697479 : (unit) -> (Uint63.t) =
+        fun a0 -> pipe_cap
+
+      (* native kernel_routing_root_primitives.bad_descriptor *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6261645f64657363726970746f72 : (unit) -> (Uint63.t) =
+        fun a0 -> ebadf
+
+      (* native kernel_routing_root_primitives.mapping_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617070696e675f636f6e666967 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Vfs.node) Kernel_mapping.effects) =
+        fun a0 -> mapping_effects
+
+      (* native kernel_routing_root_primitives.maps *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617073 : (unit) -> ((Uint63.t, (Uint63.t * Uint63.t * Uint63.t) list) Soma_effect.table) =
+        fun a0 -> shared_maps
+
+      (* native kernel_routing_root_primitives.wait *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_77616974 : (unit) -> (Soma_callable_a4361c0e8d885e53ad2c91878f293be63e4a961ac4adbb4e0ed70ecff02148a8.t) =
+        fun a0 -> wait_until
+
+      (* native kernel_routing_root_primitives.fd_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66645f636f6e666967 : (unit) -> (Soma_callable_bdff5029ba525e9f67c0e4f446260ef071e0f0509bc5137aeb2d3ec7b9d1fb11.t) =
+        fun a0 -> fd_effects
+
+      (* native kernel_routing_root_primitives.registers *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_726567697374657273 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Soma_nat.nat -> Uint63.t) =
+        fun a0 -> reg
+
+      (* native kernel_routing_root_primitives.clone *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c6f6e65 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t Soma_handles.promise) =
+        fun a0 -> do_clone
+
+      (* native kernel_routing_root_primitives.close *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c6f7365 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> Uint63.t) =
+        fun a0 -> close_fd
+
+      (* native kernel_routing_root_primitives.files *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c6573 : (unit) -> ((float) Kernel_filesystem.filesystem_intrinsics) =
+        fun a0 -> filesystem_native
+
+      (* native kernel_routing_root_primitives.futex *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6675746578 : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, (unit) Lwt.u) Kernel_wait.futex_operations) =
+        fun a0 -> futex_effects
+
+      (* native kernel_routing_root_primitives.file_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f636f6e666967 : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_nat.nat -> string) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.NativeBindings.effects) =
+        fun a0 -> filesystem_configure
+
+      (* native kernel_routing_root_primitives.network *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6e6574776f726b : (unit) -> (Kernel_network.network_intrinsics) =
+        fun a0 -> network_native
+
+      (* native kernel_routing_root_primitives.assemble *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_617373656d626c65 : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Soma_nat.nat -> Uint63.t) -> (Uint63.t -> Uint63.t Soma_handles.promise) -> bool Soma_handles.reference -> Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t -> string -> unit) -> (float) Kernel_filesystem.filesystem_intrinsics -> ((Soma_nat.nat -> Uint63.t) -> (Soma_nat.nat -> string) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.NativeBindings.effects) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action -> string) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.NativeBindings.effects) -> Soma_callable_bdff5029ba525e9f67c0e4f446260ef071e0f0509bc5137aeb2d3ec7b9d1fb11.t -> Soma_callable_97335ce7aabf279f4428be8e41d202953359399cfd4715122b3d7a956452c7aa.t -> Soma_callable_a4361c0e8d885e53ad2c91878f293be63e4a961ac4adbb4e0ed70ecff02148a8.t -> Soma_callable_7d2c46207a927dad561e39eb00c079ab79dff500a07524d60304463f8b308123.t -> ((Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.effects) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (float) Kernel_system.operations) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Soma_effect.text_buffer) Kernel_network.NativeBindings.effects) -> Kernel_network.network_intrinsics -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Vfs.node) Kernel_mapping.effects) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Kernel_mapping.mapping_state) -> (Uint63.t, (Uint63.t * Uint63.t * Uint63.t) list) Soma_effect.table -> (Uint63.t -> ((Uint63.t * Uint63.t) * Uint63.t) list) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd option) -> Uint63.t -> Uint63.t -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t Soma_handles.promise) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, (unit) Lwt.u) Kernel_wait.futex_operations) -> (unit -> unit) -> (Uint63.t, unit) Soma_effect.table -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> unit) -> Uint63.t -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Uint63.t Soma_handles.promise, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action, (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action, Kernel_process_calls.process_call, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action, (float) Kernel_system.action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action, (Vfs.node) Kernel_mapping.mapping_action, Kernel_mapping.mapping_state) Kernel_syscall_dispatch.routes) =
+        fun a0 -> Kernel_syscall_providers.assemble
+
+      (* native kernel_routing_root_primitives.mapping_state *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617070696e675f7374617465 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Kernel_mapping.mapping_state) =
+        fun a0 -> mapping_state
+
+      (* native kernel_routing_root_primitives.dispatch *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6469737061746368 : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Uint63.t Soma_handles.promise, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.filesystem_completion) Kernel_filesystem.filesystem_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.action, (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Net.flow, Uint63.t) Kernel_descriptor.descriptor_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Uint63.t) Kernel_events.event_action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (Uint63.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi, Uint63.t Soma_handles.reference, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) Kernel_events.event_program) Kernel_events.event_action, Kernel_process_calls.process_call, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.action, (float) Kernel_system.action, (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Uint63.t Soma_handles.promise, Soma_effect.text_buffer) Kernel_network.network_action, (Vfs.node) Kernel_mapping.mapping_action, Kernel_mapping.mapping_state) Kernel_syscall_dispatch.routes -> (Uint63.t -> (Soma_nat.nat -> Uint63.t) -> Uint63.t -> Kernel_syscall.syscall_kind) -> Uint63.t -> Uint63.t -> Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> Uint63.t -> Uint63.t Soma_handles.promise) =
+        fun a0 -> Kernel_syscall_dispatch.dispatch_with
+
+      (* native kernel_routing_root_primitives.high_base *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_686967685f62617365 : (unit) -> (Uint63.t) =
+        fun a0 -> Guest.high_base
+
+      (* native kernel_routing_root_primitives.network_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6e6574776f726b5f636f6e666967 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Net.flow, Net.t, Soma_effect.text_buffer) Kernel_network.NativeBindings.effects) =
+        fun a0 -> network_effects
+
+      (* native kernel_routing_root_primitives.ranges *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_72616e676573 : (unit) -> (Uint63.t -> ((Uint63.t * Uint63.t) * Uint63.t) list) =
+        fun a0 -> shared_ranges
+
+      (* native kernel_routing_root_primitives.tracing *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_74726163696e67 : (unit) -> (bool Soma_handles.reference) =
+        fun a0 -> trace
+
+      (* native kernel_routing_root_primitives.classify *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c617373696679 : (unit) -> (Uint63.t -> (Soma_nat.nat -> Uint63.t) -> Uint63.t -> Kernel_syscall.syscall_kind) =
+        fun a0 -> Dispatch.classify
+
+      (* native kernel_routing_root_primitives.high_top *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_686967685f746f70 : (unit) -> (Uint63.t) =
+        fun a0 -> Guest.high_top
+
+      (* native kernel_routing_root_primitives.signal_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7369676e616c5f636f6e666967 : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.effects) =
+        fun a0 -> signal_call_effects
+
+      (* native kernel_routing_root_primitives.file_perform *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f706572666f726d : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action -> string) =
+        fun a0 -> filesystem_perform
+
+      (* native kernel_routing_root_primitives.unsupported_log *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f727465645f6c6f67 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> unit) =
+        fun a0 -> syscall_unsupported_log
+
+      (* native kernel_routing_root_primitives.unsupported *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f72746564 : (unit) -> ((Uint63.t, unit) Soma_effect.table) =
+        fun a0 -> nsys
+
+      (* native kernel_routing_root_primitives.descriptor *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_64657363726970746f72 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> Uint63.t -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd option) =
+        fun a0 -> get_fd
+
+      (* native kernel_routing_root_primitives.returned *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_72657475726e6564 : (unit) -> (Uint63.t -> Uint63.t Soma_handles.promise) =
+        fun a0 -> ret
+
+      (* native kernel_routing_root_primitives.io_config *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_696f5f636f6e666967 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread -> (Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Vfs.node, (string * Vfs.node) Soma_effect.vector option Soma_handles.reference, (string * Vfs.node) Soma_effect.vector, (string, Vfs.node) Soma_effect.table, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_effect.text_buffer option Soma_handles.reference, Soma_effect.text_buffer, Bytes.t) Kernel_sysio.NativeBindings.effects) =
+        fun a0 -> sysio_effects
+
+      (* native kernel_routing_root_primitives.cstring *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_63737472696e67 : (unit) -> (Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t) =
+        fun a0 -> Guest.cstring
+
+      (* native kernel_proc_layout_native.read_process_state *)
+      let soma_native_6b65726e656c5f70726f635f6c61796f75745f6e6174697665_726561645f70726f636573735f7374617465 : (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc) -> (((Uint63.t, Kernel_objects.Layout.fd) Soma_effect.table, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, (unit) Lwt.u, Guest.space, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.hvm, (Uint63.t, string) Soma_effect.table) Kernel_process.process_state) =
+        fun a0 -> a0.Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.process_state
+
+      (* native kernel_proc_layout_native.read_owned_span *)
+      let soma_native_6b65726e656c5f70726f635f6c61796f75745f6e6174697665_726561645f6f776e65645f7370616e : (((Uint63.t, Kernel_objects.Layout.fd) Soma_effect.table, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, (unit) Lwt.u, Guest.space, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.hvm, (Uint63.t, string) Soma_effect.table) Kernel_process.process_state) -> (((Uint63.t * Uint63.t) * Uint63.t) option) =
+        fun a0 -> a0.Kernel_process.proc_owned_space
+
+      (* native kernel_objects_native.null_object *)
+      let soma_native_6b65726e656c5f6f626a656374735f6e6174697665_6e756c6c5f6f626a656374 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind) =
+        fun a0 -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.Null
+
+      (* native kernel_socket_runtime_native.memset *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_6d656d736574 : (unit) -> (Uint63.t -> Uint63.t -> Soma_nat.nat -> unit) =
+        fun a0 -> Guest.memset
+
+      (* native kernel_socket_runtime_native.label_socket *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_6c6162656c5f736f636b6574 : 'a. (((string -> Uint63.t option) option, ((unit -> unit) option, (('a) Kernel_socket.socket_action, 'a) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) -> (('a) Soma_callable_f31aefb71ca521fa901e6742cd24c1e5b8b8d1acfcdef5342e8581481877dbae.t) =
+        fun a0 -> (fun ?parse:value0 -> let tail0 = a0 value0 in (fun ?clear_error:value1 -> let tail1 = tail0 value1 in tail1))
+
+      (* native kernel_socket_runtime_native.parse_native *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_70617273655f6e6174697665 : (unit) -> (string -> Uint63.t option) =
+        fun a0 -> Stdlib.int_of_string_opt
+
+      (* native kernel_socket_runtime_native.failwith *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_6661696c77697468 : 'a. (unit) -> (string -> 'a) =
+        fun a0 -> Stdlib.failwith
+
+      (* native kernel_socket_runtime_native.peek *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_7065656b : (unit) -> (Uint63.t -> Soma_nat.nat -> string) =
+        fun a0 -> Guest.peek
+
+      (* native kernel_socket_runtime_native.poke *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_706f6b65 : (unit) -> (Uint63.t -> string -> unit) =
+        fun a0 -> Guest.poke
+
+      (* native kernel_socket_runtime_native.get32 *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_6765743332 : (unit) -> (Uint63.t -> Uint63.t) =
+        fun a0 -> Guest.get_u32
+
+      (* native kernel_socket_runtime_native.set16 *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_7365743136 : (unit) -> (Uint63.t -> Uint63.t -> unit) =
+        fun a0 -> Guest.set_u16
+
+      (* native kernel_socket_runtime_native.set32 *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_7365743332 : (unit) -> (Uint63.t -> Uint63.t -> unit) =
+        fun a0 -> Guest.set_u32
+
+      (* native kernel_socket_runtime_native.assemble *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_617373656d626c65 : 'a. (unit) -> ((Uint63.t -> Uint63.t) -> (Uint63.t -> Soma_nat.nat -> string) -> (Uint63.t -> Uint63.t -> Soma_nat.nat -> unit) -> (Uint63.t -> Uint63.t -> unit) -> (Uint63.t -> Uint63.t -> unit) -> (Uint63.t -> string -> unit) -> (string -> 'a) -> (string -> 'a) -> (string -> Uint63.t option) -> (string -> Uint63.t option) option -> (unit -> unit) option -> ('a) Kernel_socket.socket_action -> 'a) =
+        fun a0 -> Kernel_socket.assemble
+
+      (* native kernel_socket_runtime_native.invalid_arg *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_696e76616c69645f617267 : 'a. (unit) -> (string -> 'a) =
+        fun a0 -> Stdlib.invalid_arg
+
+      (* native kernel_socket_runtime_native.as_callback *)
+      let soma_native_6b65726e656c5f736f636b65745f72756e74696d655f6e6174697665_61735f63616c6c6261636b : 'a. (unit) -> (((string -> Uint63.t option) option -> (unit -> unit) option -> ('a) Kernel_socket.socket_action -> 'a) -> ((string -> Uint63.t option) option, ((unit -> unit) option, (('a) Kernel_socket.socket_action, 'a) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) =
+        fun a0 -> Fun.id
+
+      (* native kernel_envelope_inspect.inspect_descriptor *)
+      let soma_native_6b65726e656c5f656e76656c6f70655f696e7370656374_696e73706563745f64657363726970746f72 : 'd 's 'a. ((('d, 's, 'a) Soma_callable_69abf2f934d7265d19d3b40593a1adfe9e518131d6cc8cd182c1edf1a593b1e8.t) * (('d) * ((Uint63.t -> 'a) * (('s -> 'a) * (unit -> 'a))))) -> ('a) =
+        fun (a0, (a1, (a2, (a3, a4)))) -> a0 a1 ~pair:a2 ~internet:a3 ~other:a4
+
+    end
+    (* Generated from soma/kernel_routing_root.soma and its checked .exp; do not edit. *)
+
+    type __ = Obj.t
+
+
+    let __soma_brand_unit0 = object end
+
+
+    let __soma_brand_bool = object end
+
+
+    let __soma_brand_nat = object end
+
+
+    let __soma_brand_option = object end
+
+
+    let __soma_brand_prod = object end
+
+
+    let __soma_brand_list = object end
+
+
+    let __soma_brand_promise = object end
+
+
+    let __soma_brand_deferred = object end
+
+
+    let __soma_brand_reference = object end
+
+
+    let __soma_brand_exception_value = object end
+
+
+    let __soma_brand_ascii = object end
+
+
+    let __soma_brand_string = object end
+
+
+    let __soma_brand_callback = object end
+
+
+    let __soma_brand_vector = object end
+
+
+    let __soma_brand_text_buffer = object end
+
+
+    let __soma_brand_table = object end
+
+
+    let __soma_brand_triple = object end
+
+
+    let __soma_brand_progress = object end
+
+
+    let __soma_brand_program = object end
+    let __soma_brand_entry = object end
+
+
+    let __soma_brand_routes = object end
+
+    type file_node = Vfs.node
+
+    type terminal = Tty.t
+
+    type flow = Net.flow
+
+    type pipe =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe
+
+    type obj =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj
+
+    type okind =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind
+
+    type sock =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock
+
+    type epi =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.epi
+
+    type fd =
+      Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.fd
+
+    type 't wakeup = 't Lwt.u
+
+    type proc =
+      Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc
+
+    type thread =
+      Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread
+
+    type guest_cstring =
+      Soma_callable_5f5623b40863893eccb9f748757fdf89922823cc6d7dd475ed44d479697dcb86.t
+
+    type seconds = float
+
+    type bytes = Bytes.t
+
+    type stack = Net.t
+
+    type 'f file_native = 'f Kernel_filesystem.filesystem_intrinsics
+
+    type network_native = Kernel_network.network_intrinsics
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f) file_completion =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f) Kernel_filesystem.filesystem_completion
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f, 'a) file_plan =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f, 'a) Kernel_filesystem.filesystem_action
+
+    type ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) io_plan =
+      ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) Kernel_sysio.action
+
+    type ('d, 'o, 'p, 's, 'f, 'a) fd_plan =
+      ('d, 'o, 'p, 's, 'f, 'a) Kernel_descriptor.descriptor_action
+
+    type ('p, 'o, 'h, 'e, 'c, 'm, 'a) event_plan =
+      ('p, 'o, 'h, 'e, 'c, 'm, 'a) Kernel_events.event_action
+
+    type ('p, 'o, 'h, 'e, 'c, 'm) event_program =
+      ('p, 'o, 'h, 'e, 'c, 'm) Kernel_events.event_program
+
+    type process_call = Kernel_process_calls.process_call
+
+    type ('p, 't, 'i) signal_plan = ('p, 't, 'i) Kernel_signal_calls.action
+
+    type 'f system_plan = 'f Kernel_system.action
+
+    type ('p, 'o, 'k, 'b, 'f, 'n, 'q, 's) network_plan =
+      ('p, 'o, 'k, 'b, 'f, 'n, 'q, 's) Kernel_network.network_action
+
+    type 'n mapping_plan = 'n Kernel_mapping.mapping_action
+
+    type map_state = Kernel_mapping.mapping_state
+
+    type ('p, 't, 'n, 'o, 'd, 'h, 'f) file_effects =
+      ('p, 't, 'n, 'o, 'd, 'h, 'f) Kernel_filesystem.NativeBindings.effects
+
+    type ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) io_effects =
+      ('p, 'd, 'o, 'n, 's, 'c, 'h, 'q, 'v, 'b, 'x) Kernel_sysio.NativeBindings.effects
+
+    type ('p, 't, 'i) signal_effects = ('p, 't, 'i) Kernel_signal_calls.effects
+
+    type 'f system_effects = 'f Kernel_system.operations
+
+    type ('p, 'o, 'k, 'b, 'f, 'n, 's) network_effects =
+      ('p, 'o, 'k, 'b, 'f, 'n, 's) Kernel_network.NativeBindings.effects
+
+    type 'n mapping_effects = 'n Kernel_mapping.effects
+
+    type ('t, 'w) futex_effects = ('t, 'w) Kernel_wait.futex_operations
+
+    type fd_factory =
+      Soma_callable_bdff5029ba525e9f67c0e4f446260ef071e0f0509bc5137aeb2d3ec7b9d1fb11.t
+
+    type event_factory =
+      Soma_callable_97335ce7aabf279f4428be8e41d202953359399cfd4715122b3d7a956452c7aa.t
+
+    type wait_factory =
+      Soma_callable_a4361c0e8d885e53ad2c91878f293be63e4a961ac4adbb4e0ed70ecff02148a8.t
+
+    type process_factory =
+      Soma_callable_7d2c46207a927dad561e39eb00c079ab79dff500a07524d60304463f8b308123.t
+
+    type kind =
+      Soma_enum_854a6f3355eaf7c1366a33c094086aaa4c0dbdfd1126645189b5aacf0852936b.t
+
+    type assembly_signature =
+      (thread -> int -> Uint63.t) -> (Uint63.t -> Uint63.t Soma_handles.promise)
+      -> bool Soma_handles.reference -> guest_cstring -> (proc -> thread ->
+      Uint63.t -> string -> unit) -> seconds file_native -> ((int -> Uint63.t) ->
+      (int -> string) -> (proc, thread, file_node, obj, (string, file_node)
+      Soma_effect.table, terminal, seconds) file_effects) -> ((proc, thread,
+      file_node, obj, (string, file_node) Soma_effect.table, terminal, seconds,
+      string) file_plan -> string) -> (thread -> (int -> Uint63.t) -> (proc, fd,
+      obj, file_node, (string * file_node) Soma_effect.vector option
+      Soma_handles.reference, (string * file_node) Soma_effect.vector, (string,
+      file_node) Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_effects) ->
+      fd_factory -> event_factory -> wait_factory -> process_factory -> ((int ->
+      Uint63.t) -> (proc, thread, unit -> unit) signal_effects) -> (thread ->
+      (int -> Uint63.t) -> seconds system_effects) -> (thread -> (int ->
+      Uint63.t) -> (proc, obj, sock, pipe, flow, stack, Soma_effect.text_buffer)
+      network_effects) -> network_native -> (proc -> file_node mapping_effects)
+      -> (proc -> map_state) -> (Uint63.t, (Uint63.t, Uint63.t, Uint63.t)
+      Soma_effect.triple list) Soma_effect.table -> (Uint63.t ->
+      ((Uint63.t * Uint63.t) * Uint63.t) list) -> (proc -> Uint63.t -> Uint63.t)
+      -> (proc -> Uint63.t -> fd option) -> Uint63.t -> Uint63.t -> (thread ->
+      Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t
+      Soma_handles.promise) -> ((int -> Uint63.t) -> (thread, unit wakeup)
+      futex_effects) -> (unit -> unit) -> (Uint63.t, unit) Soma_effect.table ->
+      (proc -> Uint63.t -> unit) -> Uint63.t -> (proc, thread, Uint63.t
+      Soma_handles.promise, (proc, thread, file_node, obj, (string, file_node)
+      Soma_effect.table, terminal, seconds, (proc, thread, file_node, obj,
+      (string, file_node) Soma_effect.table, terminal, seconds) file_completion)
+      file_plan, (proc, fd, obj, file_node, (string * file_node)
+      Soma_effect.vector option Soma_handles.reference, (string * file_node)
+      Soma_effect.vector, (string, file_node) Soma_effect.table, pipe,
+      Soma_effect.text_buffer option Soma_handles.reference,
+      Soma_effect.text_buffer, bytes) io_plan, (fd, obj, pipe, sock, flow,
+      Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi,
+      Uint63.t Soma_handles.reference, okind, Uint63.t) event_plan, (proc, obj,
+      (Uint63.t, epi) Soma_effect.table, epi, Uint63.t Soma_handles.reference,
+      okind, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind) event_program) event_plan, process_call,
+      (proc, thread, unit -> unit) signal_plan, seconds system_plan, (proc, obj,
+      sock, pipe, flow, stack, Uint63.t Soma_handles.promise,
+      Soma_effect.text_buffer) network_plan, file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t
+
+    type route_type =
+      (proc, thread, Uint63.t Soma_handles.promise, (proc, thread, file_node,
+      obj, (string, file_node) Soma_effect.table, terminal, seconds, (proc,
+      thread, file_node, obj, (string, file_node) Soma_effect.table, terminal,
+      seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd, obj,
+      pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+      event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+      Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+      Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+      event_program) event_plan, process_call, (proc, thread, unit -> unit)
+      signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+      Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+      file_node mapping_plan, map_state)
+      Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t
+
+    (** val assemble : (unit, assembly_signature) Soma_effect.callback **)
+
+    let assemble = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_617373656d626c65
+
+    type registers_type = thread -> int -> Uint63.t
+
+    (** val registers : (unit, registers_type) Soma_effect.callback **)
+
+    let registers = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_726567697374657273
+
+    type returned_type = Uint63.t -> Uint63.t Soma_handles.promise
+
+    (** val returned : (unit, returned_type) Soma_effect.callback **)
+
+    let returned = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_72657475726e6564
+
+    type tracing_type = bool Soma_handles.reference
+
+    (** val tracing : (unit, tracing_type) Soma_effect.callback **)
+
+    let tracing = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_74726163696e67
+
+    type cstring_type = guest_cstring
+
+    (** val cstring : (unit, cstring_type) Soma_effect.callback **)
+
+    let cstring = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_63737472696e67
+
+    type path_log_type = proc -> thread -> Uint63.t -> string -> unit
+
+    (** val path_log : (unit, path_log_type) Soma_effect.callback **)
+
+    let path_log = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_706174685f6c6f67
+
+    type files_type = seconds file_native
+
+    (** val files : (unit, files_type) Soma_effect.callback **)
+
+    let files = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c6573
+
+    type file_config_type =
+      (int -> Uint63.t) -> (int -> string) -> (proc, thread, file_node, obj,
+      (string, file_node) Soma_effect.table, terminal, seconds) file_effects
+
+    (** val file_config : (unit, file_config_type) Soma_effect.callback **)
+
+    let file_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f636f6e666967
+
+    type file_perform_type =
+      (proc, thread, file_node, obj, (string, file_node) Soma_effect.table,
+      terminal, seconds, string) file_plan -> string
+
+    (** val file_perform : (unit, file_perform_type) Soma_effect.callback **)
+
+    let file_perform = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f706572666f726d
+
+    type io_config_type =
+      thread -> (int -> Uint63.t) -> (proc, fd, obj, file_node,
+      (string * file_node) Soma_effect.vector option Soma_handles.reference,
+      (string * file_node) Soma_effect.vector, (string, file_node)
+      Soma_effect.table, pipe, Soma_effect.text_buffer option
+      Soma_handles.reference, Soma_effect.text_buffer, bytes) io_effects
+
+    (** val io_config : (unit, io_config_type) Soma_effect.callback **)
+
+    let io_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_696f5f636f6e666967
+
+    type fd_config_type = fd_factory
+
+    (** val fd_config : (unit, fd_config_type) Soma_effect.callback **)
+
+    let fd_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66645f636f6e666967
+
+    type event_config_type = event_factory
+
+    (** val event_config : (unit, event_config_type) Soma_effect.callback **)
+
+    let event_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6576656e745f636f6e666967
+
+    type wait_type = wait_factory
+
+    (** val wait : (unit, wait_type) Soma_effect.callback **)
+
+    let wait = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_77616974
+
+    type process_config_type = process_factory
+
+    (** val process_config : (unit, process_config_type) Soma_effect.callback **)
+
+    let process_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_70726f636573735f636f6e666967
+
+    type signal_config_type =
+      (int -> Uint63.t) -> (proc, thread, unit -> unit) signal_effects
+
+    (** val signal_config : (unit, signal_config_type) Soma_effect.callback **)
+
+    let signal_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7369676e616c5f636f6e666967
+
+    type system_config_type =
+      thread -> (int -> Uint63.t) -> seconds system_effects
+
+    (** val system_config : (unit, system_config_type) Soma_effect.callback **)
+
+    let system_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_73797374656d5f636f6e666967
+
+    type network_config_type =
+      thread -> (int -> Uint63.t) -> (proc, obj, sock, pipe, flow, stack,
+      Soma_effect.text_buffer) network_effects
+
+    (** val network_config : (unit, network_config_type) Soma_effect.callback **)
+
+    let network_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6e6574776f726b5f636f6e666967
+
+    type network_type = network_native
+
+    (** val network : (unit, network_type) Soma_effect.callback **)
+
+    let network = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6e6574776f726b
+
+    type mapping_config_type = proc -> file_node mapping_effects
+
+    (** val mapping_config : (unit, mapping_config_type) Soma_effect.callback **)
+
+    let mapping_config = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617070696e675f636f6e666967
+
+    type mapping_state_type = proc -> map_state
+
+    (** val mapping_state : (unit, mapping_state_type) Soma_effect.callback **)
+
+    let mapping_state = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617070696e675f7374617465
+
+    type maps_type =
+      (Uint63.t, (Uint63.t, Uint63.t, Uint63.t) Soma_effect.triple list)
+      Soma_effect.table
+
+    (** val maps : (unit, maps_type) Soma_effect.callback **)
+
+    let maps = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617073
+
+    type ranges_type = Uint63.t -> ((Uint63.t * Uint63.t) * Uint63.t) list
+
+    (** val ranges : (unit, ranges_type) Soma_effect.callback **)
+
+    let ranges = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_72616e676573
+
+    type close_type = proc -> Uint63.t -> Uint63.t
+
+    (** val close : (unit, close_type) Soma_effect.callback **)
+
+    let close = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c6f7365
+
+    type descriptor_type = proc -> Uint63.t -> fd option
+
+    (** val descriptor : (unit, descriptor_type) Soma_effect.callback **)
+
+    let descriptor = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_64657363726970746f72
+
+    type capacity_type = Uint63.t
+
+    (** val capacity : (unit, capacity_type) Soma_effect.callback **)
+
+    let capacity = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6361706163697479
+
+    type bad_descriptor_type = Uint63.t
+
+    (** val bad_descriptor : (unit, bad_descriptor_type) Soma_effect.callback **)
+
+    let bad_descriptor = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6261645f64657363726970746f72
+
+    type clone_type =
+      thread -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t ->
+      Uint63.t Soma_handles.promise
+
+    (** val clone : (unit, clone_type) Soma_effect.callback **)
+
+    let clone = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c6f6e65
+
+    type futex_type = (int -> Uint63.t) -> (thread, unit wakeup) futex_effects
+
+    (** val futex : (unit, futex_type) Soma_effect.callback **)
+
+    let futex = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6675746578
+
+    type synchronize_type = unit -> unit
+
+    (** val synchronize : (unit, synchronize_type) Soma_effect.callback **)
+
+    let synchronize = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_73796e6368726f6e697a65
+
+    type unsupported_type = (Uint63.t, unit) Soma_effect.table
+
+    (** val unsupported : (unit, unsupported_type) Soma_effect.callback **)
+
+    let unsupported = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f72746564
+
+    type unsupported_log_type = proc -> Uint63.t -> unit
+
+    (** val unsupported_log :
+        (unit, unsupported_log_type) Soma_effect.callback **)
+
+    let unsupported_log = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f727465645f6c6f67
+
+    type unsupported_number_type = Uint63.t
+
+    (** val unsupported_number :
+        (unit, unsupported_number_type) Soma_effect.callback **)
+
+    let unsupported_number = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_756e737570706f727465645f6e756d626572
+
+    (** val classify :
+        (unit, Uint63.t -> (int -> Uint63.t) -> Uint63.t -> kind)
+        Soma_effect.callback **)
+
+    let classify = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_636c617373696679
+
+    (** val high_base : (unit, Uint63.t) Soma_effect.callback **)
+
+    let high_base = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_686967685f62617365
+
+    (** val high_top : (unit, Uint63.t) Soma_effect.callback **)
+
+    let high_top = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_686967685f746f70
+
+    (** val dispatch :
+        (unit, route_type -> (Uint63.t -> (int -> Uint63.t) -> Uint63.t -> kind)
+        -> Uint63.t -> Uint63.t -> thread -> Uint63.t -> Uint63.t
+        Soma_handles.promise) Soma_effect.callback **)
+
+    let dispatch = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6469737061746368
+
+    (** val body :
+        ((proc, thread, Uint63.t Soma_handles.promise, (proc, thread, file_node,
+        obj, (string, file_node) Soma_effect.table, terminal, seconds, (proc,
+        thread, file_node, obj, (string, file_node) Soma_effect.table, terminal,
+        seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+        (string * file_node) Soma_effect.vector option Soma_handles.reference,
+        (string * file_node) Soma_effect.vector, (string, file_node)
+        Soma_effect.table, pipe, Soma_effect.text_buffer option
+        Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd,
+        obj, pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+        Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+        event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+        Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+        Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+        event_program) event_plan, process_call, (proc, thread, unit -> unit)
+        signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+        Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+        file_node mapping_plan, map_state)
+        Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t * (thread
+        -> Uint63.t -> Uint63.t Soma_handles.promise)) Soma_effect.entry **)
+
+    let body =
+      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic assemble), (Obj.magic ()))), (fun assemble0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic registers),
+        (Obj.magic ()))), (fun registers0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic returned), (Obj.magic ()))),
+        (fun returned0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic tracing), (Obj.magic ()))), (fun tracing0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic cstring), (Obj.magic ()))),
+        (fun cstring0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic path_log), (Obj.magic ()))), (fun path_log0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic files),
+        (Obj.magic ()))), (fun files0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic file_config), (Obj.magic ()))),
+        (fun file_config0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic file_perform), (Obj.magic ()))), (fun file_perform0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic io_config),
+        (Obj.magic ()))), (fun io_config0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic fd_config), (Obj.magic ()))),
+        (fun fd_config0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic event_config), (Obj.magic ()))), (fun event_config0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic wait),
+        (Obj.magic ()))), (fun wait0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic process_config),
+        (Obj.magic ()))), (fun process_config0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic signal_config), (Obj.magic ()))),
+        (fun signal_config0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic system_config), (Obj.magic ()))), (fun system_config0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic network_config),
+        (Obj.magic ()))), (fun network_config0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic network), (Obj.magic ()))),
+        (fun network0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic mapping_config), (Obj.magic ()))), (fun mapping_config0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic mapping_state),
+        (Obj.magic ()))), (fun mapping_state0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic maps), (Obj.magic ()))),
+        (fun maps0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic ranges), (Obj.magic ()))), (fun ranges0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic close), (Obj.magic ()))),
+        (fun close0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic descriptor), (Obj.magic ()))), (fun descriptor0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic capacity),
+        (Obj.magic ()))), (fun capacity0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic bad_descriptor),
+        (Obj.magic ()))), (fun bad_descriptor0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic clone), (Obj.magic ()))),
+        (fun clone0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic futex), (Obj.magic ()))), (fun futex0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic synchronize), (Obj.magic ()))),
+        (fun synchronize0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic unsupported), (Obj.magic ()))), (fun unsupported0 ->
+        Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic unsupported_log), (Obj.magic ()))), (fun unsupported_log0 ->
+        Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic unsupported_number), (Obj.magic ()))),
+        (fun unsupported_number0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic classify), (Obj.magic ()))), (fun classify0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic high_base),
+        (Obj.magic ()))), (fun high_base0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic high_top), (Obj.magic ()))),
+        (fun high_top0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic dispatch), (Obj.magic ()))), (fun dispatch0 ->
+        let routes0 =
+          Obj.magic assemble0 registers0 returned0 tracing0 cstring0 path_log0
+            files0 file_config0 file_perform0 io_config0 fd_config0 event_config0
+            wait0 process_config0 signal_config0 system_config0 network_config0
+            network0 mapping_config0 mapping_state0 maps0 ranges0 close0
+            descriptor0 capacity0 bad_descriptor0 clone0 futex0 synchronize0
+            unsupported0 unsupported_log0 unsupported_number0
+        in
+        Soma_effect.return (routes0,
+        (Obj.magic dispatch0 routes0 classify0 high_base0 high_top0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+    (** val soma_main :
+        unit -> ((proc, thread, Uint63.t Soma_handles.promise, (proc, thread,
+        file_node, obj, (string, file_node) Soma_effect.table, terminal, seconds,
+        (proc, thread, file_node, obj, (string, file_node) Soma_effect.table,
+        terminal, seconds) file_completion) file_plan, (proc, fd, obj, file_node,
+        (string * file_node) Soma_effect.vector option Soma_handles.reference,
+        (string * file_node) Soma_effect.vector, (string, file_node)
+        Soma_effect.table, pipe, Soma_effect.text_buffer option
+        Soma_handles.reference, Soma_effect.text_buffer, bytes) io_plan, (fd,
+        obj, pipe, sock, flow, Uint63.t) fd_plan, (proc, obj, (Uint63.t, epi)
+        Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind, Uint63.t)
+        event_plan, (proc, obj, (Uint63.t, epi) Soma_effect.table, epi, Uint63.t
+        Soma_handles.reference, okind, (proc, obj, (Uint63.t, epi)
+        Soma_effect.table, epi, Uint63.t Soma_handles.reference, okind)
+        event_program) event_plan, process_call, (proc, thread, unit -> unit)
+        signal_plan, seconds system_plan, (proc, obj, sock, pipe, flow, stack,
+        Uint63.t Soma_handles.promise, Soma_effect.text_buffer) network_plan,
+        file_node mapping_plan, map_state)
+        Soma_record_e967083c6d070c01d75880fee1e0c4680b960375322353ec8d61331cb1f7f24d.t * (thread
+        -> Uint63.t -> Uint63.t Soma_handles.promise)) Soma_effect.entry **)
+
+    let soma_main _ =
+      body
+
+  end in
+  Checked.body
+(* END SOMA GENERATED KERNEL SYSCALL ROUTING *)
 
 (* ---------------- the thread loop ---------------- *)
 

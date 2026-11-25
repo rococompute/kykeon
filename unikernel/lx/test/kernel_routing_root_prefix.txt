@@ -1,0 +1,102 @@
+(* Native resources for the actual generated or frozen routing assembly. *)
+module Native_providers=Kernel_syscall_providers
+module Native_dispatch=Kernel_syscall_dispatch
+module Dispatch=Kernel_syscall
+let fault=Failure "routing assembly fault"
+let stages=ref[]
+let stop_assembly=ref false
+let stop_dispatch=ref false
+let calls=ref[]
+let context=Lwt.new_key()
+let returned=ref(fun value->Lwt.return value)
+let require label value=if not value then failwith label
+module Build ()=struct
+ let reg (_:Kernel_proc_layout.Layout.thread) index=calls:=("register",index)::!calls;0
+ let ret value=calls:=("return",value)::!calls;
+  require "dispatch uses invocation-time Lwt scope"(Lwt.get context=Some "caller");!returned value
+ let trace=ref false
+ module Guest=struct
+  include Guest
+  let cstring ?max:_ _=assert false
+  let high_base=0x100000000
+  let high_top=0x200000000
+  let sync_icache()=assert false
+ end
+ let syscall_path_log _ _ _ _=assert false
+ let filesystem_native=Kernel_file_providers.filesystem_intrinsics
+ let filesystem_configure _ _=assert false
+ let filesystem_perform _=assert false
+ let sysio_effects _ _=assert false
+ let fd_effects ?arg:_ _=assert false
+ let events_effects ?arg:_ ?wait:_ ()=assert false
+ let wait_until ?deadline:_ _ _=assert false
+ let process_call_effects ~arg:_ ~path:_=assert false
+ let signal_call_effects _=assert false
+ let system_effects _ _=assert false
+ let network_effects _ _=assert false
+ let network_native=Kernel_network_provider.data_operations
+ let mapping_effects _=assert false
+ let mapping_state _=assert false
+ let shared_maps=Hashtbl.create 4
+ let shared_ranges _=[]
+ let close_fd _ _=assert false
+ let get_fd _ _=assert false
+ let pipe_cap=16384
+ let ebadf=9
+ let do_clone _ _ _ _ _ _=assert false
+ let futex_effects _=assert false
+ let nsys=Hashtbl.create 4
+ let syscall_unsupported_log _ _=assert false
+ let enosys=38
+ let observed_routes=ref None
+ let observed_syscall=ref None
+ module Kernel_syscall_providers=struct
+  include Native_providers
+  let assemble a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 =
+   stages:="assemble" :: !stages;
+   require "native argument 0: reg" (a0==reg);
+   require "native argument 1: ret" (a1==ret);
+   require "native argument 2: trace" (a2==trace);
+   require "native argument 3: Guest.cstring" (a3==Guest.cstring);
+   require "native argument 4: syscall_path_log" (a4==syscall_path_log);
+   require "native argument 5: filesystem_native" (a5==filesystem_native);
+   require "native argument 6: filesystem_configure" (a6==filesystem_configure);
+   require "native argument 7: filesystem_perform" (a7==filesystem_perform);
+   require "native argument 8: sysio_effects" (a8==sysio_effects);
+   require "native argument 9: fd_effects" (a9==fd_effects);
+   require "native argument 10: events_effects" (a10==events_effects);
+   require "native argument 11: wait_until" (a11==wait_until);
+   require "native argument 12: process_call_effects" (a12==process_call_effects);
+   require "native argument 13: signal_call_effects" (a13==signal_call_effects);
+   require "native argument 14: system_effects" (a14==system_effects);
+   require "native argument 15: network_effects" (a15==network_effects);
+   require "native argument 16: network_native" (a16==network_native);
+   require "native argument 17: mapping_effects" (a17==mapping_effects);
+   require "native argument 18: mapping_state" (a18==mapping_state);
+   require "native argument 19: shared_maps" (a19==shared_maps);
+   require "native argument 20: shared_ranges" (a20==shared_ranges);
+   require "native argument 21: close_fd" (a21==close_fd);
+   require "native argument 22: get_fd" (a22==get_fd);
+   require "native argument 23: pipe_cap" (a23==pipe_cap);
+   require "native argument 24: ebadf" (a24==ebadf);
+   require "native argument 25: do_clone" (a25==do_clone);
+   require "native argument 26: futex_effects" (a26==futex_effects);
+   require "native argument 27: Guest.sync_icache" (a27==Guest.sync_icache);
+   require "native argument 28: nsys" (a28==nsys);
+   require "native argument 29: syscall_unsupported_log" (a29==syscall_unsupported_log);
+   require "native argument 30: enosys" (a30==enosys);
+   if !stop_assembly then raise fault;
+   let routes=Native_providers.assemble a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 a28 a29 a30 in
+   observed_routes:=Some routes;routes
+ end
+ module Kernel_syscall_dispatch=struct
+  include Native_dispatch
+  let dispatch_with routes classify low high=
+   stages:="dispatch" :: !stages;
+   require "borrowed assembled routes"(match !observed_routes with Some value->value==routes|None->false);
+   require "original classifier"(classify==Dispatch.classify);
+   require "guest high boundaries"(low=Guest.high_base&&high=Guest.high_top);
+   if !stop_dispatch then raise fault;
+   let syscall=Native_dispatch.dispatch_with routes classify low high in
+   observed_syscall:=Some syscall;syscall
+ end

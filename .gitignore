@@ -1032,3 +1032,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/soma_enum_*.ml
 
 /unikernel/lx/shell_parsed.rendered
+
+/unikernel/lx/soma_record_*.ml
+/unikernel/lx/kernel_routing_root.rendered

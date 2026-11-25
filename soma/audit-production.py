@@ -46,15 +46,21 @@ def audit(root=ROOT):
  }
  pairs[command.BEGIN]=command.END
  pairs[parsed.BEGIN]=parsed.END
+ kernel=(root/'unikernel/lx/kernel.ml').read_text()
+ routing=load('kykeon_kernel_routing_render',root/'soma/render-kernel-routing.py')
+ if routing.rendered(kernel,routing.audited_fragment(root))!=kernel:
+  raise ValueError('tracked Kernel routing differs from authenticated Source')
+ regions={Path('unikernel/lx/shell.ml'):pairs,
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0
  for path in files:
   end=None
   for line in(root/path).read_text().splitlines():
-   if path==Path('unikernel/lx/shell.ml')and line in pairs:
+   if line in regions.get(path,{}):
     if end is not None:raise ValueError('nested generated regions')
-    end=pairs[line];continue
+    end=regions[path][line];continue
    if end is not None:
     if line==end:end=None
     continue

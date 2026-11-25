@@ -230,6 +230,8 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_routing_root
+	python3 ../soma/render-kernel-routing.py --write
 	python3 ../soma/generate-allocator.py --module kernel_memory_root
 	python3 ../soma/generate-allocator.py --module kernel_root_base
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_api

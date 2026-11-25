@@ -178,7 +178,7 @@
 ; block device, guest memory and timers.  Run: make -C unikernel test
 (copy_files# ../{vfs,vfs_storage,vfs_projection,stubs,stubs_formatting,shell,shell_io,kernel_objects,kernel_proc_layout,kernel_initial_state,glob,regex,regex_root_runtime,cmd,cmd_root_runtime,search,search_root_runtime,sed,sed_native,sed_policy,findx,textutil,textutil_core,textutil_core_native,textutil_sort,textutil_sort_native,textutil_diff,textutil_diff_format,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_native,shell_output,shell_output_native,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_runtime,kernel_signal,kernel_socket,kernel_socket_runtime,kernel_io,kernel_transport,kernel_vector,kernel_mapping,kernel_memory,kernel_image,kernel_process,kernel_descriptor,kernel_descriptor_native,kernel_lifecycle,kernel_clone,kernel_exec,shell_predicates,shell_predicates_native,shell_execution,textutil_date,textutil_date_native,search_match,search_match_native,search_output,textutil_seq,textutil_seq,search_select,search_select_native,pinbox_config,kernel_filesystem,pinbox_json,pinbox_json_native,textutil_mktemp,textutil_checksum,search_options,search_options_runtime,find_format,find_format_native,search_walk,search_walk_runtime,tty,tty_root_runtime,find_expression,find_expression_native,tty_screen,pinbox_protocol,kernel_network,regex_parser,regex_parser_group,pinbox_archive,find_predicate,find_predicate_factory,tty_stream,tty_stream_native,pinbox_bid,textutil_diff_command,shell_redirection,tty_policy,find_traversal,find_traversal_factory,boot_policy,pinbox_command,textutil_sort_command,textutil_sort_command_native,pinbox_wait,boot_setup,boot_run,pinbox_hunks,pinbox_hunks_native,textutil_stream_command,textutil_stream_command_native,sed_runtime,pinbox_walk,find_xargs,find_action,find_action_native,kernel_events,boot_network,search_command,search_command_native,find_command,find_command_native,textutil_transform_command,cmd_getopt,cmd_getopt_native,kernel_program,shell_patch,shell_simple,shell_launch,shell_launch_native,workspace,workspace_public_runtime,workspace_root_runtime,boot_layout,boot_jj,boot_screen,boot_screen_native,vfs_path,vfs_path_runtime,vfs_content,stubs_policy,stubs_policy_native,cmd_path,cmd_path_factory,cmd_helpers,workspace_protocol,workspace_apply,kernel_runtime,shell_transfer,elf_segments,elf_stack,elf_header,elf_load,elf_layout,tar,tar_fields,tar_fields_native,tar_load,guest_memory,kernel_wait,kernel_signal_calls,shell_read,shell_read_native,workspace_snapshot,kernel_system,pinbox_persistence,mem_runtime,workspace_exchange,workspace_control,kernel_process_calls,kernel_ready,kernel_ready_native,kernel_high_init,pinbox_frontend,kernel_sysio,shell_paths,textutil_options,allocator_policy,regex_api,glob_api,shell_stat,shell_compgen,shell_links,shell_mutation,shell_file,shell_runtime,shell_runtime_scope,shell_ls,shell_chmod,shell_utilities,shell_git,shell_heredoc,kernel_envelope,shell_permissions,shell_channel,shell_channel_native,shell_lookup,shell_path_io,shell_clock,shell_checks,shell_scanner_api,shell_lexical,shell_lexical_native,kernel_creation,kernel_flow,kernel_flow_runtime,kernel_object_io,shell_scope,shell_lines,vfs_creation,shell_command_envelope,shell_command_envelope_native,shell_api,textutil_frontend,shell_interpreter,shell_compat_arguments,shell_compat_arguments_native,soma_nat,soma_word64,soma_effect,soma_handles,uint63,shell_runtime_top,pinbox_bid_runtime,textutil_frontend_catalog,textutil_timestamp,boot_layout_runtime,kernel_public_object,shell_expand_runtime,kernel_process_access,search_output_runtime,shell_scope_provider,search_public_root,kernel_network_storage,pinbox_transport_runtime,vfs_root_runtime,kernel_memory_provider,shell_path_provider,shell_external_provider,kernel_high_provider,shell_state_builtins,shell_command_tools,kernel_network_provider,shell_mutation_provider,kernel_object_provider,kernel_creation_provider,kernel_syscall_dispatch,kernel_syscall_support,shell_script,shell_script_fields,shell_script_substitution,shell_script_redirection,shell_read_completion,shell_script_simple,kernel_lifecycle_provider,kernel_syscall_providers,kernel_clone_provider,kernel_runtime_logging,shell_checked_commands,shell_launch_provider,shell_inspection_provider,kernel_program_storage,shell_scanner_provider,kernel_image_provider,kernel_mapping_provider,kernel_runtime_provider,kernel_signal_provider,kernel_exec_provider,kernel_descriptor_provider,kernel_file_providers,shell_vfs_commands,kernel_service_provider,shell_patch_provider,kernel_transport_provider,kernel_event_providers,kernel_io_effect_provider,kernel_network_effects,shell_public_providers,kernel_process_live,shell_lookup_provider,kernel_flow_provider,kernel_program_provider,shell_command_envelope_provider,shell_text_provider,kernel_runtime_slots,kernel_descriptor_api,kernel_shared_maps,kernel_wait_root,kernel_machine_provider,kernel_exec_elf,shell_script_entry,kernel_image_logging,shell_mutual_entry}.ml)
 
-(copy_files# ../soma_{owned,variant,callable,algebraic,enum}_*.ml)
+(copy_files# ../soma_{owned,variant,callable,algebraic,enum,record}_*.ml)
 (copy_files# ../*_bindings.ml)
 (copy_files# ../{search_command_native,search_walk_runtime}.mli)
 (copy_files# ../{kernel_image,kernel_memory}.mli)
@@ -3050,3 +3050,25 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_memory_root_test.exe})
                 (run %{exe:kernel_memory_root_test.bc}))))
+
+(rule
+ (target kernel_routing_root_production.ml)
+ (deps ../kernel.ml extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-routing.py} %{dep:../kernel.ml}
+  %{dep:kernel_routing_root_prefix.txt} %{dep:kernel_routing_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_routing_root_frozen.ml)
+ (deps ocaml_kernel_routing_root_original.txt extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-routing.py} %{dep:ocaml_kernel_routing_root_original.txt}
+  %{dep:kernel_routing_root_prefix.txt} %{dep:kernel_routing_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_routing_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_routing_root_test kernel_routing_root_production kernel_routing_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_routing_root_test.exe}) (run %{exe:kernel_routing_root_test.bc}))))

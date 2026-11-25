@@ -1,0 +1,13 @@
+let syscall_routes =
+  Kernel_syscall_providers.assemble
+    reg ret trace Guest.cstring syscall_path_log
+    filesystem_native filesystem_configure filesystem_perform
+    sysio_effects fd_effects events_effects wait_until process_call_effects
+    signal_call_effects system_effects network_effects network_native
+    mapping_effects mapping_state shared_maps shared_ranges
+    close_fd get_fd pipe_cap ebadf do_clone futex_effects Guest.sync_icache
+    nsys syscall_unsupported_log enosys
+
+let syscall =
+  Kernel_syscall_dispatch.dispatch_with syscall_routes Dispatch.classify Guest.high_base Guest.high_top
+

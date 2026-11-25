@@ -1,0 +1,93 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_syscall kernel_syscall_dispatch kernel_syscall_providers.
+Import kernel_objects_native kernel_proc_layout_native.
+OCaml Native Variant Alias kind := kernel_syscall.syscall_kind As "Kernel_syscall.syscall_kind".
+OCaml Native Record Alias routes := kernel_syscall_dispatch.routes As "Kernel_syscall_dispatch.routes".
+
+(** Recover only checked types, never execute or unwrap a logical entry. Native
+    entries erase to their result in the existing compiled helper's ABI. *)
+Ltac raw_signature typ :=
+ lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ)
+ end.
+Ltac argument_type typ index :=
+ lazymatch typ with
+ | ?argument -> ?rest =>
+   lazymatch index with O => exact argument | S ?index => argument_type rest index end
+ end.
+Ltac result_type typ :=
+ lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition assembly_signature : Type := ltac:(
+ let signature := type of kernel_syscall_providers.assemble in
+ let signature := raw_signature signature in exact signature).
+Local Definition route_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in result_type signature).
+OCaml Native External Value assemble : assembly_signature := "Kernel_syscall_providers.assemble".
+Local Definition registers_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 0).
+OCaml Native External Value registers : registers_type := "reg".
+Local Definition returned_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 1).
+OCaml Native External Value returned : returned_type := "ret".
+Local Definition tracing_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 2).
+OCaml Native External Value tracing : tracing_type := "trace".
+Local Definition cstring_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 3).
+OCaml Native External Value cstring : cstring_type := "Guest.cstring".
+Local Definition path_log_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 4).
+OCaml Native External Value path_log : path_log_type := "syscall_path_log".
+Local Definition files_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 5).
+OCaml Native External Value files : files_type := "filesystem_native".
+Local Definition file_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 6).
+OCaml Native External Value file_config : file_config_type := "filesystem_configure".
+Local Definition file_perform_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 7).
+OCaml Native External Value file_perform : file_perform_type := "filesystem_perform".
+Local Definition io_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 8).
+OCaml Native External Value io_config : io_config_type := "sysio_effects".
+Local Definition fd_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 9).
+OCaml Native External Value fd_config : fd_config_type := "fd_effects".
+Local Definition event_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 10).
+OCaml Native External Value event_config : event_config_type := "events_effects".
+Local Definition wait_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 11).
+OCaml Native External Value wait : wait_type := "wait_until".
+Local Definition process_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 12).
+OCaml Native External Value process_config : process_config_type := "process_call_effects".
+Local Definition signal_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 13).
+OCaml Native External Value signal_config : signal_config_type := "signal_call_effects".
+Local Definition system_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 14).
+OCaml Native External Value system_config : system_config_type := "system_effects".
+Local Definition network_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 15).
+OCaml Native External Value network_config : network_config_type := "network_effects".
+Local Definition network_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 16).
+OCaml Native External Value network : network_type := "network_native".
+Local Definition mapping_config_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 17).
+OCaml Native External Value mapping_config : mapping_config_type := "mapping_effects".
+Local Definition mapping_state_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 18).
+OCaml Native External Value mapping_state : mapping_state_type := "mapping_state".
+Local Definition maps_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 19).
+OCaml Native External Value maps : maps_type := "shared_maps".
+Local Definition ranges_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 20).
+OCaml Native External Value ranges : ranges_type := "shared_ranges".
+Local Definition close_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 21).
+OCaml Native External Value close : close_type := "close_fd".
+Local Definition descriptor_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 22).
+OCaml Native External Value descriptor : descriptor_type := "get_fd".
+Local Definition capacity_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 23).
+OCaml Native External Value capacity : capacity_type := "pipe_cap".
+Local Definition bad_descriptor_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 24).
+OCaml Native External Value bad_descriptor : bad_descriptor_type := "ebadf".
+Local Definition clone_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 25).
+OCaml Native External Value clone : clone_type := "do_clone".
+Local Definition futex_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 26).
+OCaml Native External Value futex : futex_type := "futex_effects".
+Local Definition synchronize_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 27).
+OCaml Native External Value synchronize : synchronize_type := "Guest.sync_icache".
+Local Definition unsupported_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 28).
+OCaml Native External Value unsupported : unsupported_type := "nsys".
+Local Definition unsupported_log_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 29).
+OCaml Native External Value unsupported_log : unsupported_log_type := "syscall_unsupported_log".
+Local Definition unsupported_number_type : Type := ltac:(let signature := eval unfold assembly_signature in assembly_signature in argument_type signature 30).
+OCaml Native External Value unsupported_number : unsupported_number_type := "enosys".
+OCaml Native External Value classify : PrimInt63.int -> (nat -> PrimInt63.int) -> PrimInt63.int -> kind := "Dispatch.classify".
+OCaml Native External Value high_base : PrimInt63.int := "Guest.high_base".
+OCaml Native External Value high_top : PrimInt63.int := "Guest.high_top".
+OCaml Native External Value dispatch : route_type -> (PrimInt63.int -> (nat -> PrimInt63.int) -> PrimInt63.int -> kind) -> PrimInt63.int -> PrimInt63.int -> thread -> PrimInt63.int -> promise PrimInt63.int := "Kernel_syscall_dispatch.dispatch_with".

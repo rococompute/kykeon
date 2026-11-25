@@ -5,7 +5,7 @@ import sys
 
 source = Path(sys.argv[1]).read_text()
 start = source.index("let syscall_path_log ")
-stop = source.index("let syscall_routes", start)
+stop = source.index("(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)", start) if "(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)" in source else source.index("let syscall_routes", start)
 assert "Kernel_runtime_logging.log_path Log.info" in source[start:stop]
 assert "Kernel_runtime_logging.log_unsupported Log.warn" in source[start:stop]
 loggers = Path(sys.argv[2]).read_text()

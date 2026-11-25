@@ -1,0 +1,46 @@
+(** Bind the live syscall families and expose the checked dispatcher. *)
+From Soma Require Import Native.
+Import kernel_routing_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ assemble <- raw assemble ;;
+ registers <- raw registers ;;
+ returned <- raw returned ;;
+ tracing <- raw tracing ;;
+ cstring <- raw cstring ;;
+ path_log <- raw path_log ;;
+ files <- raw files ;;
+ file_config <- raw file_config ;;
+ file_perform <- raw file_perform ;;
+ io_config <- raw io_config ;;
+ fd_config <- raw fd_config ;;
+ event_config <- raw event_config ;;
+ wait <- raw wait ;;
+ process_config <- raw process_config ;;
+ signal_config <- raw signal_config ;;
+ system_config <- raw system_config ;;
+ network_config <- raw network_config ;;
+ network <- raw network ;;
+ mapping_config <- raw mapping_config ;;
+ mapping_state <- raw mapping_state ;;
+ maps <- raw maps ;;
+ ranges <- raw ranges ;;
+ close <- raw close ;;
+ descriptor <- raw descriptor ;;
+ capacity <- raw capacity ;;
+ bad_descriptor <- raw bad_descriptor ;;
+ clone <- raw clone ;;
+ futex <- raw futex ;;
+ synchronize <- raw synchronize ;;
+ unsupported <- raw unsupported ;;
+ unsupported_log <- raw unsupported_log ;;
+ unsupported_number <- raw unsupported_number ;;
+ classify <- raw classify ;;
+ high_base <- raw high_base ;;
+ high_top <- raw high_top ;;
+ dispatch <- raw dispatch ;;
+ let routes := assemble registers returned tracing cstring path_log files file_config file_perform io_config fd_config event_config wait process_config signal_config system_config network_config network mapping_config mapping_state maps ranges close descriptor capacity bad_descriptor clone futex synchronize unsupported unsupported_log unsupported_number in
+ Native.Return (routes,dispatch routes classify high_base high_top)).
+Definition main := body.

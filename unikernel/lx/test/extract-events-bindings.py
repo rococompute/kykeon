@@ -5,7 +5,10 @@ import sys
 source=Path(sys.argv[1]).read_text()
 bridge=Path(sys.argv[2]).read_text()
 assert bridge.startswith("module Events_runtime = Events.NativeBindings")
-assembly = source[source.index("let syscall_routes"):source.index("let syscall =")]
+if '(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)' in source:
+ assembly=source.split('(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)',1)[1].split('(* END SOMA GENERATED KERNEL SYSCALL ROUTING *)',1)[0]
+else:
+ assembly = source[source.index("let syscall_routes"):source.index("let syscall =")]
 assert "Kernel_syscall_providers" in assembly and "events_effects" in assembly
 assert "Kernel_event_providers.events_effects" in source
 # Fake native field resources log mutations/queries without replacing policy.
