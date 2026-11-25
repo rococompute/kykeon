@@ -1,0 +1,6 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import kernel_logger_types.
+OCaml Native Callable source_factory Optional doc := forall(doc:option string),string -> source.
+OCaml Native External Value create : source_factory := "Logs.Src.create".
+OCaml Native Apply invoke_create : source_factory -> option string -> string -> source.

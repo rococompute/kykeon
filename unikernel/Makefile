@@ -271,6 +271,9 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_log_source_root
+	python3 ../soma/generate-allocator.py --module kernel_logger_root
+	python3 ../soma/render-kernel-logger.py --write
 	python3 ../soma/generate-allocator.py --module kernel_public_includes_root
 	python3 ../soma/generate-allocator.py --module kernel_public_bind_root
 	python3 ../soma/generate-allocator.py --module kernel_public_wait_root

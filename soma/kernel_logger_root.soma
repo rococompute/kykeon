@@ -1,0 +1,8 @@
+(** Pack the actual already-published public source and retain its complete logger. *)
+From Soma Require Import Native.
+Import kernel_logger_root_primitives.
+Definition body := Native.Export (
+ Native.Bind(Native.Call_callback pack tt)(fun pack =>
+ Native.Bind(Native.Call_callback existing tt)(fun source =>
+ Native.Return(pack source)))).
+Definition main := body.

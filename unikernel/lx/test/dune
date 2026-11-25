@@ -3621,3 +3621,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_public_bindings_test.exe}) (run %{exe:kernel_public_bindings_test.bc}))))
+
+(rule
+ (target kernel_logger_production.ml)
+ (deps ../kernel.ml extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-logger.py} %{dep:../kernel.ml}
+  %{dep:kernel_logger_prefix.txt} %{dep:kernel_logger_suffix.txt} %{target} current)))
+(rule
+ (target kernel_logger_frozen.ml)
+ (deps ocaml_kernel_logger_original.txt extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-logger.py} %{dep:ocaml_kernel_logger_original.txt}
+  %{dep:kernel_logger_prefix.txt} %{dep:kernel_logger_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_logger_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_logger_test kernel_logger_frozen kernel_logger_production)
+ (libraries shell_test_support lwt.unix logs)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_logger_test.exe}) (run %{exe:kernel_logger_test.bc}))))

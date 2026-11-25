@@ -1,0 +1,9 @@
+(** Publish the original log source before asking for its first-class logger. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import kernel_log_source_root_primitives.
+Open Scope string_scope.
+Definition body := Native.Export (
+ Native.Bind(Native.Call_callback create tt)(fun create =>
+ Native.Call_callback invoke_create (create,(Some "Linux personality","lx")))).
+Definition main := body.

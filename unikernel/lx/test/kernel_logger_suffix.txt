@@ -1,0 +1,12 @@
+ let verify()=
+  require "public source is actual created source"(match !created with Some value->value==src|None->false);
+  require "source name and documentation"(Logs.Src.name src="lx"&&Logs.Src.doc src="Linux personality");
+  let module P=(val Option.get !packed:Logs.LOG)in
+  require "all public methods keep package member identities"(Log.msg==P.msg&&Log.app==P.app&&Log.err==P.err&&Log.warn==P.warn&&Log.info==P.info&&Log.debug==P.debug);
+  require "exact physical package through repeated unpack"(let module Q=(val Option.get !packed:Logs.LOG)in P.info==Q.info)
+ let package()=Option.get !packed
+ let emit()=Logs.Src.set_level src(Some Logs.Debug);Log.app(fun m->m "app:%d"7);Log.err(fun m->m "err:%s""x");Log.warn(fun m->m "warn");Log.info(fun m->m "info");Log.debug(fun m->m "debug")
+ let allocation()=
+  Logs.Src.set_level src None;
+  Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 10000 do Log.info(fun m->m "hidden:%d"7)done;Gc.allocated_bytes()-.start
+end

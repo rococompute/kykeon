@@ -1,0 +1,4 @@
+From Soma Require Import Native.
+Import kernel_logger_types.
+OCaml Native External Value existing : source := "src".
+OCaml Native External Value pack : source -> logger := "Logs.src_log".

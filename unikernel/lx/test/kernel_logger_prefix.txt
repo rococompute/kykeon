@@ -1,0 +1,22 @@
+(* Leaf observers retain the actual Logs source/module constructors. *)
+let require label value=if not value then failwith label
+let events=ref [] and failure=ref None
+let fault=Failure "logger initializer leaf"
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let record name=events:=name:: !events;observations:=(name,Lwt.get context):: !observations;if !failure=Some name then raise fault
+let literals=ref []
+module Build()=struct
+ let created=ref None and packed=ref None and published=ref None
+ module Logs=struct
+  include Logs
+  module Src=struct
+   include Logs.Src
+   let create ?doc name=record "create";literals:=(name,doc):: !literals;
+    let result=Logs.Src.create ?doc name in created:=Some result;result
+  end
+  let src_log source=record "pack";
+   require "public source published before logger factory"(match !published with Some value->value==source|None->false);
+   require "logger factory receives actual created source"(match !created with Some value->value==source|None->false);
+   let result=Logs.src_log source in packed:=Some result;result
+ end

@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+OCaml Native External Type source := "Logs.Src.t".
+OCaml Native Packed Module Type logger := "Logs.LOG".
