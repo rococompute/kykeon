@@ -67,4 +67,9 @@ Definition fields : Native.entry operations :=
     live_set_fmaps := update_field get put file_maps
   |}).
 
-Definition main := fields.
+Definition program_fields ops :=
+ (live_pid ops, (live_set_space ops, (live_set_cwd ops, (live_mark_reaped ops,
+   (live_clear_gspace ops, (live_clear_hvm ops, (live_clear_owned ops,
+     (live_threads ops, (live_status ops, live_set_status ops))))))))).
+
+Definition main := (fields, program_fields).

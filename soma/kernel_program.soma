@@ -301,6 +301,13 @@ Record effects (P T N B O C I K D H : Type) := Effects {
  log_builtin : P -> string -> PrimInt63.int -> unit;
  async : Native.callback unit (Soma.Handles.promise unit) -> unit
 }.
+Definition build_effects := Effects.
+Definition reset_with {P : Type} (guest high owned : P -> unit) p field :=
+  match field with
+  | Program_gspace => guest p
+  | Program_hvm => high p
+  | Program_owned => owned p
+  end.
 Arguments find {P T N B O C I K D H} _.
 Arguments mode {P T N B O C I K D H} _.
 Arguments head {P T N B O C I K D H} _.
@@ -598,4 +605,4 @@ Definition build_thread {P C T : Type}
     (Native.Triple (program_stack_pointer spec) (program_stack_flags spec) (program_stack_size spec))
     (program_pending spec) None.
 
-Definition main:=(@perform,@synchronous,@run_program_native,@run_builtin_native,@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code,@view_read_pipe,@view_read_tty,@view_read_regular,@view_read_other,@select_object,@build_thread).
+Definition main:=(@perform,@synchronous,@run_program_native,@run_builtin_native,@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code,@view_read_pipe,@view_read_tty,@view_read_regular,@view_read_other,@select_object,@build_thread,@NativeBindings.build_effects,@NativeBindings.reset_with).

@@ -519,3 +519,51 @@ let () =
   assert (first.altstack = (100,3,8192) && first.altstack != second.altstack);
   assert (first.clear_tid = 2 && not first.alive && first.sigmask = 15 && first.interrupt = None);
   Printf.printf "PASS: checked program storage preserves file/pipe/descriptor/thread aliases and live mutations.\n"
+
+let () =
+  let module O = Kernel_objects.Layout in
+  let module Q = Kernel_proc_layout.Layout in
+  let module P = Kernel_process in
+  let descriptors = Stdlib.Hashtbl.create 4 in
+  let proc : Q.proc = {process_state=P.initial 91 None descriptors (Stdlib.Hashtbl.create 4)} in
+  let node = Native_vfs.new_file "payload" in
+  let object_ : O.obj = {k=O.Reg node;fl=7;pos=0;refs=1;opath="/raw"} in
+  Stdlib.Hashtbl.replace descriptors 11 {O.obj=object_;cloexec=false};
+  let registry = Stdlib.Hashtbl.create 4 in
+  Stdlib.Hashtbl.replace registry 91 proc;
+  let trace = ref false in
+  let exec = ref (fun _ _ _ _ -> Lwt.return 19) in
+  let spawn = ref (fun _ -> assert false) in
+  let get_fd (p : Q.proc) key = Stdlib.Hashtbl.find_opt p.process_state.P.proc_fds key in
+  let effects =
+    Kernel_program_provider.make
+      (fun (shadow : Q.proc) env path ->
+        assert (shadow != proc && shadow.process_state.P.proc_fds == descriptors);
+        assert (shadow.process_state.P.proc_cwd = "/borrowed" && env = ["E=1"] && path = "tool");
+        Some (node,"/borrowed/tool"))
+      (fun _ _ -> Lwt.return "") (fun _ -> proc) (fun _ path -> path)
+      (fun flags kind -> {O.k=kind;fl=flags;pos=0;refs=1;opath="/test"})
+      (fun _ _ -> ()) get_fd (fun _ -> ()) (fun () -> 13)
+      (fun _ _ _ -> assert false) trace (fun _ _ _ -> ()) exec (fun _ _ -> ())
+      registry spawn (fun () -> ()) (fun () -> Lwt.return_unit)
+      (fun _ _ data -> Lwt.return (String.length data))
+      (fun _ _ _ _ _ -> assert false) (fun _ _ _ -> ()) in
+  let file, name = Option.get (effects.find proc "/borrowed" ["E=1"] "tool") in
+  assert (file == node && name = "/borrowed/tool" && proc.process_state.P.proc_cwd = "/");
+  assert (effects.pid proc = 91 && Option.get (effects.fd proc 11) == object_);
+  effects.put_position object_ 23;
+  assert (effects.position object_ = 23 && object_.pos = 23);
+  effects.cwd proc "/live";
+  effects.put_status proc 29;
+  assert (effects.status proc = Some 29 && proc.process_state.P.proc_cwd = "/live");
+  trace := true;
+  assert (effects.trace ());
+  let pipe = effects.pipe 8 2 3 5 in
+  effects.append pipe "borrowed";
+  assert (effects.writers pipe = 3 && effects.size pipe = 8 && effects.buffer_slice pipe 1 3 = "orr");
+  effects.clear pipe;
+  assert (effects.contents pipe = "" && effects.index "T=4" = Some 1);
+  assert (effects.error_text "tool" 42 = "sh: tool: cannot execute (errno 42)\n");
+  effects.remove 91;
+  assert (not (Stdlib.Hashtbl.mem registry 91));
+  print_endline "PASS: checked Program effects preserve live fields, copied lookup owners, fd aliases and error formatting."

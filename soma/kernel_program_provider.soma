@@ -1,0 +1,44 @@
+(** Assemble live process, guest and Shell resources for program execution. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native shell_io_native
+  kernel_program_provider_primitives.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation execute := (thread -> string -> list string -> list string -> promise word).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    copy <- raw copy_owner ;; state <- raw process_state_of ;; change <- raw copied_directory ;;
+    mode <- raw file_mode ;; process <- raw fields ;;
+    project <- raw program_fields ;; reset <- raw reset ;;
+    let '(pid, (space, (cwd, (reaped, (clear_guest, (clear_high, (clear_owned,
+      (threads, (status, put_status))))))))) := project process in
+    store <- raw stores ;; idle <- raw idle_pipe ;; pipe <- raw pipe_factory ;; wrap_object <- raw make_object ;;
+    view <- raw read_view ;; size <- raw string_length ;; slice <- raw slice ;; index <- raw index ;;
+    error_text <- raw format_error ;; make_sink <- raw borrow_sink ;; remove <- raw remove_process ;;
+    read_trace <- raw (read_ref bool) ;; read_exec <- raw (read_ref execute) ;;
+    read_spawn <- raw (read_ref (thread -> unit)) ;;
+    tty_ready <- raw tty_ready ;; tty_read <- raw tty_read ;; read_file <- raw file_read ;;
+    run <- raw shell_run ;; async <- raw schedule ;; build <- raw build ;;
+    let '(fd, (position, (put_position, (writers, (readers,
+      (append, (contents, (length, (clear, (buffer_slice, dummy)))))))))) := store in
+    let reset := reset clear_guest clear_high clear_owned in
+    Native.Return (fun find head new_proc normalizer make_object install get_fd open_object context thread
+      trace log_spawn exec_ref exit registry spawn_ref notify wait write make_io log_builtin =>
+      build
+        (fun p directory env path => find (copy (change (state p) directory)) env path)
+        mode head (fun input => input tt) make_sink new_proc pid space
+        reset cwd normalizer size idle pipe append (wrap_object make_object)
+        install (fd get_fd) open_object context thread (fun _ => read_trace trace)
+        log_spawn (fun th path argv env => read_exec exec_ref th path argv env) exit reaped
+        (remove registry) error_text (fun sink text => sink text) threads
+        (fun th => read_spawn spawn_ref th) contents length clear writers readers
+        status put_status notify wait
+        (fun text => index text "="%char) slice view buffer_slice tty_ready tty_read read_file
+        position put_position write dummy make_io run log_builtin async)).
+
+Definition main := make.

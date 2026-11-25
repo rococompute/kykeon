@@ -1,0 +1,40 @@
+let program_effects =
+  let fd, (position, (put_position, (writers, (readers,
+    (append, (contents, (size, (clear, (buffer_slice, dummy))))))))) =
+    Kernel_program_storage.accessors in
+  {
+  Program_runtime.NativeBindings.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
+  mode=Kernel_program_storage.file_mode;
+  head=Elf.head;input=(fun input -> input ());make_sink=Fun.id;
+  new_process=(fun parent -> new_proc ?parent ());pid=process_fields.live_pid;
+  space=process_fields.live_set_space;
+  reset=(fun p -> function
+    | Program.Program_gspace -> process_fields.live_clear_gspace p
+    | Program.Program_hvm -> process_fields.live_clear_hvm p
+    | Program.Program_owned -> process_fields.live_clear_owned p);
+  cwd=process_fields.live_set_cwd;
+  normalize=(fun cwd path -> Vfs.normalize ~cwd path);length=String.length;
+  buffer=Kernel_network_storage.idle_pipe;
+  pipe=Kernel_network_storage.make_pipe_storage;
+  append;
+  object_new=Kernel_program_storage.new_object (fun flags kind -> mkobj ~fl:flags kind);
+  install=(fun p object_ -> ignore (install_fd p object_));fd=fd get_fd;open_object=obj_open;
+  context=Guest.ctx_new;thread=(fun p tid ctx -> new_thread ~tid p ctx);
+  trace=(fun () -> !trace);
+  log_spawn=(fun p argv child -> Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.process_state.Process.proc_pid (String.concat " " argv) child.process_state.Process.proc_pid));
+  exec=(fun th path argv env -> !do_execve_ref th path argv env);exit=proc_exit;
+  reaped=process_fields.live_mark_reaped;
+  remove=(fun pid -> Hashtbl.remove procs pid);
+  error_text=(fun path errno -> Printf.sprintf "sh: %s: cannot execute (errno %d)\n" path errno);
+  sink=(fun sink text -> sink text);threads=process_fields.live_threads;spawn=(fun thread -> !spawn_thread_ref thread);
+  contents;size;clear;writers;readers;
+  status=process_fields.live_status;put_status=process_fields.live_set_status;
+  notify;wait=(fun () -> Lwt_condition.wait changed);
+  index=(fun text -> String.index_opt text '=');slice=String.sub;
+  read_view=Kernel_program_storage.read_object;buffer_slice;
+  tty_readable=Tty.readable;tty_read=Tty.read;read_string=Vfs.read_string;
+  position;put_position;write=obj_write;dummy;
+  make_io=(fun p spawn read write env -> Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
+    ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ());
+  shell_run=Shell.run;log_builtin=(fun p name status -> Log.info (fun m -> m "[%d] builtin %s exited %d" p.process_state.Process.proc_pid name status));async=Lwt.async
+}

@@ -962,3 +962,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_flow_provider.ml
 
 /unikernel/lx/kernel_flow_provider.mli
+
+/unikernel/lx/kernel_program_provider.ml
+
+/unikernel/lx/kernel_program_provider.mli

@@ -1,0 +1,95 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native
+  kernel_program_storage_primitives shell_io_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation output := (string -> promise unit).
+Local Abbreviation environment := (list (string * string)).
+Local Abbreviation status := (promise word).
+Local Abbreviation state := (process_state (Native.table word descriptor) thread (wakeup unit)
+  guest_space hvm (Native.table word string)).
+Local Abbreviation start := (thread -> string -> list string -> list string -> status).
+Local Abbreviation spawn_program := (Native.callback string (Native.callback environment
+  (Native.callback (list string) (Native.callback (option input)
+  (Native.callback output (Native.callback output (promise (option word)))))))).
+Local Abbreviation read_program := (Native.callback word (Native.callback word (promise string))).
+Local Abbreviation write_program := (Native.callback word (Native.callback string (promise unit))).
+Local Abbreviation open_shell := (proc -> spawn_program -> read_program -> write_program -> environment -> io).
+Local Abbreviation file_find := (proc -> list string -> string -> option (node * string)).
+Local Abbreviation object_view := (read_view node pipe terminal).
+Local Abbreviation fd_find := (proc -> word -> option descriptor).
+Local Abbreviation fd_view := (fd_find -> proc -> word -> option obj).
+Local Abbreviation object_pos := (obj -> word).
+Local Abbreviation object_store := (obj -> word -> unit).
+Local Abbreviation pipe_count := (pipe -> word).
+Local Abbreviation pipe_set := (pipe -> word -> unit).
+Local Abbreviation pipe_append := (pipe -> string -> unit).
+Local Abbreviation pipe_contents := (pipe -> string).
+Local Abbreviation pipe_clear := (pipe -> unit).
+Local Abbreviation pipe_slice := (pipe -> word -> word -> string).
+Local Abbreviation dummy_thread := (proc -> guest_context -> thread_spec -> thread).
+OCaml Native External Type operations :=
+ "Kernel_process_access.operations".
+OCaml Native External Type reset_kind := "Kernel_program.program_reset".
+OCaml Native External Type effects (P : Type; T : Type; N : Type; B : Type; O : Type;
+ C : Type; I : Type; K : Type; D : Type; H : Type) := "Kernel_program.NativeBindings.effects".
+Local Abbreviation program_effects := (effects proc thread node pipe obj guest_context input output terminal io).
+
+OCaml Native Record Factory copy_owner : state -> proc := "process_state".
+OCaml Native Get AsFunction process_state_of : proc -> state := "process_state".
+OCaml Native External Value copied_directory : state -> string -> state := "Kernel_process.with_cwd".
+OCaml Native External Value file_mode : node -> option word := "Kernel_program_storage.file_mode".
+OCaml Native External Value fields : operations := "Kernel_process_access.fields".
+OCaml Native External Value program_fields : operations ->
+ (proc -> word) * ((proc -> word -> unit) * ((proc -> string -> unit) * ((proc -> unit) *
+ ((proc -> unit) * ((proc -> unit) * ((proc -> unit) * ((proc -> list thread) *
+ ((proc -> option word) * (proc -> word -> unit))))))))) := "Kernel_process_access.program_fields".
+OCaml Native External Value reset : (proc -> unit) -> (proc -> unit) -> (proc -> unit) ->
+ proc -> reset_kind -> unit := "Kernel_program.NativeBindings.reset_with".
+OCaml Native External Value stores :
+ fd_view * (object_pos * (object_store * (pipe_count * (pipe_set * (pipe_append *
+  (pipe_contents * (pipe_count * (pipe_clear * (pipe_slice * dummy_thread))))))))) :=
+ "Kernel_program_storage.accessors".
+OCaml Native External Value idle_pipe : word -> pipe := "Kernel_network_storage.idle_pipe".
+OCaml Native External Value pipe_factory : word -> word -> word -> word -> pipe := "Kernel_network_storage.make_pipe_storage".
+OCaml Native External Value make_object : (word -> okind -> obj) -> word -> program_object pipe -> obj :=
+ "Kernel_program_storage.new_object".
+OCaml Native External Value read_view : obj -> object_view := "Kernel_program_storage.read_object".
+OCaml Native External Value string_length : string -> word := "String.length".
+OCaml Native External Value slice : string -> word -> word -> string := "String.sub".
+OCaml Native External Value index : string -> ascii -> option word := "String.index_opt".
+OCaml Native External Value format_error : string -> word -> string :=
+ "Printf.sprintf" With "sh: %s: cannot execute (errno %d)
+".
+OCaml Native External Value borrow_sink : Native.callback string (promise unit) -> output := "Fun.id".
+OCaml Native External Value read_ref : forall (A : Type), reference A -> A := "Stdlib.(!)".
+OCaml Native External Value remove_process : Native.table word proc -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value tty_ready : terminal -> bool := "Tty.readable".
+OCaml Native External Value tty_read : terminal -> word -> string := "Tty.read".
+OCaml Native External Value file_read : node -> promise string := "Vfs.read_string".
+OCaml Native External Value shell_run : io -> list string -> status := "Shell.run".
+OCaml Native External Value schedule : Native.callback unit (promise unit) -> unit := "Lwt.async".
+
+OCaml Native External Value build :
+ (proc -> string -> list string -> string -> option (node * string)) -> (node -> option word) ->
+ (node -> word -> promise string) -> (input -> promise string) ->
+ (Native.callback string (promise unit) -> output) -> (option proc -> proc) ->
+ (proc -> word) -> (proc -> word -> unit) -> (proc -> reset_kind -> unit) -> (proc -> string -> unit) ->
+ (string -> string -> string) -> (string -> word) -> (word -> pipe) ->
+ (word -> word -> word -> word -> pipe) -> pipe_append ->
+ (word -> program_object pipe -> obj) -> (proc -> obj -> unit) -> (proc -> word -> option obj) ->
+ (obj -> unit) -> (unit -> guest_context) -> (proc -> word -> guest_context -> thread) ->
+ (unit -> bool) -> (proc -> list string -> proc -> unit) -> start -> (proc -> word -> unit) ->
+ (proc -> unit) -> (word -> unit) -> (string -> word -> string) ->
+ (output -> string -> promise unit) -> (proc -> list thread) -> (thread -> unit) ->
+ pipe_contents -> pipe_count -> pipe_clear -> pipe_count -> pipe_set ->
+ (proc -> option word) -> (proc -> word -> unit) -> (unit -> unit) -> (unit -> promise unit) ->
+ (string -> option word) -> (string -> word -> word -> string) -> (obj -> object_view) ->
+ pipe_slice -> (terminal -> bool) -> (terminal -> word -> string) -> (node -> promise string) ->
+ object_pos -> object_store -> (thread -> obj -> string -> status) -> dummy_thread ->
+ open_shell -> (io -> list string -> status) -> (proc -> string -> word -> unit) ->
+ (Native.callback unit (promise unit) -> unit) -> program_effects :=
+ "Kernel_program.NativeBindings.build_effects".
