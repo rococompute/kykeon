@@ -1,0 +1,47 @@
+(** The Kernel's native system, signal-suspend and futex service composition. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import process_wait_protocol kernel_wait_root_primitives kernel_service_provider_primitives kernel_guest_services_native.
+Local Abbreviation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition project {A B} (callback : Native.callback A B) :=
+  expose <- Native.Call_callback (borrow A B) tt ;;
+  Native.Return (expose callback).
+
+Definition idle (_ : unit) : option unit := None.
+
+Definition wait_for {T : Type}
+    (invoke : labelled_wait T unit * (option word * (T * (unit -> option unit))) -> promise (reply unit))
+    (wait : labelled_wait T unit) deadline thread :=
+  invoke (wait,(deadline,(thread,idle))).
+
+Definition suspend {T : Type} (wait : labelled_wait T unit) :=
+  Native.Export (
+    wait_at <- project (invoke_wait T) ;;
+    Native.Return (wait_for wait_at wait None)).
+
+Definition system {T : Type}
+    (real : unit -> seconds) (clock : unit -> word) (timespec : word -> option word)
+    store_timespec store64 store32 clear available random poke uname
+    (wait : labelled_wait T unit) pause :=
+  Native.Export (
+    services <- Native.Call_callback service tt ;;
+    wait_at <- project (invoke_wait T) ;;
+    Native.Return (fun thread arg =>
+      snd services real clock timespec store_timespec store64 store32 clear available random poke uname
+        (fun deadline => wait_for wait_at wait (Some deadline) thread) pause arg)).
+
+Definition futex {T U D : Type} read32 timespec clock real translate
+    (lookup : D -> word -> option (list (T * U))) store remove (table : D)
+    interrupt signals wake new_wait map_unit sleep pick immediate map_result wake_later same_thread :=
+  Native.Export (
+    services <- Native.Call_callback service tt ;;
+    build <- Native.Call_callback (kernel_guest_services_native.build_futex T U D) tt ;;
+    Native.Return (build read32 timespec clock (fst services real) translate
+      lookup store remove table interrupt signals wake new_wait map_unit sleep pick
+      immediate map_result wake_later same_thread)).
+
+Definition main := (@suspend, @system, @futex).

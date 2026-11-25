@@ -391,25 +391,23 @@ module Signal_calls_runtime = Kernel_signal_calls
 let signal_call_effects =
   Kernel_signal_provider.for_calls procs Mem.hi notify proc_exit Guest.peek Guest.poke Guest.memset
     Guest.get_u32 Guest.get_u64 Guest.set_u32 Guest.set_u64
-    (fun thread -> wait_until thread (fun () -> (None : unit option))) Guest.get Guest.set
+    (Kernel_guest_services.suspend wait_until) Guest.get Guest.set
     deliver
     ts_ns sleep_ns sigreturn
 
 let ret v = Lwt.return v
 let nsys = Kernel_runtime_slots.unsupported ()
 
-let futex_effects arg =
-  Kernel_wait_root.futex_setup Guest.get_u32 ts_ns mono_ns
-    (fst Kernel_service_provider.make real_s) Guest.tr
+let futex_effects =
+  Kernel_guest_services.futex Guest.get_u32 ts_ns mono_ns real_s Guest.tr
     Hashtbl.find_opt Hashtbl.replace Hashtbl.remove futexes set_wait_interrupt
     deliverable futex_wake Lwt.wait Lwt.map sleep_ns Lwt.pick Lwt.return
-    Lwt.map Lwt.wakeup_later (==) arg
+    Lwt.map Lwt.wakeup_later (==)
 
-let system_effects th arg =
-  snd Kernel_service_provider.make real_s mono_ns ts_ns write_ts
+let system_effects =
+  Kernel_guest_services.system real_s mono_ns ts_ns write_ts
     Guest.set_u64 Guest.set_u32 Guest.memset Mem.total_free Mirage_crypto_rng.generate
-    Guest.poke (fun address -> ignore (uname_buf address))
-    (fun deadline -> wait_until ~deadline th (fun () -> (None : unit option))) Lwt.pause arg
+    Guest.poke uname_buf wait_until Lwt.pause
 
 let syscall_path_log = Kernel_runtime_logging.log_path Log.info
 let syscall_unsupported_log = Kernel_runtime_logging.log_unsupported Log.warn

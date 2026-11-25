@@ -37,6 +37,10 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'kernel_guest_services': ("kernel_guest_services", {
+        "service_wait_has_no_ready_value", "service_wait_borrows_deadline_and_thread",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'kernel_exec_elf': ("kernel_exec_elf", {"exec_load_keeps_chosen_claim", "exec_stack_keeps_supplied_arguments"},
                         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -3040,6 +3044,12 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'kernel_guest_services': (
+        "kernel_proc_layout_native.definition", "process_wait_protocol.definition",
+        "kernel_wait_root_primitives.definition", "kernel_service_provider_primitives.definition",
+        "kernel_guest_services_native.definition",
+    ),
+
     'kernel_exec_elf': (
         "kernel_proc_layout_native.definition", "vfs_storage_native.definition",
         "elf_layout_native.definition", "elf_root_native.definition", "kernel_exec_elf_native.definition",

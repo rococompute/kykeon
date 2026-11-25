@@ -1,0 +1,31 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import process_wait_protocol kernel_wait_root_primitives kernel_service_provider_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation clock := (unit -> word).
+Local Abbreviation real_clock := (unit -> seconds).
+Local Abbreviation deadline_wait := (word -> promise (reply unit)).
+Local Abbreviation system_factory :=
+  (real_clock -> clock -> (word -> option word) -> (word -> word -> unit) ->
+   (word -> word -> unit) -> (word -> word -> unit) -> (word -> word -> word -> unit) ->
+   clock -> (word -> string) -> (word -> string -> unit) -> (word -> unit) ->
+   deadline_wait -> (unit -> promise unit) -> (word -> word) -> system_operations seconds).
+
+OCaml Native External Value service : ((real_clock -> clock) * system_factory) :=
+  "Kernel_service_provider.make".
+OCaml Native Apply invoke_wait : forall T : Type,
+  labelled_wait T unit -> option word -> T -> (unit -> option unit) -> promise (reply unit).
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+
+OCaml Native External Value build_futex : forall (T U D : Type),
+  (word -> word) -> (word -> option word) -> clock -> clock -> (word -> word) ->
+  (D -> word -> option (list (T * U))) -> (D -> word -> list (T * U) -> unit) ->
+  (D -> word -> unit) -> D -> (T -> option (unit -> unit) -> unit) -> (T -> bool) ->
+  (word -> word -> word) -> (unit -> promise unit * U) ->
+  ((unit -> word) -> promise unit -> promise word) ->
+  (word -> promise unit) -> (list (promise word) -> promise word) -> (word -> promise word) ->
+  (Native.callback word word -> promise word -> promise word) ->
+  (U -> unit -> unit) -> (T -> T -> bool) -> (word -> word) -> futex_operations T U :=
+  "Kernel_wait_root.futex_setup".
