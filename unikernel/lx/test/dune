@@ -3444,3 +3444,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_execution_bootstrap_test.exe}) (run %{exe:kernel_execution_bootstrap_test.bc}))))
+
+(rule
+ (target shell_predicate_root_production.ml)
+ (deps ../shell.ml extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-predicate-root.py} %{dep:../shell.ml}
+  %{dep:shell_predicate_root_prefix.txt} %{dep:shell_predicate_root_suffix.txt} %{target} current)))
+(rule
+ (target shell_predicate_root_frozen.ml)
+ (deps ocaml_shell_predicate_root_original.txt extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-predicate-root.py} %{dep:ocaml_shell_predicate_root_original.txt}
+  %{dep:shell_predicate_root_prefix.txt} %{dep:shell_predicate_root_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_predicate_root_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_predicate_root_test shell_predicate_root_frozen shell_predicate_root_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_predicate_root_test.exe}) (run %{exe:shell_predicate_root_test.bc}))))

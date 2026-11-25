@@ -1,0 +1,11 @@
+(** Borrow and partially apply the same public test dispatcher. *)
+From Soma Require Import Native.
+Import shell_predicate_public_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ reborrow <- raw reborrow ;; target <- raw target ;;
+ native <- raw identity_native ;; effects <- raw identity_effects ;;
+ Native.Call_callback invoke (reborrow target,(native,effects))).
+Definition main := body.

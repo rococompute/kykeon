@@ -1,0 +1,5 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_checked_commands_native.
+OCaml Native External Value target : expression_native regex group->list string->Native.result string string := "Shell_predicates.expr_eval_with".
+OCaml Native External Value intrinsic : expression_native regex group := "Shell_predicates_native.expr_native".

@@ -1,0 +1,21 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_checked_commands_native.
+Local Abbreviation native := (native_ops vfs_storage_native.node regex group).
+Local Abbreviation effects := (predicate_ops vfs_storage_native.node regex group).
+Local Abbreviation maps := (native -> native).
+Local Abbreviation effect_maps := (effects -> effects).
+Local Abbreviation words := (list (string * string)).
+Local Abbreviation answer := (Native.result bool string).
+OCaml Native External Value target : io -> maps -> effect_maps ->
+ (string -> option string) -> (string -> string -> unit) -> (string -> PrimInt63.int) ->
+ bool -> words -> answer := "Shell_checked_commands.evaluate".
+OCaml Native External Value reader : io -> string -> option string := "io_get".
+OCaml Native External Value setter : io -> string -> string -> unit := "set_var".
+OCaml Native External Value arithmetic : io -> string -> PrimInt63.int := "arith_io".
+OCaml Native Callable public_test_with := forall (native_map:maps)(effects_map:effect_maps),
+ io -> forall(dbl:bool),words -> answer.
+OCaml Native Static Invoke prepared : public_test_with := target With
+ [Argument 2;Argument 0;Argument 1;Call reader [Argument 2];Call setter [Argument 2];
+  Call arithmetic [Argument 2];Argument 3;Argument 4] AtFullApplication.

@@ -1,0 +1,29 @@
+(* Test-only typed leaf observers delegate to real production providers. *)
+let require label value=if not value then failwith label
+let events=ref [] and failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let fault=Failure "predicate root leaf"
+let record stage=events:=stage:: !events;observations:=(stage,Lwt.get context):: !observations;if !failure=Some stage then raise fault
+let expr_returned=ref None
+module Build()=struct
+ let derived_get=ref None and derived_set=ref None and derived_arithmetic=ref None
+ let expected_io=ref None and expected_args=ref None
+ let maps=ref None
+ let io_get io=record "reader";let value=Shell.io_get io in derived_get:=Some value;value
+ let set_var io=record "setter";let value=Shell.set_var io in derived_set:=Some value;value
+ let arith_io io=record "arithmetic";let value=Shell.arith_io io in derived_arithmetic:=Some value;value
+ module Shell_checked_commands=struct
+  include Shell_checked_commands
+  let evaluate io native effects get set arithmetic dbl args=record "evaluate";
+   require "original IO and argument list borrowed"(match !expected_io,!expected_args with Some owner,Some words->owner==io&&words==args|_->false);
+   require "derived callbacks borrowed without eta wrappers"(match !derived_get,!derived_set,!derived_arithmetic with Some a,Some b,Some c->a==get&&b==set&&c==arithmetic|_->false);
+   maps:=Some(native,effects);
+   Shell_checked_commands.evaluate io native effects get set arithmetic dbl args
+ end
+ module Shell_predicates=struct
+  include Shell_predicates
+  let expr_eval_with native=record "expr-prepare";
+   require "expression intrinsic borrowed"(native==Shell_predicates_native.expr_native);
+   let value=Shell_predicates.expr_eval_with native in expr_returned:=Some value;value
+ end

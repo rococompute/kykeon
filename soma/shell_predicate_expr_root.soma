@@ -1,0 +1,6 @@
+(** Preserve the original borrowed expression provider partial application. *)
+From Soma Require Import Native.
+Import shell_predicate_expr_root_primitives.
+Definition body := Native.Export(Native.Bind(Native.Call_callback target tt)(fun target=>
+ Native.Bind(Native.Call_callback intrinsic tt)(fun intrinsic=>Native.Return(target intrinsic)))).
+Definition main := body.

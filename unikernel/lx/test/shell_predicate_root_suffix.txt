@@ -1,0 +1,40 @@
+
+ let ()=require "exact partially applied expression callback"(match !expr_returned with Some fn->fn==expr_eval|None->false)
+ let make_io env=Shell.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()
+ let clear()=derived_get:=None;derived_set:=None;derived_arithmetic:=None;expected_io:=None;expected_args:=None;maps:=None
+ let prepare io args=expected_io:=Some io;expected_args:=Some args
+ let call public dbl args=
+  let io=make_io["x","7";"text","Abc"]in prepare io args;
+  let map_native native=record "map-native";native and map_effects effects=record "map-effects";effects in
+  let result=if public then test_eval io ~dbl args else test_eval_with ~native_map:map_native ~effects_map:map_effects io ~dbl args in
+  if public then require "default maps use actual identity functions"(match !maps with Some(a,b)->a==Fun.id&&b==Fun.id|None->false);
+  let env=io.Shell_io.Layout.state.Shell_state.state_env in clear();result,env
+ let partials()=
+  events:=[];let io=make_io["x","1"]and args=["$x","$x";"-eq","-eq";"9","9"]in prepare io args;
+  let pending=test_eval_with ~native_map:Fun.id in
+  let pending=pending ~effects_map:Fun.id in let pending=pending io ~dbl:true in
+  require "all labelled partials quiet"(!events=[]);
+  Shell.set_var io "x" "9";
+  ignore(pending args);clear()
+ let exact_fault stage=
+  events:=[];failure:=Some stage;
+  require "exact leaf exception"(try ignore(call false true["1","1";"-eq","-eq";"1","1"]);false with error->error==fault);
+  failure:=None;clear();List.rev !events
+ let allocation()=
+  let io=make_io[]and args=["-n","-n";"x","x"]in
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do
+   prepare io args;ignore(Sys.opaque_identity(fn()));clear();events:=[];observations:=[]
+   done;Gc.allocated_bytes()-.start in
+  let a=measure(fun()->test_eval io ~dbl:false args)in
+  let b=measure(fun()->test_eval_with ~native_map:Fun.id ~effects_map:Fun.id io ~dbl:false args)in
+  a,b
+ let lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] prepare_partial()=let io=make_io[]in Weak.set weak 0(Some io);test_eval io ~dbl:false in
+  let[@inline never] hold()=let partial=prepare_partial()in
+   Gc.full_major();Gc.full_major();require "partial retains original IO owner"(Weak.check weak 0);ignore(Sys.opaque_identity partial)in
+  hold();Gc.full_major();Gc.full_major();require "dropped partial releases IO owner"(not(Weak.check weak 0));
+  let[@inline never] complete()=let io=make_io[]in Weak.set weak 0(Some io);let args=[]in prepare io args;
+   ignore(Sys.opaque_identity(test_eval io ~dbl:false args));clear()in
+  complete();Gc.full_major();Gc.full_major();require "completed call releases original owner"(not(Weak.check weak 0))
+end

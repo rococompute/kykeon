@@ -1,0 +1,12 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_checked_commands_native shell_predicate_with_root_primitives.
+Local Abbreviation native := (native_ops vfs_storage_native.node regex group).
+Local Abbreviation effects := (predicate_ops vfs_storage_native.node regex group).
+OCaml Native Callable public_test := io->forall(dbl:bool),list(string*string)->Native.result bool string.
+OCaml Native Callable prefix_test := forall(native_map:native->native)(effects_map:effects->effects),public_test.
+OCaml Native External Value reborrow : public_test_with->prefix_test := "Fun.id".
+OCaml Native External Value target : public_test_with := "test_eval_with".
+OCaml Native External Value identity_native : native->native := "Fun.id".
+OCaml Native External Value identity_effects : effects->effects := "Fun.id".
+OCaml Native Apply invoke : prefix_test->(native->native)->(effects->effects)->public_test.

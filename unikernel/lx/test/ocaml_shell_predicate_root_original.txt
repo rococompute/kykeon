@@ -1,0 +1,12 @@
+let test_eval_with
+    ~(native_map : (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_intrinsics ->
+      (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_intrinsics)
+    ~(effects_map : (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_effects ->
+      (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_effects)
+    io ~dbl (args : (string * string) list) : (bool, string) result =
+  Shell_checked_commands.evaluate io native_map effects_map (io_get io) (set_var io) (arith_io io) dbl args
+
+let test_eval = test_eval_with ~native_map:Fun.id ~effects_map:Fun.id
+
+(* expr ARGS: GNU expr's grammar *)
+let expr_eval = Shell_predicates.expr_eval_with Shell_predicates_native.expr_native
