@@ -20,7 +20,6 @@
 (copy_files# ../kernel_file_providers.mli)
 (copy_files# ../kernel_descriptor_provider.mli)
 (copy_files# ../kernel_exec_provider.mli)
-(copy_files# ../kernel_exec_elf.{ml,mli})
 (copy_files# ../kernel_signal_provider.mli)
 (copy_files# ../kernel_runtime_provider.mli)
 (copy_files# ../kernel_mapping_provider.mli)
@@ -2967,3 +2966,25 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_shared_maps_test.exe})
                 (run %{exe:kernel_shared_maps_test.bc}))))
+
+(rule
+ (target kernel_exec_elf_frozen.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps kernel_exec_elf_frozen_prefix.ml ocaml_kernel_exec_elf_original.txt)
+ (action
+  (with-stdout-to %{target}
+   (cat %{dep:kernel_exec_elf_frozen_prefix.ml}
+        %{dep:ocaml_kernel_exec_elf_original.txt}))))
+
+(executable
+ (name kernel_exec_elf_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_exec_elf_test kernel_exec_elf_frozen)
+ (libraries elf_host_test_support lwt.unix))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_exec_elf_test.exe})
+                (run %{exe:kernel_exec_elf_test.bc}))))
