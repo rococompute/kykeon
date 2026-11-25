@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Expose byte-exact private callback bodies, preserving each nominal backend."""
 from pathlib import Path
+import re
 import sys
 source=Path(sys.argv[1]).read_text()
-start=source.index('  and expand_marked ')
+definition=re.search(r"^  (?:and|let rec) expand_marked ",source,re.MULTILINE)
+if definition is None:
+ raise SystemExit("missing checked expansion callback")
+start=definition.start()
 def body(header,from_index=None):
  begin=source.index(header,start if from_index is None else from_index)
  opening=source.index('(',begin)
@@ -36,13 +40,13 @@ else:
  arithmetic=body('~arithmetic:(fun payload ->')
 output+='let command_callback io out payload =\n'+command+'\n'
 output+='let arithmetic_callback expand io out payload =\n'+arithmetic+'\n'
-if 'Shell_script.run_list' in source:
+if 'Shell_script.run_list' in source or 'Shell_script.run_scoped' in source:
  output+='let stage_callback run_cmd io stdin out command input capture =\n'
  output+='  Shell_script.stage io (subshell io) (fun c stdin out -> run_cmd c ~stdin out) Buffer.add_string stdin out command input capture\n'
 else:
  output+='let stage_callback run_cmd io stdin out c input capture =\n'+body('stage=(fun c input capture ->',0)+'\n'
 header='consumable=(fun (stdin,out) ->'
-if 'Shell_script.run_command' in source:
+if 'Shell_script.run_command' in source or 'Shell_script.run_scoped' in source:
  output+='let consumable_callback context = Shell_script.consumable_context consumable context\n'
 elif header in source:
  output+='let consumable_callback (stdin,out) =\n'+body(header,0)+'\n'

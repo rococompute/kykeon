@@ -34,7 +34,7 @@ Definition stage_program {C : Type} owner scope run append input output (command
 Definition stage {C : Type} owner scope run append input output (command : C) supplied capture :=
   Native.Export (stage_program owner scope run append input output command supplied capture).
 
-Definition run_list owner condition scope run update allocate append contents input output script := Native.Export (
+Definition run_list_program owner condition scope run update allocate append contents input output script :=
   get_status <- Native.New_callback (fun _ _ => read_slot get_status owner) ;;
   put_status <- Native.New_callback (fun _ value =>
     state <-! read_state owner ;;
@@ -46,7 +46,10 @@ Definition run_list owner condition scope run update allocate append contents in
   effects <-! make_list (condition,(get_status,(put_status,(errexit,(pipefail,(is_negated,
     (fun command => run command input output,(stage,(capture,(contents,exit_shell)))))))))) ;;
   execute <-! list_runner tt ;;
-  Native.tail_invoke (fun _ => execute effects script)).
+  Native.tail_invoke (fun _ => execute effects script).
+
+Definition run_list owner condition scope run update allocate append contents input output script :=
+  Native.Export (run_list_program owner condition scope run update allocate append contents input output script).
 
 
 Definition command_view_program :=
@@ -137,9 +140,8 @@ Definition providers := Native.Export (
   run <-! command_runner tt ;;
   Native.Return (pause,(loop_failure,(glob,(update,(classify,(simple_word,(strerror,(report,run))))))))).
 
-Definition run_command (stable : entry_value_type providers) owner condition scope registry view simple invoke list redirect expand all set input output script :=
+Definition run_command_program (stable : entry_value_type providers) owner condition scope registry view simple invoke list redirect expand all set input output script :=
   let '(pause,(loop_failure,(glob,(update,(classify,(simple_word,(strerror,(report,run)))))))) := stable in
-  Native.Export (
     get_consumable <- cache_program registry ;;
     expand_values <- Native.New_callback2 (fun _ words _ => call apply_all (all,(None,words))) ;;
     positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
@@ -156,6 +158,34 @@ Definition run_command (stable : entry_value_type providers) owner condition sco
        (expand_values,(positions,(set,(loop_failure,(make_break,(make_continue,(token_word,
        (subject,(pattern,(glob,(functions,(put_functions,(classify,(simple_word,
        (strerror,(report,exit_shell))))))))))))))))))))))))) ;;
-    Native.tail_invoke (fun _ => run effects (input,output) script)).
+    Native.tail_invoke (fun _ => run effects (input,output) script).
 
-Definition main := (condition,@stage,run_list,@consumable_context,view_command,providers,run_command).
+Definition run_command stable owner condition scope registry view simple invoke list redirect expand all set input output script :=
+  Native.Export (run_command_program stable owner condition scope registry view simple invoke list redirect expand all set input output script).
+
+Definition run_scoped stable owner condition scope_for registry view simple redirect expand all set
+    update allocate append contents input output script :=
+  Native.Export (
+    as_run <-! (borrow3 _ _ _ _) tt ;;
+    as_command <-! (borrow2 _ _ _) tt ;;
+    as_script <-! (borrow2 _ _ _) tt ;;
+    runners <- Native.New_callback_pair4
+      (fun _ run_cmd script input output (_ : unit) =>
+        run <- Native.New_callback3 (fun _ command input output =>
+          Native.Call_callback4 run_cmd command input output tt) ;;
+        run_list_program owner condition (scope_for owner) (as_run run)
+          update allocate append contents input output script)
+      (fun run_list run_cmd command input output (_ : unit) =>
+        run <- Native.New_callback3 (fun _ command input output =>
+          Native.Call_callback4 run_cmd command input output tt) ;;
+        invoke <- Native.New_callback2 (fun _ command '(input,output) =>
+          Native.Call_callback4 run_cmd command input output tt) ;;
+        run_body <- Native.New_callback2 (fun _ script '(input,output) =>
+          Native.Call_callback4 run_list script input output tt) ;;
+        run_command_program stable owner condition (scope_for owner) registry view
+          (simple (as_run run)) (as_command invoke) (as_script run_body)
+          redirect expand all set input output command) ;;
+    let '(run_list,_) := runners in
+    Native.Call_callback4 run_list script input output tt).
+
+Definition main := (condition,@stage,run_list,@consumable_context,view_command,providers,run_command,run_scoped).
