@@ -3100,6 +3100,7 @@ FOREIGN_SOURCES = {
         "kernel_envelope_inspect.definition", "kernel_socket_runtime_native.definition",
         "kernel_syscall_support_native.definition", "kernel_syscall_providers_native.definition",
         "vfs_storage_native.definition", "exec_callables.definition", "kernel_file_providers_native.definition",
+        "kernel_runtime_logging_primitives.definition", "kernel_file_log_primitives.definition",
     ),
 
     'kernel_descriptor_provider': ('kernel_objects_native.definition', 'tty_screen_storage.definition', 'tty_stream_storage.definition', 'kernel_descriptor_provider_primitives.definition'),

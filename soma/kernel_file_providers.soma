@@ -4,6 +4,7 @@ From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import kernel_objects_native kernel_proc_layout_native vfs_storage_native exec_callables.
 Import kernel_syscall_providers_native kernel_file_providers_native.
+Import kernel_file_log_primitives.
 Local Open Scope string_scope.
 
 Local Abbreviation word := PrimInt63.int.
@@ -400,4 +401,13 @@ Definition syscall_io
       buffer_new pipe pipe_object install)).
 
 
-Definition main := (filesystem_intrinsics, filesystem, syscall_io).
+Definition stderr_report
+    (log : Native.callback stderr_writer unit -> unit) (render : unit -> (word * string)) :=
+  Native.Export (
+    body <- Native.New_callback (fun _ writer =>
+      value <- Native.Invoke render Native.Return ;;
+      let '(pid,text) := value in
+      Native.Call_callback stderr_message (writer,(pid,text))) ;;
+    Native.tail_invoke (fun _ => log body)).
+
+Definition main := (filesystem_intrinsics, filesystem, syscall_io, stderr_report).

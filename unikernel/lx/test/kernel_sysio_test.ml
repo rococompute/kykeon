@@ -415,3 +415,21 @@ let ()=
    if again!=file||again.[0]<>'?'then failwith "sysio diagnostic filename lost its borrowed identity")
  )[false;true];
  Printf.printf "kernel sysio: original production assertion site, borrowed static diagnostics and fresh exception identities passed\n%!"
+
+let () =
+  let retained = ref None and pid = ref 17 and data = ref "before" in
+  let cause = Failure "stderr render" in
+  let broken = ref false in
+  Kernel_file_providers.stderr_report (fun render -> retained := Some render) (fun () ->
+    if !broken then raise cause;
+    !pid, !data);
+  pid := 19;
+  data := "after\n";
+  let captured = ref "" in
+  let formatter ?header:_ ?tags:_ format = Format.kasprintf (fun text -> captured := text) format in
+  let render = Option.get !retained in
+  render formatter;
+  assert (!captured = "[19] stderr: \"after\\n\"");
+  broken := true;
+  (try render formatter; assert false with error -> assert (error == cause));
+  print_endline "PASS: checked stderr diagnostics read the late values and preserve the original render fault."
