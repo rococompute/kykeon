@@ -379,10 +379,8 @@ let deliver_pending th =
   Signal.perform signal_memory (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
-let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_of_int address)
-
-let write_sockaddr domain address length_pointer ip port =
-  Socket_memory.perform (Socket.write_sockaddr domain address length_pointer ip port)
+let read_sockaddr, write_sockaddr =
+  Socket_memory.addresses Socket_memory.perform Socket_memory.perform
 
 module Network = Kernel_network
 module Network_runtime = Kernel_network

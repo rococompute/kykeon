@@ -11,6 +11,9 @@ let () =
   Guest.abi_set_u32 := R.Guest.set_u32;
   Guest.abi_poke := R.Guest.poke
 
+let read_address, write_address = Native.addresses Native.perform
+  (fun ?parse:_ ?clear_error action -> Native.perform ~parse:R.Guest.parse ?clear_error action)
+
 let checks = ref 0
 let compare_case label expected actual =
   incr checks;
@@ -19,13 +22,13 @@ let capture ?failure ?(initial=[]) ?(reader=fun _ -> 0) f = R.capture ?failure ~
 let write ?failure domain address lenp ip port =
   compare_case ("write " ^ ip ^ ":" ^ string_of_int port)
     (capture ?failure (fun () -> R.write_sockaddr domain address lenp ip port))
-    (capture ?failure (fun () -> Native.perform ~parse:R.Guest.parse (S.write_sockaddr domain address lenp ip port)))
+    (capture ?failure (fun () -> write_address domain address lenp ip port))
 let read ?failure address family bytes =
   let initial = [address+2, "\031\144"; address+4, bytes] in
   let reader _ = family in
   compare_case "read"
     (capture ?failure ~initial ~reader (fun () -> R.read_sockaddr address))
-    (capture ?failure ~initial ~reader (fun () -> Native.perform (S.read_sockaddr string_of_int address)))
+    (capture ?failure ~initial ~reader (fun () -> read_address address))
 let option ?failure tag creator kind error level opt datap lenp length =
   let view = match tag with 0 -> R.Missing | 1 -> R.Pair {creator_pid=creator}
     | 2 -> R.Internet {stype=kind;serr=error} | _ -> R.Other in
