@@ -1,0 +1,25 @@
+(** Send checked reports through the registered Kernel log source. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import kernel_log_source_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition register name description := Native.Export (
+  create <- raw create ;;
+  Native.Call_callback create_source (create,(Some description,name))).
+
+Definition emit {A : Type} level (source : source) (render : Native.callback (message A) unit) :=
+  Native.Bind (raw level) (fun report =>
+    Native.Call_callback (with_source A) (report,(Some source,render))).
+
+Definition info {A : Type} source render :=
+  Native.Export (emit (report_info A) source render).
+Definition error {A : Type} source render :=
+  Native.Export (emit (report_error A) source render).
+Definition warning {A : Type} source render :=
+  Native.Export (emit (report_warning A) source render).
+
+Definition main := (register, @info, @error, @warning).

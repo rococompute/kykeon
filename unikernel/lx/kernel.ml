@@ -12,9 +12,13 @@
 
 open Lwt.Infix
 
-let src = Logs.Src.create "lx" ~doc:"Linux personality"
+let src = Kernel_log_source.register "lx" "Linux personality"
 
-module Log = (val Logs.src_log src : Logs.LOG)
+module Log = struct
+  let info render = Kernel_log_source.info src render
+  let err render = Kernel_log_source.error src render
+  let warn render = Kernel_log_source.warning src render
+end
 
 module Policy = Kernel_policy
 module Dispatch = Kernel_syscall

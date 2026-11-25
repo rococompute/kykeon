@@ -72,3 +72,38 @@ let () =
      "[61] unimplemented syscall 59"; "[61] connect to host:80 denied by egress policy";
      "[61] connect host:80 failed: error"; "udp send: dns query question"]);
   print_endline "PASS: checked syscall, program and network logs preserve late native fields and formatting."
+
+let () =
+  let original = Logs.Src.create ~doc:"source binding test" "lx-test" in
+  let current = Kernel_log_source.register "lx-test" "source binding test" in
+  let module Old = (val Logs.src_log original : Logs.LOG) in
+  let reports = ref [] and rendered = ref 0 in
+  let reporter =
+    let report source level ~over finish render =
+      render (fun ?header ?tags format ->
+        Format.kasprintf (fun text ->
+          reports := (Logs.Src.name source, level, header, Option.is_some tags, text) :: !reports;
+          over ();
+          finish ()) format) in
+    { Logs.report } in
+  let previous = Logs.reporter () in
+  Fun.protect ~finally:(fun () -> Logs.set_reporter previous) (fun () ->
+    Logs.set_reporter reporter;
+    let scenarios source (info : (int -> string -> unit) Logs.log)
+        (err : (int -> string -> unit) Logs.log) (warn : (int -> string -> unit) Logs.log) =
+      reports := [];
+      rendered := 0;
+      Logs.Src.set_level source (Some Logs.Warning);
+      info (fun _ -> incr rendered);
+      Logs.Src.set_level source (Some Logs.Debug);
+      info (fun print -> incr rendered;
+        print ~header:"header" ~tags:Logs.Tag.empty "[%d] %s" (-7) "info");
+      err (fun print -> print "[%d] %s" 11 "error");
+      warn (fun print -> print "[%d] %s" 0 "warning");
+      List.rev !reports, !rendered in
+    assert (Logs.Src.doc original = Logs.Src.doc current && Logs.Src.name original = Logs.Src.name current);
+    let old = scenarios original Old.info Old.err Old.warn in
+    let actual = scenarios current (Kernel_log_source.info current) (Kernel_log_source.error current)
+      (Kernel_log_source.warning current) in
+    assert (old = actual && List.length (fst actual) = 3 && snd actual = 1));
+  print_endline "PASS: checked log source preserves selected levels, deferred reports, headers and tags."

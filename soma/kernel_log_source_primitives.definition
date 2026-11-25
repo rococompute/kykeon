@@ -1,0 +1,19 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import kernel_runtime_logging_primitives.
+
+OCaml Native External Type source := "Logs.src".
+OCaml Native Callable source_factory Optional doc :=
+  forall (doc : option string), string -> source.
+OCaml Native External Value create : source_factory := "Logs.Src.create".
+OCaml Native Apply create_source : source_factory -> option string -> string -> source.
+OCaml Native Callable message Optional header tags :=
+  forall (A : Type) (header : option string) (tags : option tags),
+    format4 A formatter unit unit -> A.
+OCaml Native Callable report Optional src :=
+  forall (A : Type) (src : option source), Native.callback (message A) unit -> unit.
+OCaml Native Apply with_source : forall (A : Type),
+  report A -> option source -> Native.callback (message A) unit -> unit.
+OCaml Native External Value report_info : forall (A : Type), report A := "Logs.info".
+OCaml Native External Value report_error : forall (A : Type), report A := "Logs.err".
+OCaml Native External Value report_warning : forall (A : Type), report A := "Logs.warn".
