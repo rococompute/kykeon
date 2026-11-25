@@ -51,4 +51,12 @@ Definition for_calls :=
         wait (fun thread => get (context thread)) (fun thread => set (context thread))
         deliver timespec sleep sigreturn)).
 
-Definition main := (memory,snapshot,for_thread,for_calls).
+Definition signal_api signal_memory effects state := Native.Export (
+  deliver <- raw deliver_to ;;
+  restore <- raw return_from ;;
+  queued <- raw deliver_queued ;;
+  pending <- raw pending ;;
+  Native.Return (deliver signal_memory effects state,
+    (restore signal_memory effects state, queued signal_memory effects state pending))).
+
+Definition main := (memory,snapshot,for_thread,for_calls,signal_api).

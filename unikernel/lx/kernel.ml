@@ -273,10 +273,10 @@ let futexes = Kernel_runtime_slots.futexes ()
 let lifecycle_effects =
   Kernel_lifecycle_provider.make futexes procs init_exit_u init_pid Guest.tr Guest.with_space
     obj_close release_all leave_fixed drop_space notify
-let futex_wake address count = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.futex_wake address count (fun n -> Lifecycle.Lifecycle_done n))
-let thread_exit th = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.thread_exit (==) th (Lifecycle.Lifecycle_done ()))
-let release_vfork p = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.release_vfork p (Lifecycle.Lifecycle_done ()))
-let proc_exit p status = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.process_exit (==) p status)
+let futex_wake = Lifecycle_runtime.wake_waiters lifecycle_effects
+let thread_exit = Lifecycle_runtime.terminate_thread lifecycle_effects (==)
+let release_vfork = Lifecycle_runtime.wake_vfork_parent lifecycle_effects
+let proc_exit = Lifecycle_runtime.terminate_process lifecycle_effects (==)
 
 module Creation=Kernel_creation
 let creation_stack, creation_factory = Kernel_creation_provider.make
@@ -367,16 +367,9 @@ let events_effects =
    instruction, catch SIGILL, siglongjmp) and Rust's stack-overflow handler
    depend on this. *)
 
-let signal_state = Kernel_signal_provider.snapshot
-let signal_effects = Kernel_signal_provider.for_thread proc_exit
-
-let deliver th signo ~code ~addr =
-  Signal.perform signal_memory (signal_effects th) (Signal.deliver (signal_state th) signo code addr)
-
-let sigreturn th = Signal.perform signal_memory (signal_effects th) (Signal.sigreturn (signal_state th))
-
-let deliver_pending th =
-  Signal.perform signal_memory (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
+let deliver, (sigreturn, deliver_pending) =
+  Kernel_signal_provider.signal_api signal_memory
+    (Kernel_signal_provider.for_thread proc_exit) Kernel_signal_provider.snapshot
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
 let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_of_int address)
@@ -412,7 +405,7 @@ let signal_call_effects =
   Kernel_signal_provider.for_calls procs Mem.hi notify proc_exit Guest.peek Guest.poke Guest.memset
     Guest.get_u32 Guest.get_u64 Guest.set_u32 Guest.set_u64
     (fun thread -> wait_until thread (fun () -> (None : unit option))) Guest.get Guest.set
-    (fun thread number code address -> deliver thread number ~code ~addr:address)
+    deliver
     ts_ns sleep_ns sigreturn
 
 let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
@@ -463,7 +456,7 @@ let runtime_effects =
     (Kernel_runtime_logging.log_result Log.info reg) (Kernel_runtime_logging.log_block Log.info reg)
     (Kernel_runtime_logging.log_signal Log.info reg Guest.r_pc) dump
     (fun p address -> ignore (hvm_page p address))
-    (fun th signo code address -> deliver th signo ~code ~addr:address)
+    deliver
     init_pid (Kernel_runtime_logging.console Guest.console_write) proc_exit
 let run th = Runtime.run runtime_effects runtime_config th
 let spawn_thread th = Runtime.spawn_thread runtime_effects runtime_config th

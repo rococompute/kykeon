@@ -46,11 +46,11 @@ let capture original mode failure scenario =
   let result = try
     let value = match mode, original with
     | `Deliver, true -> R.deliver th scenario.number ~code:(-6) ~addr:0x123
-    | `Deliver, false -> S.perform memory (native th) (S.deliver (model th) scenario.number (-6) 0x123)
+    | `Deliver, false -> S.deliver_to memory native model th scenario.number (-6) 0x123
     | `Return, true -> R.sigreturn th; true
-    | `Return, false -> S.perform memory (native th) (S.sigreturn (model th)); true
+    | `Return, false -> S.return_from memory native model th; true
     | `Pending, true -> R.deliver_pending th; true
-    | `Pending, false -> S.perform memory (native th) (S.deliver_pending (model th) th.pending); true
+    | `Pending, false -> S.deliver_queued memory native model (fun (thread : R.thread) -> thread.pending) th; true
     in Ok value
   with G.Fault -> Error `Fault | Invalid_argument text -> Error (`Invalid text)
   in result, List.rev !(G.events), snapshot th
@@ -114,3 +114,23 @@ let () =
  if run (Frozen.perform frozen) <> (true,true) || run (S.perform memory checked) <> (true,true) then
   failwith "frozen signal lookup lost payload or exception identity";
  print_endline "PASS: exact frozen signal lookup payload and provider exception identities."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let proc : O.proc =
+    { process_state = Kernel_process.initial 17 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=19; proc; ctx=0x8000; clear_tid=0; alive=true; sigmask=0; altstack=(0,0,0);
+      pending=[15;17]; interrupt=None } in
+  let exits = ref [] in
+  let effects = Kernel_signal_provider.for_thread (fun owner status ->
+    assert (owner == proc);
+    exits := status :: !exits) in
+  let deliver, (_, queued) =
+    Kernel_signal_provider.signal_api memory effects Kernel_signal_provider.snapshot in
+  assert (not (deliver thread 15 0 0));
+  queued thread;
+  assert (!exits = [15] && thread.pending = [17]);
+  queued thread;
+  assert (!exits = [15] && thread.pending = []);
+  print_endline "PASS: checked signal entry points use the live pending queue, mask and process owner."
