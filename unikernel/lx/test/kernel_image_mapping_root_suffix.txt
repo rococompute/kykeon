@@ -1,0 +1,11 @@
+ let assertion_errors()=[capture(Option.get !missing_memory_seen);capture(Option.get !missing_mapping_seen)]
+ let assertion_ids()=[Obj.repr(Option.get !missing_memory_seen);Obj.repr(Option.get !missing_mapping_seen)]
+ let clear_callbacks()=missing_memory_seen:=None;missing_mapping_seen:=None
+ let ()=
+  require "public table identity"(match !images_seen with Some value->value==fixed_images|None->false);
+  require "public memory provider identities"(match !memory_seen with Some(a,((f,(p,r)),(e,c)))->a==allocate_memory&&f==hvm_frame&&p==hvm_page&&r==hvm_release&&e==ensure_hvm&&c==make_cow_child|None->false);
+  require "public image factory identity"(match !image_seen with Some value->value==image_effects|None->false);
+  require "direct public image API identities"(match !api_seen with Some(r,(l,(d,c)))->r==release_all&&l==leave_fixed&&d==drop_space&&c==claim_fixed|None->false);
+  require "public high logger identity"(match !high_log_seen with Some value->value==mapping_high_log|None->false);
+  require "direct public aliases"(in_resv==Native_memory_provider.in_resv&&resv_remove==Native_memory_provider.remove_reservation&&mapping_state==Native_mapping.snapshot)
+end

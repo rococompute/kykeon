@@ -3182,3 +3182,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_state_root_test.exe}) (run %{exe:shell_state_root_test.bc}))))
+
+(rule
+ (target kernel_image_mapping_root_production.ml)
+ (deps ../kernel.ml extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-image-mapping.py} %{dep:../kernel.ml}
+  %{dep:kernel_image_mapping_root_prefix.txt} %{dep:kernel_image_mapping_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_image_mapping_root_frozen.ml)
+ (deps ocaml_kernel_image_mapping_root_original.txt extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-image-mapping.py} %{dep:ocaml_kernel_image_mapping_root_original.txt}
+  %{dep:kernel_image_mapping_root_prefix.txt} %{dep:kernel_image_mapping_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_image_mapping_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_image_mapping_root_test kernel_image_mapping_root_production kernel_image_mapping_root_frozen)
+ (libraries elf_host_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_image_mapping_root_test.exe}) (run %{exe:kernel_image_mapping_root_test.bc}))))

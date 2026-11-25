@@ -232,6 +232,8 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_image_mapping_root
+	python3 ../soma/render-kernel-image-mapping.py --write
 	python3 ../soma/generate-allocator.py --module kernel_io_root
 	python3 ../soma/render-kernel-io.py --write
 	python3 ../soma/generate-allocator.py --module kernel_exec_clone_root

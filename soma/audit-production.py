@@ -66,8 +66,11 @@ def audit(root=ROOT):
  io=load('kykeon_kernel_io_render',root/'soma/render-kernel-io.py')
  if io.rendered(kernel,io.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel object I/O assembly differs from authenticated Source')
+ image_mapping=load('kykeon_kernel_image_mapping_render',root/'soma/render-kernel-image-mapping.py')
+ if image_mapping.rendered(kernel,image_mapping.audited_fragment(root))!=kernel:
+  raise ValueError('tracked Kernel image/mapping assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END}}
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

@@ -1,4 +1,9 @@
-"""Project checked helpers and retain the isolated frozen logger for instrumentation."""
+"""Project checked helpers and retain the isolated frozen logger for instrumentation.
+
+Small_fixture deliberately uses independent nominal process/node/logger types.
+Validate the production root wiring before projecting these helper bodies;
+the actual concrete root is compiled and exercised by kernel_image_mapping_root_test.
+"""
 from pathlib import Path
 import sys
 import re
@@ -34,14 +39,34 @@ def extract(source, providers, mapping, mapping_bindings, shared, shared_binding
  if ranges is None:
   raise RuntimeError("Missing checked shared range callback")
  ranges = ranges[0] + "\n\nlet shared_ranges = ranges_for Kernel_small.ranges List.map (Hashtbl.find_opt shared_maps)"
- assert "Kernel_mapping_provider.make shared_maps trace" in source
+ if "Kernel_mapping_provider.make shared_maps trace" in source:
+  assert "let mapping_high_log = Kernel_image_logging.mapping_high Log.info" in source
+ else:
+  begin='(* BEGIN SOMA GENERATED KERNEL IMAGE MAPPING ASSEMBLY *)'
+  end='(* END SOMA GENERATED KERNEL IMAGE MAPPING ASSEMBLY *)'
+  if source.count(begin)!=1 or source.count(end)!=1:
+   raise RuntimeError("Missing complete checked image/mapping root")
+  root=source.split(begin,1)[1].split(end,1)[0]
+  normalized=" ".join(root.split())
+  for field,binder,target in [('mapping_entry','mapping_entry0','Kernel_mapping_provider.make'),
+                             ('shared','shared0','shared_maps'),('trace','trace0','trace'),
+                             ('high_log_entry','high_log_entry0','Kernel_image_logging.mapping_high'),
+                             ('high_logger','high_logger0','Log.info')]:
+   marker='(* native kernel_image_mapping_root_primitives.'+field+' *)'
+   if root.count(marker)!=1:raise RuntimeError("Missing unique checked mapping root primitive: "+field)
+   binding=root.split(marker,1)[1].split('\n\n',1)[0]
+   assert re.search(r"=\s*fun a0 -> "+re.escape(target)+r"\s*$",binding),field
+   assert re.search(r"Soma_effect.call_callback \(\(Obj.magic "+field+r"\), \(Obj.magic \(\)\)\)\), \(fun "+binder+r" ->",normalized),field
+  assert 'let log_high = Obj.magic high_log_entry0 high_logger0 in' in normalized
+  assert ('let mapping_effects = Obj.magic mapping_entry0 shared0 trace0 is_free0 reserve0 allocate0 '
+          'get_fd0 shared_lookup0 add_map0 remove_range0 ensure release_high '
+          'remove_value0 log_high memmove0 memset0 sync0 invalid_mapping in') in normalized
  for leaf in ("Kernel_small.record", "Kernel_small.native_high_log", "Hashtbl.find_opt", "Hashtbl.replace"):
   assert "fun a0 -> " + leaf in mapping_bindings, leaf
  record = re.search(r"^    let record_shared[0-9]* =\n(.*?)\n    in$", mapping, re.M | re.S)
  high = re.search(r"\(fun address stop ->\n\s*Obj\.magic log0 \(Obj\.magic trace trace_cell\) log_high owner address stop\)", mapping)
  if record is None or high is None:
   raise RuntimeError("Missing checked mapping provider boundaries")
- assert "let mapping_high_log = Kernel_image_logging.mapping_high Log.info" in source
  helper = frozen_logging[frozen_logging.index("let mapping_high_log p address stop ="):].rstrip()
  record_body = """
 let record_shared : Vfs.node -> int -> int -> int -> unit =

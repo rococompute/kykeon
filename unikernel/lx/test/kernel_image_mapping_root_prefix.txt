@@ -1,0 +1,96 @@
+(* Typed test-only leaf observers delegate to the real checked providers. *)
+module Native_slots=Kernel_runtime_slots
+module Native_memory_root=Kernel_memory_root
+module Native_memory_provider=Kernel_memory_provider
+module Native_image=Kernel_image_provider
+module Native_mapping=Kernel_mapping_provider
+module Native_logging=Kernel_image_logging
+open Kernel_proc_layout.Layout
+let require name value=if not value then failwith name
+let fault=Failure "image-mapping leaf"
+let stages=ref[] and failure=ref None
+let events=ref[]
+let effect_failure=ref None and effect_index=ref 0
+let effect_observe=ref(fun()->())
+let context:string Lwt.key=Lwt.new_key()
+let expect_context=ref false
+let free=ref true and reserved=ref true
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault
+let leaf_event name arguments=
+ events:=(name,arguments) :: !events;
+ if !expect_context then require "primitive invocation context"(Lwt.get context=Some "caller");
+ (!effect_observe)();let ordinal= !effect_index in incr effect_index;
+ if !effect_failure=Some ordinal then raise fault
+let capture call=try ignore(call());failwith "assertion callback returned"with error->error
+module Build()=struct
+ module Log=(val Logs.src_log(Logs.Src.create "image-mapping-root-fixture"):Logs.LOG)
+ module Mem=struct
+  include Mem
+  let is_free a n=leaf_event "free"[a;n];!free
+  let release a n=leaf_event "release"[a;n]
+  let reserve_at a n=leaf_event "reserve"[a;n];!reserved
+  let reserve_free_in a n=leaf_event "holes"[a;n];[]
+ end
+ module Guest=struct
+  include Guest
+  let memmove a b n=leaf_event "move"[a;b;n]
+  let memset a b n=leaf_event "zero"[a;b;n]
+  let sync_icache()=leaf_event "sync"[]
+ end
+ let shared_maps:(int,(int*int*int)list)Hashtbl.t=Hashtbl.create 4
+ let trace=ref false
+ let add_map,(remove_range,_)=Kernel_shared_maps.process_maps Mem.release
+ let _,(shared_lookup,(_,_))=Kernel_shared_maps.shared shared_maps Guest.poke
+ let get_fd=Kernel_process_access.fields.live_fd
+ let image_memory:Kernel_image.memory_operations={
+  make_bad=(fun message->Failure message);
+  move=Guest.memmove;
+  new_space=(fun lo hi delta->leaf_event "new-space"[lo;hi;delta];73);
+  free_space=(fun root->leaf_event "free-space"[root])}
+ let images_seen=ref None and memory_seen=ref None and image_seen=ref None and api_seen=ref None
+ let shared_log_seen=ref None and private_log_seen=ref None and high_log_seen=ref None
+ let missing_memory_seen=ref None and missing_mapping_seen=ref None
+ module Kernel_runtime_slots=struct
+  include Native_slots
+  let fixed_images()=record "images";let value=Native_slots.fixed_images()in images_seen:=Some value;value
+ end
+ module Kernel_memory_root=struct
+  include Native_memory_root
+  let providers invalid=record "memory";missing_memory_seen:=Some invalid;
+   let value=Native_memory_root.providers invalid in memory_seen:=Some value;value
+ end
+ module Kernel_image_logging=struct
+  include Native_logging
+  let image_shared logger=record "shared-log";require "shared logger borrowed"(logger==Log.info);
+   let value=Native_logging.image_shared logger in shared_log_seen:=Some value;value
+  let image_private logger=record "private-log";require "private logger borrowed"(logger==Log.info);
+   let value=Native_logging.image_private logger in private_log_seen:=Some value;value
+  let mapping_high logger=record "high-log";require "high logger borrowed"(logger==Log.info);
+   let value=Native_logging.mapping_high logger in high_log_seen:=Some value;value
+ end
+ let expected_0=shared_maps and expected_1=trace and expected_2=Mem.is_free and expected_3=Mem.reserve_at
+ let expected_5=get_fd and expected_6=shared_lookup and expected_7=add_map and expected_8=remove_range
+ let expected_11=Native_memory_provider.remove_reservation
+ let expected_13=Guest.memmove and expected_14=Guest.memset and expected_15=Guest.sync_icache
+ module Kernel_image_provider=struct
+  include Native_image
+  let make images is_free allocate release reserve holes add page shared private_ =record "image-effects";
+   require "image registry borrowed"(match !images_seen with Some value->value==images|None->false);
+   require "image primitive identities"(is_free==Mem.is_free&&release==Mem.release&&reserve==Mem.reserve_at&&holes==Mem.reserve_free_in&&add==add_map);
+   require "image memory providers borrowed"(match !memory_seen with Some(a,((_,(p,_)),_))->a==allocate&&p==page|None->false);
+   require "image log callbacks borrowed"((match !shared_log_seen with Some value->value==shared|None->false)&&(match !private_log_seen with Some value->value==private_|None->false));
+   let value=Native_image.make images is_free allocate release reserve holes add page shared private_ in image_seen:=Some value;value
+  let process_api memory effects state segments claim=record "image-api";
+   require "image API prepared inputs borrowed"(memory==image_memory&&state==Native_image.state&&segments==Native_image.segments&&claim==Native_image.claim);
+   require "image effects borrowed"(match !image_seen with Some value->value==effects|None->false);
+   let value=Native_image.process_api memory effects state segments claim in api_seen:=Some value;value
+ end
+ module Kernel_mapping_provider=struct
+  include Native_mapping
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 invalid =record "mapping-effects";
+   require "mapping primitives borrowed"(a0==expected_0&&a1==expected_1&&a2==expected_2&&a3==expected_3&&a5==expected_5&&a6==expected_6&&a7==expected_7&&a8==expected_8&&a11==expected_11&&a13==expected_13&&a14==expected_14&&a15==expected_15);
+   require "mapping memory providers borrowed"(match !memory_seen with Some(a,((_,(_,r)),(e,_)))->a==a4&&r==a10&&e==a9|None->false);
+   require "mapping logger borrowed"(match !high_log_seen with Some value->value==a12|None->false);
+   missing_mapping_seen:=Some invalid;
+   Native_mapping.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 invalid
+ end

@@ -1,0 +1,56 @@
+(** Assemble shared image ownership, high-memory providers and mapping effects. *)
+From Soma Require Import Native.
+Import kernel_image_mapping_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ images_entry <- raw images_entry ;;
+ inside_value <- raw inside_value ;;
+ memory_entry <- raw memory_entry ;;
+ remove_value <- raw remove_value ;;
+ image_entry <- raw image_entry ;;
+ image_api <- raw image_api ;;
+ image_state <- raw image_state ;;
+ image_segments <- raw image_segments ;;
+ image_claim <- raw image_claim ;;
+ mapping_state <- raw mapping_state ;;
+ mapping_entry <- raw mapping_entry ;;
+ shared_log_entry <- raw shared_log_entry ;;
+ private_log_entry <- raw private_log_entry ;;
+ high_log_entry <- raw high_log_entry ;;
+ is_free <- raw is_free ;;
+ release <- raw release ;;
+ reserve <- raw reserve ;;
+ holes <- raw holes ;;
+ add_map <- raw add_map ;;
+ image_memory <- raw image_memory ;;
+ shared <- raw shared ;;
+ trace <- raw trace ;;
+ get_fd <- raw get_fd ;;
+ shared_lookup <- raw shared_lookup ;;
+ remove_range <- raw remove_range ;;
+ memmove <- raw memmove ;;
+ memset <- raw memset ;;
+ sync <- raw sync ;;
+ shared_logger <- raw shared_logger ;;
+ private_logger <- raw private_logger ;;
+ high_logger <- raw high_logger ;;
+ missing_memory <- raw missing_memory ;;
+ missing_mapping <- raw missing_mapping ;;
+ borrow_allocator <- raw borrow_allocator ;;
+ let images := images_entry tt in
+ let invalid_memory := missing_memory tt in
+ let '(allocate,((frame,(page,release_high)),(ensure,child))) := memory_entry invalid_memory in
+ let allocate := borrow_allocator allocate in
+ let log_private := private_log_entry private_logger in
+ let log_shared := shared_log_entry shared_logger in
+ let image_effects := image_entry images is_free allocate release reserve holes add_map page log_shared log_private in
+ let image_operations := image_api image_memory image_effects image_state image_segments image_claim in
+ let log_high := high_log_entry high_logger in
+ let invalid_mapping := missing_mapping tt in
+ let mapping_effects := mapping_entry shared trace is_free reserve allocate get_fd shared_lookup add_map remove_range
+   ensure release_high remove_value log_high memmove memset sync invalid_mapping in
+ Native.Return (images,(inside_value,((allocate,((frame,(page,release_high)),(ensure,child))),
+   (remove_value,(image_effects,(image_operations,(mapping_state,(log_high,mapping_effects))))))))).
+Definition main := body.

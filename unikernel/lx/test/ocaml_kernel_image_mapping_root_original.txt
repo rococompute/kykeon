@@ -1,0 +1,28 @@
+let fixed_images = Kernel_runtime_slots.fixed_images ()
+
+let in_resv = Kernel_memory_provider.in_resv
+
+let allocate_memory, ((hvm_frame, (hvm_page, hvm_release)), (ensure_hvm, make_cow_child)) =
+  Kernel_memory_root.providers (fun () -> assert false)
+
+let resv_remove = Kernel_memory_provider.remove_reservation
+
+let image_effects =
+  Kernel_image_provider.make fixed_images Mem.is_free allocate_memory
+    Mem.release Mem.reserve_at Mem.reserve_free_in add_map hvm_page
+    (Kernel_image_logging.image_shared Log.info)
+    (Kernel_image_logging.image_private Log.info)
+
+let release_all, (leave_fixed, (drop_space, claim_fixed)) =
+  Kernel_image_provider.process_api image_memory image_effects Kernel_image_provider.state
+    Kernel_image_provider.segments Kernel_image_provider.claim
+
+let mapping_state = Kernel_mapping_provider.snapshot
+
+let mapping_high_log = Kernel_image_logging.mapping_high Log.info
+
+let mapping_effects =
+  Kernel_mapping_provider.make shared_maps trace Mem.is_free Mem.reserve_at
+    allocate_memory get_fd shared_lookup add_map remove_range
+    ensure_hvm hvm_release resv_remove mapping_high_log Guest.memmove Guest.memset
+    Guest.sync_icache (fun () -> assert false)

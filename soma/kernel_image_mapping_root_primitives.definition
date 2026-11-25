@@ -1,0 +1,76 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native guest_layout_native kernel_image_storage_native.
+Import kernel_memory_root kernel_memory_provider kernel_image_provider kernel_mapping_provider kernel_image_logging kernel_runtime_slots.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition images_entry_signature : Type := ltac:(let typ := type of kernel_runtime_slots.fixed_images in let typ := raw_signature typ in exact typ).
+OCaml Native External Value images_entry : images_entry_signature := "Kernel_runtime_slots.fixed_images".
+Local Definition inside_value_signature : Type := ltac:(let typ := type of kernel_memory_provider.in_resv in let typ := raw_signature typ in exact typ).
+OCaml Native External Value inside_value : inside_value_signature := "Kernel_memory_provider.in_resv".
+Local Definition memory_entry_signature : Type := ltac:(let typ := type of kernel_memory_root.providers in let typ := raw_signature typ in exact typ).
+OCaml Native External Value memory_entry : memory_entry_signature := "Kernel_memory_root.providers".
+Local Definition remove_value_signature : Type := ltac:(let typ := type of kernel_memory_provider.remove_reservation in let typ := raw_signature typ in exact typ).
+OCaml Native External Value remove_value : remove_value_signature := "Kernel_memory_provider.remove_reservation".
+Local Definition image_entry_signature : Type := ltac:(let typ := type of kernel_image_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_entry : image_entry_signature := "Kernel_image_provider.make".
+Local Definition image_api_signature : Type := ltac:(let typ := type of kernel_image_provider.process_api in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_api : image_api_signature := "Kernel_image_provider.process_api".
+Local Definition image_state_signature : Type := ltac:(let typ := type of kernel_image_provider.state in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_state : image_state_signature := "Kernel_image_provider.state".
+Local Definition image_segments_signature : Type := ltac:(let typ := type of kernel_image_provider.segments in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_segments : image_segments_signature := "Kernel_image_provider.segments".
+Local Definition image_claim_signature : Type := ltac:(let typ := type of kernel_image_provider.claim in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_claim : image_claim_signature := "Kernel_image_provider.claim".
+Local Definition mapping_state_signature : Type := ltac:(let typ := type of kernel_mapping_provider.snapshot in let typ := raw_signature typ in exact typ).
+OCaml Native External Value mapping_state : mapping_state_signature := "Kernel_mapping_provider.snapshot".
+Local Definition mapping_entry_signature : Type := ltac:(let typ := type of kernel_mapping_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value mapping_entry : mapping_entry_signature := "Kernel_mapping_provider.make".
+Local Definition shared_log_entry_signature : Type := ltac:(let typ := type of kernel_image_logging.image_shared in let typ := raw_signature typ in exact typ).
+OCaml Native External Value shared_log_entry : shared_log_entry_signature := "Kernel_image_logging.image_shared".
+Local Definition private_log_entry_signature : Type := ltac:(let typ := type of kernel_image_logging.image_private in let typ := raw_signature typ in exact typ).
+OCaml Native External Value private_log_entry : private_log_entry_signature := "Kernel_image_logging.image_private".
+Local Definition high_log_entry_signature : Type := ltac:(let typ := type of kernel_image_logging.mapping_high in let typ := raw_signature typ in exact typ).
+OCaml Native External Value high_log_entry : high_log_entry_signature := "Kernel_image_logging.mapping_high".
+Local Definition is_free_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 1).
+OCaml Native External Value is_free : is_free_type := "Mem.is_free".
+Local Definition release_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 3).
+OCaml Native External Value release : release_type := "Mem.release".
+Local Definition reserve_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 4).
+OCaml Native External Value reserve : reserve_type := "Mem.reserve_at".
+Local Definition holes_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 5).
+OCaml Native External Value holes : holes_type := "Mem.reserve_free_in".
+Local Definition add_map_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 6).
+OCaml Native External Value add_map : add_map_type := "add_map".
+Local Definition image_memory_type : Type := ltac:(let typ := eval unfold image_api_signature in image_api_signature in argument_type typ 0).
+OCaml Native External Value image_memory : image_memory_type := "image_memory".
+Local Definition shared_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 0).
+OCaml Native External Value shared : shared_type := "shared_maps".
+Local Definition trace_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 1).
+OCaml Native External Value trace : trace_type := "trace".
+Local Definition get_fd_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 5).
+OCaml Native External Value get_fd : get_fd_type := "get_fd".
+Local Definition shared_lookup_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 6).
+OCaml Native External Value shared_lookup : shared_lookup_type := "shared_lookup".
+Local Definition remove_range_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 8).
+OCaml Native External Value remove_range : remove_range_type := "remove_range".
+Local Definition memmove_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 13).
+OCaml Native External Value memmove : memmove_type := "Guest.memmove".
+Local Definition memset_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 14).
+OCaml Native External Value memset : memset_type := "Guest.memset".
+Local Definition sync_type : Type := ltac:(let typ := eval unfold mapping_entry_signature in mapping_entry_signature in argument_type typ 15).
+OCaml Native External Value sync : sync_type := "Guest.sync_icache".
+Local Definition shared_logger_type : Type := ltac:(let typ := eval unfold shared_log_entry_signature in shared_log_entry_signature in argument_type typ 0).
+OCaml Native External Value shared_logger : shared_logger_type := "Log.info".
+Local Definition private_logger_type : Type := ltac:(let typ := eval unfold private_log_entry_signature in private_log_entry_signature in argument_type typ 0).
+OCaml Native External Value private_logger : private_logger_type := "Log.info".
+Local Definition high_logger_type : Type := ltac:(let typ := eval unfold high_log_entry_signature in high_log_entry_signature in argument_type typ 0).
+OCaml Native External Value high_logger : high_logger_type := "Log.info".
+Local Definition missing_memory_type : Type := ltac:(let typ := eval unfold memory_entry_signature in memory_entry_signature in argument_type typ 0).
+OCaml Native Assertion Factory missing_memory : unit -> missing_memory_type := 1826 42.
+OCaml Native Assertion Factory missing_mapping : unit -> unit -> hvm := 1848 33.
+OCaml Native External Value borrow_allocator : Native.callback PrimInt63.int (option PrimInt63.int) -> PrimInt63.int -> option PrimInt63.int := "Fun.id".
