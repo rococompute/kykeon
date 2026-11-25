@@ -1,0 +1,40 @@
+(** The parsed interpreter's mutually recursive list and command runners.
+    Existing checked entry bodies are supplied at their typed public boundary;
+    they are neither duplicated nor changed by this closure assembly. *)
+From Soma Require Import Native.
+Import shell_script_runners_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition run_scoped
+    {Owner Condition Scope Command Script Items Input Output Result Registry View
+     Redirect Expand All Setter Update Allocate Append Contents : Type}
+    (list_entry : Owner -> Condition -> Scope -> (Command -> Input -> Output -> Result) ->
+      Update -> Allocate -> Append -> Contents -> Input -> Output -> Script -> Result)
+    (command_entry : Owner -> Condition -> Scope -> Registry -> View ->
+      (Items -> Input * Output -> Result) -> (Command -> Input * Output -> Result) ->
+      (Script -> Input * Output -> Result) -> Redirect -> Expand -> All -> Setter ->
+      Input -> Output -> Command -> Result)
+    owner condition (scope_for : Owner -> Scope) registry view
+    (simple : (Command -> Input -> Output -> Result) -> Items -> Input * Output -> Result)
+    redirect expand all set update allocate append contents input output script :=
+  Native.Function_group_bind (Native.Call_callback (borrow3 Command Input Output Result) tt) (fun as_command =>
+  Native.Function_group_bind (Native.Call_callback (borrow3 Script Input Output Result) tt) (fun as_script =>
+    Native.Export_function_pair3
+      (fun _ run_cmd script input output =>
+        let command := as_command run_cmd in
+        list_entry owner condition (scope_for owner) (fun item input output => command item input output)
+            update allocate append contents input output script)
+      (fun run_list run_cmd command input output =>
+        let invoke := as_command run_cmd in
+        let run_body := as_script run_list in
+        command_entry owner condition (scope_for owner) registry view
+            (simple invoke)
+            (fun item context => let '(input,output) := context in invoke item input output)
+            (fun body context => let '(input,output) := context in run_body body input output)
+            redirect expand all set input output command)
+      (fun run_list _ =>
+        let initial := as_script run_list in initial script input output))).
+
+Definition main := @run_scoped.

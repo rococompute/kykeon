@@ -476,19 +476,7 @@ let command_body command run_script io (argv : string list) (stdin : unit -> str
 
 let run_parsed command run_script io script ~stdin out =
   let condition = Shell_script.condition State.with_cond io in
-  let rec run_list script ~stdin out =
-    Shell_script.run_list io condition (subshell io)
-      (fun c stdin out -> run_cmd c ~stdin out) State.with_status
-      Buffer.create Buffer.add_string Buffer.contents stdin out script
-  and run_cmd c ~stdin out =
-    Shell_script.run_command Shell_script.providers io condition (subshell io) consumable Shell_script.view_command
-      (fun items (stdin,out) -> exec_simple items ~stdin out)
-      (fun command (stdin,out) -> run_cmd command ~stdin out)
-      (fun body (stdin,out) -> run_list body ~stdin out)
-      (fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)))
-      expand expand_all (set_var io) stdin out c
-  (* expansion of one word: its text with the markers above kept *)
-  and expand_marked ?(split = true) w =
+  let rec expand_marked ?(split = true) w =
     Shell_script_fields.marked_word io "IFS" " \t\n"
       (fun split ifs word -> Shell_fields_native.marked var_value
         (fun payload ->
@@ -516,16 +504,19 @@ let run_parsed command run_script io script ~stdin out =
       persist line_delim items stdin out (fun stdin out -> k ~stdin out)
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
   and encode_heredoc body = Shell_heredoc.encode scan_dollar body
-  and exec_simple items ~stdin out =
+  and exec_simple run_cmd items (stdin,out) =
     Shell_script_simple.run Shell_script_simple.providers io State.with_subst_status expand
       (fun split word -> expand_marked ~split word) to_pattern display
       (io_get io) (set_var io) (unset_var io)
       (fun ~persist ~delimiter items (stdin,out) body ->
         with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)))
       (assign_builtin io) builtins (fun argv (stdin,out) -> command io argv stdin out)
-      (fun body (stdin,out) -> run_cmd body ~stdin out) (test_eval io ~dbl:true) stdin out items
+      (fun body (stdin,out) -> run_cmd body stdin out) (test_eval io ~dbl:true) stdin out items
   in
-  run_list script ~stdin out
+  Shell_script_runners.run_scoped Shell_script.run_list
+    (Shell_script.run_command Shell_script.providers) io condition subshell consumable Shell_script.view_command
+    exec_simple (fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)))
+    expand expand_all (set_var io) State.with_status Buffer.create Buffer.add_string Buffer.contents stdin out script
 
 let script_body command run_script io (src : string) stdin out : int Lwt.t =
   Shell_interpreter.script_complete lex parse_tokens "sh: parser recursion budget exhausted\n" src

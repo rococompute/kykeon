@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 source=Path(sys.argv[1]).read_text()
-start=source.index('  and expand_marked ')
+start=source.index('  and expand_marked ') if '  and expand_marked ' in source else source.index('  let rec expand_marked ')
 def body(header,from_index=None):
  begin=source.index(header,start if from_index is None else from_index)
  opening=source.index('(',begin)

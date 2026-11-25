@@ -240,7 +240,7 @@ let capture_large_output()=
   let result=match Lwt.state promise with Lwt.Return text->text|_->failwith"large capture did not finish"in
   if result<>value then failwith"large command capture changed or truncated bytes";bytes in
  let before=measure true and after=measure false in
- if after>before+.65536. then failwith"large command capture added a payload-sized copy";
+ if after>before+.65536. then begin Printf.eprintf "capture allocation raw=%.0f Source=%.0f delta=%.0f\n%!" before after (after-.before);failwith"large command capture added a payload-sized copy" end;
  Printf.printf"PASS: 1MiB command capture preserves bytes without a new payload-sized allocation.\n"
 let literal_origin_check()=
  let run original script=

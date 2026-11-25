@@ -1,0 +1,4 @@
+From Soma Require Import Native.
+OCaml Native External Value borrow3 : forall (A B C R : Type),
+  Native.callback A (Native.callback B (Native.callback C R)) ->
+  A -> B -> C -> R := "Fun.id".

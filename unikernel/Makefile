@@ -20,6 +20,7 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_script_runners
 	python3 ../soma/generate-allocator.py --module shell_mutual_entry
 	python3 ../soma/generate-allocator.py --module shell_lookup_provider
 	python3 ../soma/generate-allocator.py --module shell_command_envelope_provider
@@ -2445,3 +2446,12 @@ lx/kernel_root_base.ml: ../soma/kernel_root_base.soma ../soma/kernel_root_base.e
 
 lx/kernel_root_base.mli: lx/kernel_root_base.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_root_base
+
+
+lx/shell_script_runners.ml: ../soma/shell_script_runners.soma ../soma/shell_script_runners.exp ../soma/shell_script_runners_primitives.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module shell_script_runners
+
+lx/shell_script_runners.mli: lx/shell_script_runners.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_script_runners
+
+dist/agent.hvt test: lx/shell_script_runners.ml lx/shell_script_runners.mli

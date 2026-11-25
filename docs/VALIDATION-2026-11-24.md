@@ -54,3 +54,27 @@ pulled `5b97e5a0` release also completed the entire `@lx/test/all` and
 Current audit: 308 receipts, 1,516 source hashes, 4,190 products, 2,995 local
 contracts, 784 handwritten production lines in Kernel/Shell, zero adapters.
 The memory-root and further Shell runner/provider drafts remain separate.
+
+## Parsed Shell runner composition
+
+Soma `98db42319e` adds an independent typed direct-function-group boundary.
+Its bodies and continuation make ordinary saturated calls without allocating
+per-call effect thunks. Existing program and callback-group representations
+remain unchanged. Native/bytecode regression checks cover heterogeneous argument
+order, partial application, borrowed payload identity, exact observer faults and
+two million alternating tail calls (96/144 bytes total); malformed types and
+executable-boundary inspection are rejected. Existing callback/effect tests pass.
+
+`Shell_script_runners` now owns the nested list/command closure group. It receives
+the existing checked `Shell_script.run_list` and `run_command` entries as typed
+capabilities. Those bodies, their properties, and their receipts remain unchanged.
+The actual Shell interpreter, command-envelope, compatibility and shell suites
+passed in native and bytecode, including the original 64 KiB allocation limit,
+Weak observations, saved scopes and cancellation; 268/268 shell cases per mode.
+The allocation failure now reports measured bytes before retaining the same
+assertion. Standalone production Lx also passed.
+
+Fresh extraction preserved exact receipts for the interpreter, script, simple,
+redirection and mutual entry modules, plus Kernel Program, network, descriptor
+and guest service providers. Current audit: 309 receipts, 1,519 source hashes,
+4,203 products, 2,995 local contracts; 775 handwritten production lines remain.
