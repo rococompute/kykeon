@@ -223,6 +223,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_descriptor_api
 	python3 ../soma/generate-allocator.py --module kernel_program_provider
 	python3 ../soma/generate-allocator.py --module kernel_runtime_slots
 	python3 ../soma/generate-allocator.py --module kernel_flow_provider

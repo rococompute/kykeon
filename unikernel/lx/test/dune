@@ -2941,3 +2941,25 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_process_live_test.exe})
                 (run %{exe:kernel_process_live_test.bc}))))
+
+(rule
+ (target kernel_shared_maps_frozen.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps kernel_shared_maps_frozen_prefix.ml ocaml_kernel_shared_maps_original.txt)
+ (action
+  (with-stdout-to %{target}
+   (cat %{dep:kernel_shared_maps_frozen_prefix.ml}
+        %{dep:ocaml_kernel_shared_maps_original.txt}))))
+
+(executable
+ (name kernel_shared_maps_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_shared_maps_test kernel_shared_maps_frozen)
+ (libraries shell_test_support lwt.unix))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_shared_maps_test.exe})
+                (run %{exe:kernel_shared_maps_test.bc}))))
