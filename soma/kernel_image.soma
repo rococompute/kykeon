@@ -220,6 +220,18 @@ Definition execute_step {A} (memory : memory_operations) (ops : effects) (action
 
 Definition perform {A} memory (ops : effects) (initial : image_action F A) :=
   Native.Export (Native.Loop (execute_step memory ops) initial).
+Definition release_process {P : Type} memory (effects : P -> effects) ranges owner :=
+  perform memory (effects owner) (release_all (ranges owner)).
+
+Definition leave_process {P : Type} memory (effects : P -> effects) images owner :=
+  perform memory (effects owner) (leave (images owner)).
+
+Definition drop_process {P : Type} memory (effects : P -> effects) state (owner : P) :=
+  let '(pid,(high,owned)) := state owner in
+  perform memory (effects owner) (drop_space pid high owned).
+
+Definition claim_process {P : Type} memory (effects : P -> effects) owner inode ranges :=
+  perform memory (effects owner) (claim inode ranges).
 End Execution.
 
 Definition flatten_segments
@@ -238,4 +250,5 @@ Definition resolve_claim {P G R : Type} (fresh : unit -> R)
   end.
 Definition make_effects := @Build_effects.
 Definition main := (@perform,@claim,@leave,@leave_step,@release_all,@drop_space,
-  flatten_segments,@resolve_claim,@make_effects).
+  flatten_segments,@resolve_claim,@make_effects,
+  @release_process,@leave_process,@drop_process,@claim_process).
