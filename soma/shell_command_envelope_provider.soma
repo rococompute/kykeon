@@ -1,0 +1,43 @@
+(** Use the live Shell and Cmd owners at the public command boundary. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native cmd_root_native shell_command_envelope_primitives
+  shell_command_envelope_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition name_provider cwd kind contains basename lookup :=
+  build <- raw make_names ;;
+  borrow <- raw borrow ;;
+  let builtin := borrow builtin in
+  Native.Return (build (fun text => contains text "/"%char) cwd lookup
+    (fun node => builtin (kind node)) basename).
+
+Definition names_with cwd kind contains basename lookup :=
+  Native.Export (name_provider cwd kind contains basename lookup).
+
+Definition names contains basename lookup :=
+  Native.Export (
+    state <- raw state_of ;; cwd <- raw cwd ;; kind <- raw node_kind ;;
+    name_provider (fun owner => cwd (state owner)) kind contains basename lookup).
+
+Definition context_provider pipe error output env cwd :=
+  build <- raw make_contexts ;;
+  context <- raw make_context ;; pair <- raw make_output ;;
+  as_run <- raw to_command_run ;; as_input <- raw to_input ;;
+  Native.Return (build pipe error output env cwd
+    (fun cwd env out err input piped run =>
+      context cwd env out err (as_input input) piped (as_run run))
+    pair (fun '(_, out) => error out) (fun '(owner, _) => owner)).
+
+Definition contexts_with pipe error output env cwd :=
+  Native.Export (context_provider pipe error output env cwd).
+
+Definition make_context_defaults :=
+  Native.Export (
+    state <- raw state_of ;; pipe <- raw piped ;; out <- raw stdout ;; err <- raw stderr ;;
+    cwd <- raw cwd ;; env <- raw env ;;
+    context_provider pipe err out (fun owner => env (state owner)) (fun owner => cwd (state owner))).
+
+Definition main := (names, names_with, make_context_defaults, contexts_with).

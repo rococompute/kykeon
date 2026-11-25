@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native cmd_root_native shell_command_envelope_primitives.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation environment := (list (string * string)).
+Local Abbreviation state := (shell_state (command (reference string))).
+Local Abbreviation binding := (io * shell_io_native.out)%type.
+OCaml Native External Type name_effects (I : Type; N : Type) := "Shell_command_envelope.name_effects".
+Local Abbreviation names := (name_effects io node).
+Local Abbreviation contexts := (shell_command_envelope_primitives.contexts io shell_io_native.out writer input nested_run ctx binding).
+
+OCaml Native Get AsFunction state_of : io -> state := "state".
+OCaml Native Get AsFunction piped : io -> bool := "piped".
+OCaml Native Get AsFunction stdout : shell_io_native.out -> writer := "o".
+OCaml Native Get AsFunction stderr : shell_io_native.out -> writer := "e".
+OCaml Native Get AsFunction node_kind : node -> kind := "kind".
+OCaml Native External Value cwd : state -> string := "Shell_state.read_directory".
+OCaml Native External Value env : state -> environment := "Shell_state.read_environment".
+OCaml Native Case builtin : kind -> option string := "Vfs.Builtin" 1.
+OCaml Native External Value borrow : Native.callback kind (option string) -> kind -> option string := "Fun.id".
+OCaml Native External Value make_names :
+ (string -> bool) -> (io -> string) -> (string -> string -> option node) ->
+ (node -> option string) -> (string -> string) -> names := "Shell_command_envelope.make_names".
+
+OCaml Native Record Factory make_output : writer -> writer -> shell_io_native.out := "o" "e".
+OCaml Native Record Factory make_context : string -> environment -> writer -> writer ->
+ Native.callback unit (promise string) -> bool -> command_run -> ctx :=
+ "cwd" "env" "out" "err" "stdin" "piped" "run".
+OCaml Native External Value to_command_run : nested_run -> command_run := "Fun.id".
+OCaml Native External Value to_input : input -> Native.callback unit (promise string) := "Fun.id".
+OCaml Native External Value make_contexts :
+ (io -> bool) -> (shell_io_native.out -> writer) -> (shell_io_native.out -> writer) -> (io -> environment) -> (io -> string) ->
+ (string -> environment -> writer -> writer -> input -> bool -> nested_run -> ctx) ->
+ (writer -> writer -> shell_io_native.out) -> (binding -> writer) -> (binding -> io) -> contexts :=
+ "Shell_command_envelope.make_contexts".

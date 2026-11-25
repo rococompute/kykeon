@@ -966,3 +966,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_program_provider.ml
 
 /unikernel/lx/kernel_program_provider.mli
+
+/unikernel/lx/shell_command_envelope_provider.ml
+
+/unikernel/lx/shell_command_envelope_provider.mli

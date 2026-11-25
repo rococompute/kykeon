@@ -72,4 +72,6 @@ Fixpoint complete_name {I N} (native : name_effects I N)
 Definition enter_with {I N} (native : name_effects I N) io argv :=
   complete_name native (enter io argv).
 
-Definition main := (@enter,@context,@delegate,@enter_with).
+Definition make_names := @Build_name_effects.
+Definition make_contexts := @Build_contexts.
+Definition main := (@enter,@context,@delegate,@enter_with,@make_names,@make_contexts).

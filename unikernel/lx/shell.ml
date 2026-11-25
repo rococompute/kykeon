@@ -286,17 +286,9 @@ let parse_tokens toks =
   (* Bytecode retains the caller while the successful option is materialized. *)
   Fun.id (Shell_api.parsed (Syntax.parse toks))
 
-let command_name_native = {
-  Shell_command_envelope.contains=(fun name->String.contains name '/');
-  cwd=(fun (io:io)->io.state.State.state_cwd);lookup=(fun cwd name->Vfs.lookup ~cwd name);
-  builtin=(fun node->match node.kind with Builtin name->Some name|_->None);basename=Filename.basename;
-}
-let command_context_native = {
-  Shell_command_envelope.piped=(fun (io:io)->io.piped);error=(fun (out:out)->out.e);output=(fun (out:out)->out.o);
-  environment=(fun (io:io)->io.state.State.state_env);directory=(fun (io:io)->io.state.State.state_cwd);
-  make=(fun cwd env out err stdin piped run->{Cmd.cwd;env;out;err;stdin;piped;run});
-  pair=(fun o e->{o;e});bound_error=(fun (_,out)->out.e);owner=fst;
-}
+let command_name_native =
+  Shell_command_envelope_provider.names String.contains Filename.basename (fun cwd name -> Vfs.lookup ~cwd name)
+let command_context_native = Shell_command_envelope_provider.make_context_defaults
 
 (* Native scalar and literal representations for the checked command policy. *)
 let clock_texts () = {

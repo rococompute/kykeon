@@ -9,6 +9,10 @@ def instrument(text):
     text=text.replace('fun (_,out)->out.e','fun (_,out)->(Observed.error out)')
     text=text.replace('match node.kind with','match Observed.kind node with')
     text=text.replace('Some { kind = Builtin b; _ } when String.contains name \'/\' -> b | _ -> Filename.basename name','Some node -> (match Observed.kind node with Builtin b when String.contains name \'/\' -> b | _ -> Filename.basename name) | _ -> Filename.basename name')
+    text=text.replace("Shell_command_envelope_provider.names String.contains",
+                      "Shell_command_envelope_provider.names_with Observed.cwd Observed.kind String.contains")
+    text=text.replace("Shell_command_envelope_provider.make_context_defaults\n",
+                      "Shell_command_envelope_provider.contexts_with Observed.piped Observed.error Observed.output Observed.env Observed.cwd\n")
     return text
 
 if __name__=='__main__':
