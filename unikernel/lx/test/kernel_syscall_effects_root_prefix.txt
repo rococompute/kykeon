@@ -1,0 +1,264 @@
+(* Typed test-only leaves around the complete original/generated effect assembly. *)
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+module Socket_memory=Kernel_socket_runtime
+let require name value=if not value then failwith name
+let stages=ref [] and failure=ref None
+let fault=Failure "syscall-effects-root leaf"
+let context:string Lwt.key=Lwt.new_key()
+let leaf_events=ref [] and fail_at=ref None and ordinal=ref 0
+let observe=ref(fun (_:string)->())
+let record name=stages:=name:: !stages;if !failure=Some name then raise fault
+let leaf name values=let n= !ordinal in incr ordinal;leaf_events:=(name,values,Lwt.get context):: !leaf_events;(!observe)name;if !fail_at=Some n then raise fault
+let wait_hook:(int option->thread->[ `Dead|`Intr|`Timeout ]Lwt.t)option ref=ref None
+module Build()=struct
+ let memory=Bytes.make 65536 '\000'
+ module Guest=struct
+  include Guest
+  let read size address=let value=ref 0 in for i=0 to size-1 do value:= !value lor (Char.code(Bytes.get memory(address+i)) lsl (8*i))done;!value
+  let write size address value=for i=0 to size-1 do Bytes.set memory(address+i)(Char.chr((value lsr (8*i))land 255))done
+  let get_u32 address=leaf "read32"[address];read 4 address
+  let get_i32 address=leaf "read-i32"[address];Kernel_policy.s32(read 4 address)
+  let get_u64 address=leaf "read64"[address];read 8 address
+  let set_u16 address value=leaf "write16"[address;value];write 2 address value
+  let set_u32 address value=leaf "write32"[address;value];write 4 address value
+  let set_u64 address value=leaf "write64"[address;value];write 8 address value
+  let peek address length=leaf "peek"[address;length];Bytes.sub_string memory address length
+  let poke address text=leaf "poke"[address;String.length text];Bytes.blit_string text 0 memory address(String.length text)
+  let memset address byte length=leaf "zero"[address;byte;length];Bytes.fill memory address length(Char.chr byte)
+  let get ctx index=leaf "get-context"[ctx;index];index+ctx
+  let set ctx index value=leaf "set-context"[ctx;index;value]
+  let tr address=leaf "translate"[address];address+4096
+  let ctx_new()=leaf "context-new"[];127
+  let cstring_array address=leaf "cstring-array"[address];[]
+ end
+ module Mem=struct let hi=ref 65536 let total_free()=leaf "free"[];4096 end
+ module Mirage_crypto_rng=struct let generate count=leaf "random"[count];String.make count 'r' end
+ let logs=ref []
+ module Log=struct
+  let info body=leaf "log-info"[];body(fun ?header:_ ?tags:_ fmt->Format.kasprintf(fun text->logs:=text:: !logs)fmt)
+  let warn body=leaf "log-warn"[];body(fun ?header:_ ?tags:_ fmt->Format.kasprintf(fun text->logs:=text:: !logs)fmt)
+  let err body=leaf "log-error"[];body(fun ?header:_ ?tags:_ fmt->Format.kasprintf(fun text->logs:=text:: !logs)fmt)
+ end
+ let procs:(int,proc)Hashtbl.t=Hashtbl.create 8
+ let init_exit,_=Lwt.wait()
+ let spawn_thread_ref=ref(fun (_:thread)->())
+ let console_tty=ref None and init_pid=ref 1 and trace=ref false
+ let futexes:(int,(thread*unit Lwt.u)list)Hashtbl.t=Hashtbl.create 8
+ let mono_ns()=leaf "clock"[];100
+ let real_s()=leaf "real"[];1.25
+ let sleep_ns amount=leaf "sleep"[amount];fst(Lwt.wait())
+ let notify()=leaf "notify"[]
+ let ts_ns address=leaf "timespec"[address];Some 50
+ let write_ts address value=leaf "timespec-write"[address;value];Guest.set_u64 address value
+ let uname_buf address=leaf "uname"[address]
+ let wait_until ?deadline (th:thread) condition=leaf "wait"[Option.value ~default:(-1)deadline];
+  match !wait_hook with Some hook->Lwt.map(function `Dead->`Dead|`Intr->`Intr|`Timeout->`Timeout)(hook deadline th)|None->
+  match condition()with Some value->Lwt.return(`Ok value)|None->Lwt.return`Timeout
+ let mkobj ?(fl=2) ?(path="") k=leaf "object-new"[fl];{k;fl;pos=0;refs=1;opath=path}
+ let install_fd ?(cloexec=false) ?(min=0) owner obj=leaf "install"[min];
+  let table=Kernel_process.read_fds owner.process_state in
+  let rec choose n=if Hashtbl.mem table n then choose(n+1)else n in
+  let number=choose min in Hashtbl.replace table number {obj;cloexec};number
+ let get_fd owner number=leaf "lookup-fd"[number];Hashtbl.find_opt(Kernel_process.read_fds owner.process_state)number
+ let thread_exit (th:thread)=leaf "thread-exit"[th.tid];th.alive<-false
+ let proc_exit owner status=leaf "process-exit"[status];owner.process_state<-Kernel_process.with_status owner.process_state(Some status)
+ let do_execve (_:thread) path _ _=leaf "execute"[String.length path];Lwt.return 0
+ let new_proc ?parent()=leaf "process-new"[];
+  {process_state=Kernel_process.initial 73(Option.map(fun p->p.process_state)parent)(Hashtbl.create 4)(Hashtbl.create 4)}
+ let new_thread ?(tid=0) proc ctx=leaf "thread-new"[tid;ctx];{tid;proc;ctx;clear_tid=0;alive=true;sigmask=0;altstack=(0,2,0);pending=[];interrupt=None}
+ let obj_read (_:thread) (_:obj) address count=leaf "object-read"[address;count];Lwt.return count
+ let obj_write (_:thread) (_:obj) text=leaf "object-write"[String.length text];Lwt.return(String.length text)
+ let sock_send (_:thread) (_:sock) (_:obj) text _=leaf "socket-send"[String.length text];Lwt.return(String.length text)
+ let gen_of (obj:obj)=leaf "generation"[obj.refs];0
+ let ready_mask (_:obj) mask=leaf "ready-mask"[mask];mask
+ let epi_events (_:epi)=leaf "epi-events"[];0
+ let poll_obj (_:obj)=leaf "poll"[];(true,true,false)
+ let set_wait_interrupt (th:thread) interrupt=leaf "interrupt"[th.tid];th.interrupt<-interrupt
+ let deliverable (th:thread)=leaf "signals"[th.tid];th.pending<>[]
+ let futex_wake address amount=leaf "futex-wake"[address;amount];0
+ module Prepared_socket=struct
+  include Kernel_socket_runtime
+  let perform ?parse ?clear_error action=
+   Kernel_socket_runtime.create Guest.get_u32 Guest.peek Guest.memset Guest.set_u16 Guest.set_u32 Guest.poke ?parse ?clear_error action
+ end
+ let signal_memory=Kernel_signal_provider.memory Guest.get Guest.set Guest.get_u32 Guest.get_u64 Guest.memset Guest.set_u32 Guest.set_u64 (fun a b c->Bytes.blit memory a memory b c)
+ let events_seen=ref None and signals_seen=ref None and addresses_seen=ref None
+ let network_seen=ref None and process_seen=ref None and signal_calls_seen=ref None
+ let futex_seen=ref None and system_seen=ref None and nsys_seen=ref None
+ let invalids=ref [] and log_ids=ref []
+ let suspended_seen=ref None and for_thread_seen=ref None
+ let path_log_seen=ref None and unsupported_log_seen=ref None
+ let expected_events_entry_0=get_fd
+ let expected_events_entry_1=mkobj
+ let expected_events_entry_2=install_fd
+ let expected_events_entry_3=ts_ns
+ let expected_events_entry_4=mono_ns
+ let expected_events_entry_5=notify
+ let expected_events_entry_6=gen_of
+ let expected_events_entry_7=ready_mask
+ let expected_events_entry_8=epi_events
+ let expected_events_entry_9=poll_obj
+ let expected_events_entry_10=sleep_ns
+ let expected_events_entry_11=Guest.get_i32
+ let expected_signal_entry_0=signal_memory
+ let expected_signal_thread_0=proc_exit
+ let expected_address_entry_0=Prepared_socket.perform
+ let expected_address_entry_1=Prepared_socket.perform
+ let expected_network_entry_1=trace
+ let expected_network_entry_2=mkobj
+ let expected_network_entry_3=install_fd
+ let expected_network_entry_4=get_fd
+ let expected_network_entry_5=Guest.set_u16
+ let expected_network_entry_6=Guest.set_u32
+ let expected_network_entry_7=Guest.get_u32
+ let expected_network_entry_14=notify
+ let expected_network_entry_15=Guest.peek
+ let expected_network_entry_16=Guest.get_u64
+ let expected_network_entry_17=Guest.set_u64
+ let expected_network_entry_18=obj_read
+ let expected_network_entry_19=obj_write
+ let expected_network_entry_20=sock_send
+ let expected_process_entry_0=procs
+ let expected_process_entry_1=spawn_thread_ref
+ let expected_process_entry_2=console_tty
+ let expected_process_entry_3=init_pid
+ let expected_process_entry_4=trace
+ let expected_process_entry_5=init_exit
+ let expected_process_entry_6=Log.err
+ let expected_process_entry_7=Log.info
+ let expected_process_entry_8=Guest.set_u32
+ let expected_process_entry_9=Guest.cstring_array
+ let expected_process_entry_10=thread_exit
+ let expected_process_entry_11=proc_exit
+ let expected_process_entry_12=do_execve
+ let expected_process_entry_13=wait_until
+ let expected_process_entry_14=new_proc
+ let expected_process_entry_15=mkobj
+ let expected_process_entry_16=install_fd
+ let expected_process_entry_17=Guest.ctx_new
+ let expected_process_entry_18=new_thread
+ let expected_signal_calls_entry_0=procs
+ let expected_signal_calls_entry_1=Mem.hi
+ let expected_signal_calls_entry_2=notify
+ let expected_signal_calls_entry_3=proc_exit
+ let expected_signal_calls_entry_4=Guest.peek
+ let expected_signal_calls_entry_5=Guest.poke
+ let expected_signal_calls_entry_6=Guest.memset
+ let expected_signal_calls_entry_7=Guest.get_u32
+ let expected_signal_calls_entry_8=Guest.get_u64
+ let expected_signal_calls_entry_9=Guest.set_u32
+ let expected_signal_calls_entry_10=Guest.set_u64
+ let expected_signal_calls_entry_12=Guest.get
+ let expected_signal_calls_entry_13=Guest.set
+ let expected_signal_calls_entry_15=ts_ns
+ let expected_signal_calls_entry_16=sleep_ns
+ let expected_suspend_entry_0=wait_until
+ let expected_futex_entry_0=Guest.get_u32
+ let expected_futex_entry_1=ts_ns
+ let expected_futex_entry_2=mono_ns
+ let expected_futex_entry_3=real_s
+ let expected_futex_entry_4=Guest.tr
+ let expected_futex_entry_5=Hashtbl.find_opt
+ let expected_futex_entry_6=Hashtbl.replace
+ let expected_futex_entry_7=Hashtbl.remove
+ let expected_futex_entry_8=futexes
+ let expected_futex_entry_9=set_wait_interrupt
+ let expected_futex_entry_10=deliverable
+ let expected_futex_entry_11=futex_wake
+ let expected_futex_entry_12=Lwt.wait
+ let expected_futex_entry_13=Lwt.map
+ let expected_futex_entry_14=sleep_ns
+ let expected_futex_entry_15=Lwt.pick
+ let expected_futex_entry_16=Lwt.return
+ let expected_futex_entry_17=Lwt.map
+ let expected_futex_entry_18=Lwt.wakeup_later
+ let expected_system_entry_0=real_s
+ let expected_system_entry_1=mono_ns
+ let expected_system_entry_2=ts_ns
+ let expected_system_entry_3=write_ts
+ let expected_system_entry_4=Guest.set_u64
+ let expected_system_entry_5=Guest.set_u32
+ let expected_system_entry_6=Guest.memset
+ let expected_system_entry_7=Mem.total_free
+ let expected_system_entry_8=Mirage_crypto_rng.generate
+ let expected_system_entry_9=Guest.poke
+ let expected_system_entry_10=uname_buf
+ let expected_system_entry_11=wait_until
+ let expected_system_entry_12=Lwt.pause
+ module Kernel_event_providers=struct
+  include Kernel_event_providers
+  let events_effects a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11=record "events";
+   require "events native inputs borrowed"(Obj.repr a0==Obj.repr expected_events_entry_0&&Obj.repr a1==Obj.repr expected_events_entry_1&&Obj.repr a2==Obj.repr expected_events_entry_2&&Obj.repr a3==Obj.repr expected_events_entry_3&&Obj.repr a4==Obj.repr expected_events_entry_4&&Obj.repr a5==Obj.repr expected_events_entry_5&&Obj.repr a6==Obj.repr expected_events_entry_6&&Obj.repr a7==Obj.repr expected_events_entry_7&&Obj.repr a8==Obj.repr expected_events_entry_8&&Obj.repr a9==Obj.repr expected_events_entry_9&&Obj.repr a10==Obj.repr expected_events_entry_10&&Obj.repr a11==Obj.repr expected_events_entry_11);
+   let value=Kernel_event_providers.events_effects a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 in events_seen:=Some value;value
+ end
+ module Kernel_network_effects=struct
+  include Kernel_network_effects
+  let for_thread a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20=record "network";
+   require "network native inputs borrowed"(Obj.repr a1==Obj.repr expected_network_entry_1&&Obj.repr a2==Obj.repr expected_network_entry_2&&Obj.repr a3==Obj.repr expected_network_entry_3&&Obj.repr a4==Obj.repr expected_network_entry_4&&Obj.repr a5==Obj.repr expected_network_entry_5&&Obj.repr a6==Obj.repr expected_network_entry_6&&Obj.repr a7==Obj.repr expected_network_entry_7&&Obj.repr a14==Obj.repr expected_network_entry_14&&Obj.repr a15==Obj.repr expected_network_entry_15&&Obj.repr a16==Obj.repr expected_network_entry_16&&Obj.repr a17==Obj.repr expected_network_entry_17&&Obj.repr a18==Obj.repr expected_network_entry_18&&Obj.repr a19==Obj.repr expected_network_entry_19&&Obj.repr a20==Obj.repr expected_network_entry_20);
+   invalids:=a0:: !invalids;
+   require "address callbacks borrowed"(match !addresses_seen with Some(r,w)->a8==r&&a9==w|None->false);
+   log_ids:=[Obj.repr a10;Obj.repr a11;Obj.repr a12;Obj.repr a13];
+   let value=Kernel_network_effects.for_thread a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 in network_seen:=Some value;value
+ end
+ module Kernel_process_live=struct
+  include Kernel_process_live
+  let build_effects a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18=record "process";
+   require "process native inputs borrowed"(Obj.repr a0==Obj.repr expected_process_entry_0&&Obj.repr a1==Obj.repr expected_process_entry_1&&Obj.repr a2==Obj.repr expected_process_entry_2&&Obj.repr a3==Obj.repr expected_process_entry_3&&Obj.repr a4==Obj.repr expected_process_entry_4&&Obj.repr a5==Obj.repr expected_process_entry_5&&Obj.repr a6==Obj.repr expected_process_entry_6&&Obj.repr a7==Obj.repr expected_process_entry_7&&Obj.repr a8==Obj.repr expected_process_entry_8&&Obj.repr a9==Obj.repr expected_process_entry_9&&Obj.repr a10==Obj.repr expected_process_entry_10&&Obj.repr a11==Obj.repr expected_process_entry_11&&Obj.repr a12==Obj.repr expected_process_entry_12&&Obj.repr a13==Obj.repr expected_process_entry_13&&Obj.repr a14==Obj.repr expected_process_entry_14&&Obj.repr a15==Obj.repr expected_process_entry_15&&Obj.repr a16==Obj.repr expected_process_entry_16&&Obj.repr a17==Obj.repr expected_process_entry_17&&Obj.repr a18==Obj.repr expected_process_entry_18);
+   let value=Kernel_process_live.build_effects a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 in process_seen:=Some value;value
+ end
+ module Kernel_guest_services=struct
+  include Kernel_guest_services
+  let futex a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19=record "futex";
+   require "futex native inputs borrowed"(Obj.repr a0==Obj.repr expected_futex_entry_0&&Obj.repr a1==Obj.repr expected_futex_entry_1&&Obj.repr a2==Obj.repr expected_futex_entry_2&&Obj.repr a3==Obj.repr expected_futex_entry_3&&Obj.repr a4==Obj.repr expected_futex_entry_4&&Obj.repr a5==Obj.repr expected_futex_entry_5&&Obj.repr a6==Obj.repr expected_futex_entry_6&&Obj.repr a7==Obj.repr expected_futex_entry_7&&Obj.repr a8==Obj.repr expected_futex_entry_8&&Obj.repr a9==Obj.repr expected_futex_entry_9&&Obj.repr a10==Obj.repr expected_futex_entry_10&&Obj.repr a11==Obj.repr expected_futex_entry_11&&Obj.repr a12==Obj.repr expected_futex_entry_12&&Obj.repr a13==Obj.repr expected_futex_entry_13&&Obj.repr a14==Obj.repr expected_futex_entry_14&&Obj.repr a15==Obj.repr expected_futex_entry_15&&Obj.repr a16==Obj.repr expected_futex_entry_16&&Obj.repr a17==Obj.repr expected_futex_entry_17&&Obj.repr a18==Obj.repr expected_futex_entry_18);
+   let value=Kernel_guest_services.futex a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 in futex_seen:=Some value;value
+  let system a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12=record "system";
+   require "system native inputs borrowed"(Obj.repr a0==Obj.repr expected_system_entry_0&&Obj.repr a1==Obj.repr expected_system_entry_1&&Obj.repr a2==Obj.repr expected_system_entry_2&&Obj.repr a3==Obj.repr expected_system_entry_3&&Obj.repr a4==Obj.repr expected_system_entry_4&&Obj.repr a5==Obj.repr expected_system_entry_5&&Obj.repr a6==Obj.repr expected_system_entry_6&&Obj.repr a7==Obj.repr expected_system_entry_7&&Obj.repr a8==Obj.repr expected_system_entry_8&&Obj.repr a9==Obj.repr expected_system_entry_9&&Obj.repr a10==Obj.repr expected_system_entry_10&&Obj.repr a11==Obj.repr expected_system_entry_11&&Obj.repr a12==Obj.repr expected_system_entry_12);
+   let value=Kernel_guest_services.system a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 in system_seen:=Some value;value
+  let suspend wait=record "suspend";require "suspend wait borrowed"(Obj.repr wait==Obj.repr expected_suspend_entry_0);
+   let value=Kernel_guest_services.suspend wait in suspended_seen:=Some value;value
+ end
+ module Kernel_signal_provider=struct
+  include Kernel_signal_provider
+  let for_thread exit=record "signal-thread";
+   require "signal exit borrowed"(exit==proc_exit);
+   let value=Kernel_signal_provider.for_thread exit in for_thread_seen:=Some value;value
+  let signal_api memory effects snapshot=record "signal";
+   require "signal primitive inputs borrowed"(memory==signal_memory&&snapshot==Kernel_signal_provider.snapshot&&(match !for_thread_seen with Some value->value==effects|None->false));
+   let value=Kernel_signal_provider.signal_api memory effects snapshot in signals_seen:=Some value;value
+  let for_calls a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17=record "signal-calls";
+   require "signal call memory, suspend and signal entries borrowed"(a0==procs&&a1==Mem.hi&&a2==notify&&a3==proc_exit&&a4==Guest.peek&&a5==Guest.poke&&a6==Guest.memset&&a7==Guest.get_u32&&a8==Guest.get_u64&&a9==Guest.set_u32&&a10==Guest.set_u64&&a12==Guest.get&&a13==Guest.set&&a15==ts_ns&&a16==sleep_ns);
+   require "signal calls use prepared suspend and delivery"((match !suspended_seen with Some v->v==a11|None->false)&&(match !signals_seen with Some(d,(r,_))->d==a14&&r==a17|None->false));
+   let value=Kernel_signal_provider.for_calls a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 in signal_calls_seen:=Some value;value
+ end
+ module Socket_memory=struct
+  include Prepared_socket
+  let addresses read write=record "addresses";
+   require "socket runners borrowed"(Obj.repr read==Obj.repr expected_address_entry_0&&Obj.repr write==Obj.repr expected_address_entry_1);
+   let value=Kernel_socket_runtime.addresses read write in addresses_seen:=Some value;value
+ end
+ module Kernel_runtime_slots=struct
+  include Kernel_runtime_slots
+  let unsupported()=record "unsupported";let value=Kernel_runtime_slots.unsupported()in nsys_seen:=Some value;value
+ end
+ module Kernel_runtime_logging=struct
+  include Kernel_runtime_logging
+  let log_dns logger=record "log-dns";require "dns logger borrowed"(Obj.repr logger==Obj.repr Log.info);
+   let value=Kernel_runtime_logging.log_dns logger in
+   value
+  let log_connect_failed logger=record "log-connect_failed";require "connect_failed logger borrowed"(Obj.repr logger==Obj.repr Log.info);
+   let value=Kernel_runtime_logging.log_connect_failed logger in
+   value
+  let log_connect logger=record "log-connect";require "connect logger borrowed"(Obj.repr logger==Obj.repr Log.info);
+   let value=Kernel_runtime_logging.log_connect logger in
+   value
+  let log_denied logger=record "log-denied";require "denied logger borrowed"(Obj.repr logger==Obj.repr Log.info);
+   let value=Kernel_runtime_logging.log_denied logger in
+   value
+  let log_path logger=record "log-path";require "path logger borrowed"(Obj.repr logger==Obj.repr Log.info);
+   let value=Kernel_runtime_logging.log_path logger in
+   path_log_seen:=Some value;value
+  let log_unsupported logger=record "log-unsupported";require "unsupported logger borrowed"(Obj.repr logger==Obj.repr Log.warn);
+   let value=Kernel_runtime_logging.log_unsupported logger in
+   unsupported_log_seen:=Some value;value
+ end

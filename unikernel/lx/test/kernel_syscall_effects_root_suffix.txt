@@ -1,0 +1,17 @@
+ let ()=
+  require "events factory returned directly"(match !events_seen with Some v->v==events_effects|None->false);
+  require "signal functions returned directly"(match !signals_seen with Some(d,(r,p))->d==deliver&&r==sigreturn&&p==deliver_pending|None->false);
+  require "addresses returned directly"(match !addresses_seen with Some(r,w)->r==read_sockaddr&&w==write_sockaddr|None->false);
+  require "network factory returned directly"(match !network_seen with Some v->v==network_effects|None->false);
+  require "process factory returned directly"(match !process_seen with Some v->v==process_call_effects|None->false);
+  require "signal calls returned directly"(match !signal_calls_seen with Some v->v==signal_call_effects|None->false);
+  require "futex factory returned directly"(match !futex_seen with Some v->v==futex_effects|None->false);
+  require "system factory returned directly"(match !system_seen with Some v->v==system_effects|None->false);
+  require "fresh unsupported table returned directly"(match !nsys_seen with Some v->v==nsys|None->false);
+  require "syscall loggers returned directly"((match !path_log_seen with Some v->v==syscall_path_log|None->false)&&(match !unsupported_log_seen with Some v->v==syscall_unsupported_log|None->false))
+ let network_probe th arg owner=let e=network_effects th arg in
+  e.Kernel_network.NativeBindings.pid owner,e.trace(),e.arg==arg,e.read_address==read_sockaddr,e.write_address==write_sockaddr
+ let network_read th arg obj address amount=(network_effects th arg).Kernel_network.NativeBindings.read_object obj address amount
+ let network_write th arg obj text=(network_effects th arg).Kernel_network.NativeBindings.write_object obj text
+ let assertion_ids()=List.map Obj.repr !invalids
+end

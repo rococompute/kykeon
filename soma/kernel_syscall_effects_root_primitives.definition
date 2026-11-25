@@ -1,0 +1,266 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import process_wait_protocol kernel_objects_native kernel_proc_layout_native kernel_event_providers_native kernel_signal_provider_primitives kernel_socket_runtime_native kernel_socket_addresses kernel_network_provider_primitives network_protocol net_state_native kernel_network_effects_primitives kernel_network_root_labels kernel_runtime_logging_primitives kernel_process_live_native kernel_wait_root_primitives kernel_service_provider_primitives kernel_guest_services_native kernel_deferred_logging_primitives kernel_image_storage_native kernel_runtime_slots_primitives kernel_event_providers kernel_signal_provider kernel_socket_runtime kernel_network_provider kernel_network_effects kernel_process_live kernel_guest_services kernel_runtime_logging kernel_runtime_slots.
+Local Abbreviation word := PrimInt63.int.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition events_entry_signature : Type := ltac:(let typ := type of kernel_event_providers.events_effects in let typ := raw_signature typ in exact typ).
+OCaml Native External Value events_entry : events_entry_signature := "Kernel_event_providers.events_effects".
+Local Definition signal_entry_signature : Type := ltac:(let typ := type of kernel_signal_provider.signal_api in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signal_entry : signal_entry_signature := "Kernel_signal_provider.signal_api".
+Local Definition signal_thread_signature : Type := ltac:(let typ := type of kernel_signal_provider.for_thread in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signal_thread : signal_thread_signature := "Kernel_signal_provider.for_thread".
+Local Definition snapshot_signature : Type := ltac:(let typ := type of kernel_signal_provider.snapshot in let typ := raw_signature typ in exact typ).
+OCaml Native External Value snapshot : snapshot_signature := "Kernel_signal_provider.snapshot".
+Local Definition address_entry_signature : Type := ltac:(let typ := type of kernel_socket_runtime.addresses in let typ := raw_signature typ in exact typ).
+OCaml Native External Value address_entry : address_entry_signature := "Socket_memory.addresses".
+Local Definition network_data_signature : Type := ltac:(let typ := type of kernel_network_provider.data_operations in let typ := raw_signature typ in exact typ).
+OCaml Native External Value network_data : network_data_signature := "Kernel_network_provider.data_operations".
+Local Definition network_entry_signature : Type := ltac:(let typ := type of kernel_network_effects.for_thread in let typ := raw_signature typ in exact typ).
+OCaml Native External Value network_entry : network_entry_signature := "Kernel_network_effects.for_thread".
+Local Definition process_entry_signature : Type := ltac:(let typ := type of kernel_process_live.build_effects in let typ := raw_signature typ in exact typ).
+OCaml Native External Value process_entry : process_entry_signature := "Kernel_process_live.build_effects".
+Local Definition signal_calls_entry_signature : Type := ltac:(let typ := type of kernel_signal_provider.for_calls in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signal_calls_entry : signal_calls_entry_signature := "Kernel_signal_provider.for_calls".
+Local Definition suspend_entry_signature : Type := ltac:(let typ := type of (@kernel_guest_services.suspend kernel_proc_layout_native.thread) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value suspend_entry : suspend_entry_signature := "Kernel_guest_services.suspend".
+Local Definition unsupported_entry_signature : Type := ltac:(let typ := type of kernel_runtime_slots.unsupported in let typ := raw_signature typ in exact typ).
+OCaml Native External Value unsupported_entry : unsupported_entry_signature := "Kernel_runtime_slots.unsupported".
+Local Definition futex_entry_signature : Type := ltac:(let typ := type of (@kernel_guest_services.futex kernel_proc_layout_native.thread (wakeup unit) (Native.table word (list (kernel_proc_layout_native.thread * wakeup unit)))) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value futex_entry : futex_entry_signature := "Kernel_guest_services.futex".
+Local Definition system_entry_signature : Type := ltac:(let typ := type of (@kernel_guest_services.system kernel_proc_layout_native.thread) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value system_entry : system_entry_signature := "Kernel_guest_services.system".
+Local Definition log_denied_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_denied in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_denied : log_denied_signature := "Kernel_runtime_logging.log_denied".
+Local Definition log_connect_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_connect in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_connect : log_connect_signature := "Kernel_runtime_logging.log_connect".
+Local Definition log_connect_failed_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_connect_failed in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_connect_failed : log_connect_failed_signature := "Kernel_runtime_logging.log_connect_failed".
+Local Definition log_dns_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_dns in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_dns : log_dns_signature := "Kernel_runtime_logging.log_dns".
+Local Definition log_path_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_path in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_path : log_path_signature := "Kernel_runtime_logging.log_path".
+Local Definition log_unsupported_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_unsupported in let typ := raw_signature typ in exact typ).
+OCaml Native External Value log_unsupported : log_unsupported_signature := "Kernel_runtime_logging.log_unsupported".
+Local Definition events_entry_a0_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 0).
+OCaml Native External Value events_entry_a0 : events_entry_a0_type := "get_fd".
+Local Definition events_entry_a1_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 1).
+OCaml Native External Value events_entry_a1 : events_entry_a1_type := "mkobj".
+Local Definition events_entry_a2_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 2).
+OCaml Native External Value events_entry_a2 : events_entry_a2_type := "install_fd".
+Local Definition events_entry_a3_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 3).
+OCaml Native External Value events_entry_a3 : events_entry_a3_type := "ts_ns".
+Local Definition events_entry_a4_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 4).
+OCaml Native External Value events_entry_a4 : events_entry_a4_type := "mono_ns".
+Local Definition events_entry_a5_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 5).
+OCaml Native External Value events_entry_a5 : events_entry_a5_type := "notify".
+Local Definition events_entry_a6_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 6).
+OCaml Native External Value events_entry_a6 : events_entry_a6_type := "gen_of".
+Local Definition events_entry_a7_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 7).
+OCaml Native External Value events_entry_a7 : events_entry_a7_type := "ready_mask".
+Local Definition events_entry_a8_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 8).
+OCaml Native External Value events_entry_a8 : events_entry_a8_type := "epi_events".
+Local Definition events_entry_a9_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 9).
+OCaml Native External Value events_entry_a9 : events_entry_a9_type := "poll_obj".
+Local Definition events_entry_a10_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 10).
+OCaml Native External Value events_entry_a10 : events_entry_a10_type := "sleep_ns".
+Local Definition events_entry_a11_type : Type := ltac:(let typ := eval unfold events_entry_signature in events_entry_signature in argument_type typ 11).
+OCaml Native External Value events_entry_a11 : events_entry_a11_type := "Guest.get_i32".
+Local Definition signal_entry_a0_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 0).
+OCaml Native External Value signal_entry_a0 : signal_entry_a0_type := "signal_memory".
+Local Definition signal_thread_a0_type : Type := ltac:(let typ := eval unfold signal_thread_signature in signal_thread_signature in argument_type typ 0).
+OCaml Native External Value signal_thread_a0 : signal_thread_a0_type := "proc_exit".
+Local Definition address_entry_a0_type : Type := ltac:(let typ := eval unfold address_entry_signature in address_entry_signature in argument_type typ 0).
+OCaml Native External Value address_entry_a0 : address_entry_a0_type := "Socket_memory.perform".
+Local Definition address_entry_a1_type : Type := ltac:(let typ := eval unfold address_entry_signature in address_entry_signature in argument_type typ 1).
+OCaml Native External Value address_entry_a1 : address_entry_a1_type := "Socket_memory.perform".
+Local Definition network_entry_a1_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 1).
+OCaml Native External Value network_entry_a1 : network_entry_a1_type := "trace".
+Local Definition network_entry_a2_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 2).
+OCaml Native External Value network_entry_a2 : network_entry_a2_type := "mkobj".
+Local Definition network_entry_a3_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 3).
+OCaml Native External Value network_entry_a3 : network_entry_a3_type := "install_fd".
+Local Definition network_entry_a4_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 4).
+OCaml Native External Value network_entry_a4 : network_entry_a4_type := "get_fd".
+Local Definition network_entry_a5_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 5).
+OCaml Native External Value network_entry_a5 : network_entry_a5_type := "Guest.set_u16".
+Local Definition network_entry_a6_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 6).
+OCaml Native External Value network_entry_a6 : network_entry_a6_type := "Guest.set_u32".
+Local Definition network_entry_a7_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 7).
+OCaml Native External Value network_entry_a7 : network_entry_a7_type := "Guest.get_u32".
+Local Definition network_entry_a14_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 14).
+OCaml Native External Value network_entry_a14 : network_entry_a14_type := "notify".
+Local Definition network_entry_a15_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 15).
+OCaml Native External Value network_entry_a15 : network_entry_a15_type := "Guest.peek".
+Local Definition network_entry_a16_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 16).
+OCaml Native External Value network_entry_a16 : network_entry_a16_type := "Guest.get_u64".
+Local Definition network_entry_a17_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 17).
+OCaml Native External Value network_entry_a17 : network_entry_a17_type := "Guest.set_u64".
+Local Definition network_entry_a18_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 18).
+OCaml Native External Value network_entry_a18 : network_entry_a18_type := "obj_read".
+Local Definition network_entry_a19_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 19).
+OCaml Native External Value network_entry_a19 : network_entry_a19_type := "obj_write".
+Local Definition network_entry_a20_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 20).
+OCaml Native External Value network_entry_a20 : network_entry_a20_type := "sock_send".
+Local Definition process_entry_a0_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 0).
+OCaml Native External Value process_entry_a0 : process_entry_a0_type := "procs".
+Local Definition process_entry_a1_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 1).
+OCaml Native External Value process_entry_a1 : process_entry_a1_type := "spawn_thread_ref".
+Local Definition process_entry_a2_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 2).
+OCaml Native External Value process_entry_a2 : process_entry_a2_type := "console_tty".
+Local Definition process_entry_a3_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 3).
+OCaml Native External Value process_entry_a3 : process_entry_a3_type := "init_pid".
+Local Definition process_entry_a4_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 4).
+OCaml Native External Value process_entry_a4 : process_entry_a4_type := "trace".
+Local Definition process_entry_a5_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 5).
+OCaml Native External Value process_entry_a5 : process_entry_a5_type := "init_exit".
+Local Definition process_entry_a6_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 6).
+OCaml Native External Value process_entry_a6 : process_entry_a6_type := "Log.err".
+Local Definition process_entry_a7_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 7).
+OCaml Native External Value process_entry_a7 : process_entry_a7_type := "Log.info".
+Local Definition process_entry_a8_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 8).
+OCaml Native External Value process_entry_a8 : process_entry_a8_type := "Guest.set_u32".
+Local Definition process_entry_a9_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 9).
+OCaml Native External Value process_entry_a9 : process_entry_a9_type := "Guest.cstring_array".
+Local Definition process_entry_a10_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 10).
+OCaml Native External Value process_entry_a10 : process_entry_a10_type := "thread_exit".
+Local Definition process_entry_a11_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 11).
+OCaml Native External Value process_entry_a11 : process_entry_a11_type := "proc_exit".
+Local Definition process_entry_a12_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 12).
+OCaml Native External Value process_entry_a12 : process_entry_a12_type := "do_execve".
+Local Definition process_entry_a13_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 13).
+OCaml Native External Value process_entry_a13 : process_entry_a13_type := "wait_until".
+Local Definition process_entry_a14_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 14).
+OCaml Native External Value process_entry_a14 : process_entry_a14_type := "new_proc".
+Local Definition process_entry_a15_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 15).
+OCaml Native External Value process_entry_a15 : process_entry_a15_type := "mkobj".
+Local Definition process_entry_a16_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 16).
+OCaml Native External Value process_entry_a16 : process_entry_a16_type := "install_fd".
+Local Definition process_entry_a17_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 17).
+OCaml Native External Value process_entry_a17 : process_entry_a17_type := "Guest.ctx_new".
+Local Definition process_entry_a18_type : Type := ltac:(let typ := eval unfold process_entry_signature in process_entry_signature in argument_type typ 18).
+OCaml Native External Value process_entry_a18 : process_entry_a18_type := "new_thread".
+Local Definition signal_calls_entry_a0_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 0).
+OCaml Native External Value signal_calls_entry_a0 : signal_calls_entry_a0_type := "procs".
+Local Definition signal_calls_entry_a1_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 1).
+OCaml Native External Value signal_calls_entry_a1 : signal_calls_entry_a1_type := "Mem.hi".
+Local Definition signal_calls_entry_a2_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 2).
+OCaml Native External Value signal_calls_entry_a2 : signal_calls_entry_a2_type := "notify".
+Local Definition signal_calls_entry_a3_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 3).
+OCaml Native External Value signal_calls_entry_a3 : signal_calls_entry_a3_type := "proc_exit".
+Local Definition signal_calls_entry_a4_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 4).
+OCaml Native External Value signal_calls_entry_a4 : signal_calls_entry_a4_type := "Guest.peek".
+Local Definition signal_calls_entry_a5_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 5).
+OCaml Native External Value signal_calls_entry_a5 : signal_calls_entry_a5_type := "Guest.poke".
+Local Definition signal_calls_entry_a6_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 6).
+OCaml Native External Value signal_calls_entry_a6 : signal_calls_entry_a6_type := "Guest.memset".
+Local Definition signal_calls_entry_a7_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 7).
+OCaml Native External Value signal_calls_entry_a7 : signal_calls_entry_a7_type := "Guest.get_u32".
+Local Definition signal_calls_entry_a8_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 8).
+OCaml Native External Value signal_calls_entry_a8 : signal_calls_entry_a8_type := "Guest.get_u64".
+Local Definition signal_calls_entry_a9_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 9).
+OCaml Native External Value signal_calls_entry_a9 : signal_calls_entry_a9_type := "Guest.set_u32".
+Local Definition signal_calls_entry_a10_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 10).
+OCaml Native External Value signal_calls_entry_a10 : signal_calls_entry_a10_type := "Guest.set_u64".
+Local Definition signal_calls_entry_a12_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 12).
+OCaml Native External Value signal_calls_entry_a12 : signal_calls_entry_a12_type := "Guest.get".
+Local Definition signal_calls_entry_a13_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 13).
+OCaml Native External Value signal_calls_entry_a13 : signal_calls_entry_a13_type := "Guest.set".
+Local Definition signal_calls_entry_a15_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 15).
+OCaml Native External Value signal_calls_entry_a15 : signal_calls_entry_a15_type := "ts_ns".
+Local Definition signal_calls_entry_a16_type : Type := ltac:(let typ := eval unfold signal_calls_entry_signature in signal_calls_entry_signature in argument_type typ 16).
+OCaml Native External Value signal_calls_entry_a16 : signal_calls_entry_a16_type := "sleep_ns".
+Local Definition suspend_entry_a0_type : Type := ltac:(let typ := eval unfold suspend_entry_signature in suspend_entry_signature in argument_type typ 0).
+OCaml Native External Value suspend_entry_a0 : suspend_entry_a0_type := "wait_until".
+Local Definition futex_entry_a0_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 0).
+OCaml Native External Value futex_entry_a0 : futex_entry_a0_type := "Guest.get_u32".
+Local Definition futex_entry_a1_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 1).
+OCaml Native External Value futex_entry_a1 : futex_entry_a1_type := "ts_ns".
+Local Definition futex_entry_a2_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 2).
+OCaml Native External Value futex_entry_a2 : futex_entry_a2_type := "mono_ns".
+Local Definition futex_entry_a3_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 3).
+OCaml Native External Value futex_entry_a3 : futex_entry_a3_type := "real_s".
+Local Definition futex_entry_a4_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 4).
+OCaml Native External Value futex_entry_a4 : futex_entry_a4_type := "Guest.tr".
+Local Definition futex_entry_a5_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 5).
+OCaml Native External Value futex_entry_a5 : futex_entry_a5_type := "Hashtbl.find_opt".
+Local Definition futex_entry_a6_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 6).
+OCaml Native External Value futex_entry_a6 : futex_entry_a6_type := "Hashtbl.replace".
+Local Definition futex_entry_a7_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 7).
+OCaml Native External Value futex_entry_a7 : futex_entry_a7_type := "Hashtbl.remove".
+Local Definition futex_entry_a8_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 8).
+OCaml Native External Value futex_entry_a8 : futex_entry_a8_type := "futexes".
+Local Definition futex_entry_a9_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 9).
+OCaml Native External Value futex_entry_a9 : futex_entry_a9_type := "set_wait_interrupt".
+Local Definition futex_entry_a10_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 10).
+OCaml Native External Value futex_entry_a10 : futex_entry_a10_type := "deliverable".
+Local Definition futex_entry_a11_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 11).
+OCaml Native External Value futex_entry_a11 : futex_entry_a11_type := "futex_wake".
+Local Definition futex_entry_a12_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 12).
+OCaml Native External Value futex_entry_a12 : futex_entry_a12_type := "Lwt.wait".
+Local Definition futex_entry_a13_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 13).
+OCaml Native External Value futex_entry_a13 : futex_entry_a13_type := "Lwt.map".
+Local Definition futex_entry_a14_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 14).
+OCaml Native External Value futex_entry_a14 : futex_entry_a14_type := "sleep_ns".
+Local Definition futex_entry_a15_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 15).
+OCaml Native External Value futex_entry_a15 : futex_entry_a15_type := "Lwt.pick".
+Local Definition futex_entry_a16_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 16).
+OCaml Native External Value futex_entry_a16 : futex_entry_a16_type := "Lwt.return".
+Local Definition futex_entry_a17_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 17).
+OCaml Native External Value futex_entry_a17 : futex_entry_a17_type := "Lwt.map".
+Local Definition futex_entry_a18_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 18).
+OCaml Native External Value futex_entry_a18 : futex_entry_a18_type := "Lwt.wakeup_later".
+Local Definition futex_entry_a19_type : Type := ltac:(let typ := eval unfold futex_entry_signature in futex_entry_signature in argument_type typ 19).
+OCaml Native External Value futex_entry_a19 : futex_entry_a19_type := "Stdlib.(==)".
+Local Definition system_entry_a0_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 0).
+OCaml Native External Value system_entry_a0 : system_entry_a0_type := "real_s".
+Local Definition system_entry_a1_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 1).
+OCaml Native External Value system_entry_a1 : system_entry_a1_type := "mono_ns".
+Local Definition system_entry_a2_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 2).
+OCaml Native External Value system_entry_a2 : system_entry_a2_type := "ts_ns".
+Local Definition system_entry_a3_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 3).
+OCaml Native External Value system_entry_a3 : system_entry_a3_type := "write_ts".
+Local Definition system_entry_a4_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 4).
+OCaml Native External Value system_entry_a4 : system_entry_a4_type := "Guest.set_u64".
+Local Definition system_entry_a5_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 5).
+OCaml Native External Value system_entry_a5 : system_entry_a5_type := "Guest.set_u32".
+Local Definition system_entry_a6_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 6).
+OCaml Native External Value system_entry_a6 : system_entry_a6_type := "Guest.memset".
+Local Definition system_entry_a7_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 7).
+OCaml Native External Value system_entry_a7 : system_entry_a7_type := "Mem.total_free".
+Local Definition system_entry_a8_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 8).
+OCaml Native External Value system_entry_a8 : system_entry_a8_type := "Mirage_crypto_rng.generate".
+Local Definition system_entry_a9_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 9).
+OCaml Native External Value system_entry_a9 : system_entry_a9_type := "Guest.poke".
+Local Definition system_entry_a10_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 10).
+OCaml Native External Value system_entry_a10 : system_entry_a10_type := "uname_buf".
+Local Definition system_entry_a11_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 11).
+OCaml Native External Value system_entry_a11 : system_entry_a11_type := "wait_until".
+Local Definition system_entry_a12_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 12).
+OCaml Native External Value system_entry_a12 : system_entry_a12_type := "Lwt.pause".
+Local Definition logger_denied_type : Type := ltac:(let typ := eval unfold log_denied_signature in log_denied_signature in argument_type typ 0).
+OCaml Native External Value logger_denied : logger_denied_type := "Log.info".
+Local Definition logger_connect_type : Type := ltac:(let typ := eval unfold log_connect_signature in log_connect_signature in argument_type typ 0).
+OCaml Native External Value logger_connect : logger_connect_type := "Log.info".
+Local Definition logger_connect_failed_type : Type := ltac:(let typ := eval unfold log_connect_failed_signature in log_connect_failed_signature in argument_type typ 0).
+OCaml Native External Value logger_connect_failed : logger_connect_failed_type := "Log.info".
+Local Definition logger_dns_type : Type := ltac:(let typ := eval unfold log_dns_signature in log_dns_signature in argument_type typ 0).
+OCaml Native External Value logger_dns : logger_dns_type := "Log.info".
+Local Definition logger_path_type : Type := ltac:(let typ := eval unfold log_path_signature in log_path_signature in argument_type typ 0).
+OCaml Native External Value logger_path : logger_path_type := "Log.info".
+Local Definition logger_unsupported_type : Type := ltac:(let typ := eval unfold log_unsupported_signature in log_unsupported_signature in argument_type typ 0).
+OCaml Native External Value logger_unsupported : logger_unsupported_type := "Log.warn".
+Local Definition invalid_type : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 0).
+OCaml Native Assertion Factory invalid_factory : unit -> invalid_type := 7457 47.
+Local Definition address_handles : Type := ltac:(let typ := eval unfold address_entry_signature in address_entry_signature in lazymatch typ with _ -> _ -> ?result => exact result end).
+Local Definition read_address_handle : Type := ltac:(let typ := eval unfold address_handles in address_handles in lazymatch typ with (?read * _)%type => exact read end).
+Local Definition write_address_handle : Type := ltac:(let typ := eval unfold address_handles in address_handles in lazymatch typ with (_ * ?write)%type => exact write end).
+Local Definition read_address_function : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 8).
+Local Definition write_address_function : Type := ltac:(let typ := eval unfold network_entry_signature in network_entry_signature in argument_type typ 9).
+OCaml Native External Value borrow_read_address : read_address_handle -> read_address_function := "Fun.id".
+OCaml Native External Value borrow_write_address : write_address_handle -> write_address_function := "Fun.id".

@@ -1,0 +1,68 @@
+module Events = Kernel_events
+let events_effects =
+  Kernel_event_providers.events_effects get_fd mkobj install_fd ts_ns mono_ns notify
+    gen_of ready_mask epi_events poll_obj sleep_ns Guest.get_i32
+
+(* ---------------- signals ----------------
+
+   Synchronous signals (SIGILL from an undefined instruction, SIGSEGV from a
+   data abort, ...) and queued asynchronous ones are delivered the Linux/arm64
+   way: an rt_sigframe (siginfo + ucontext with the general and FP/SIMD
+   registers) is built on the guest stack, or on its sigaltstack with
+   SA_ONSTACK, and the thread resumes in the handler with lr = sa_restorer.
+   rt_sigreturn restores the frame.  OpenSSL-style CPU probing (execute an
+   instruction, catch SIGILL, siglongjmp) and Rust's stack-overflow handler
+   depend on this. *)
+
+let deliver, (sigreturn, deliver_pending) =
+  Kernel_signal_provider.signal_api signal_memory
+    (Kernel_signal_provider.for_thread proc_exit) Kernel_signal_provider.snapshot
+
+(* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
+let read_sockaddr, write_sockaddr =
+  Socket_memory.addresses Socket_memory.perform Socket_memory.perform
+
+module Network = Kernel_network
+module Network_runtime = Kernel_network
+let network_native = Kernel_network_provider.data_operations
+let network_effects =
+  Kernel_network_effects.for_thread (fun () -> assert false) trace
+    mkobj install_fd get_fd Guest.set_u16 Guest.set_u32 Guest.get_u32 read_sockaddr write_sockaddr
+    (Kernel_runtime_logging.log_denied Log.info) (Kernel_runtime_logging.log_connect Log.info)
+    (Kernel_runtime_logging.log_connect_failed Log.info) (Kernel_runtime_logging.log_dns Log.info)
+    notify Guest.peek Guest.get_u64 Guest.set_u64 obj_read obj_write sock_send
+
+module Process_calls = Kernel_process_calls
+module Process_calls_runtime = Kernel_process_calls.NativeBindings
+let process_call_effects =
+  Kernel_process_live.build_effects procs spawn_thread_ref console_tty init_pid trace init_exit
+    Log.err Log.info Guest.set_u32 Guest.cstring_array thread_exit proc_exit do_execve wait_until
+    new_proc mkobj install_fd Guest.ctx_new new_thread
+
+(* ---------------- the system call table ---------------- *)
+
+module Signal_calls = Kernel_signal_calls
+module Signal_calls_runtime = Kernel_signal_calls
+let signal_call_effects =
+  Kernel_signal_provider.for_calls procs Mem.hi notify proc_exit Guest.peek Guest.poke Guest.memset
+    Guest.get_u32 Guest.get_u64 Guest.set_u32 Guest.set_u64
+    (Kernel_guest_services.suspend wait_until) Guest.get Guest.set
+    deliver
+    ts_ns sleep_ns sigreturn
+
+let ret v = Lwt.return v
+let nsys = Kernel_runtime_slots.unsupported ()
+
+let futex_effects =
+  Kernel_guest_services.futex Guest.get_u32 ts_ns mono_ns real_s Guest.tr
+    Hashtbl.find_opt Hashtbl.replace Hashtbl.remove futexes set_wait_interrupt
+    deliverable futex_wake Lwt.wait Lwt.map sleep_ns Lwt.pick Lwt.return
+    Lwt.map Lwt.wakeup_later (==)
+
+let system_effects =
+  Kernel_guest_services.system real_s mono_ns ts_ns write_ts
+    Guest.set_u64 Guest.set_u32 Guest.memset Mem.total_free Mirage_crypto_rng.generate
+    Guest.poke uname_buf wait_until Lwt.pause
+
+let syscall_path_log = Kernel_runtime_logging.log_path Log.info
+let syscall_unsupported_log = Kernel_runtime_logging.log_unsupported Log.warn

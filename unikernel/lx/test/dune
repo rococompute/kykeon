@@ -1523,7 +1523,7 @@
 
 (rule
  (targets kernel_wait_production_bridge.ml)
- (deps ../kernel.ml extract-wait-bindings.py)
+ (deps ../kernel.ml extract-wait-bindings.py syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-wait-bindings.py} %{dep:../kernel.ml} %{targets})))
 
 (executable
@@ -1563,7 +1563,7 @@
 
 (rule
  (targets kernel_system_production.ml)
- (deps ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli extract-system-bindings.py syscall_projection.py)
+ (deps ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli extract-system-bindings.py syscall_projection.py syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-system-bindings.py} %{dep:../kernel.ml}
               %{dep:../kernel_syscall_dispatch.mli} %{dep:../kernel_syscall_providers.mli} %{targets})))
 
@@ -1973,7 +1973,7 @@
   (run %{exe:shell_runtime_scope_test.bc}))))
 (rule
  (targets kernel_envelope_production.ml)
- (deps ../kernel.ml extract-envelope-bindings.py ocaml_kernel_route_logs_original.txt)
+ (deps ../kernel.ml extract-envelope-bindings.py ocaml_kernel_route_logs_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-envelope-bindings.py} %{dep:../kernel.ml}
               %{dep:ocaml_kernel_route_logs_original.txt} %{targets})))
 
@@ -3270,3 +3270,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_scanner_root_test.exe}) (run %{exe:shell_scanner_root_test.bc}))))
+
+(rule
+ (target kernel_syscall_effects_root_production.ml)
+ (deps ../kernel.ml extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-syscall-effects-root.py} %{dep:../kernel.ml}
+  %{dep:kernel_syscall_effects_root_prefix.txt} %{dep:kernel_syscall_effects_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_syscall_effects_root_frozen.ml)
+ (deps ocaml_kernel_syscall_effects_root_original.txt extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-syscall-effects-root.py} %{dep:ocaml_kernel_syscall_effects_root_original.txt}
+  %{dep:kernel_syscall_effects_root_prefix.txt} %{dep:kernel_syscall_effects_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_syscall_effects_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_syscall_effects_root_test kernel_syscall_effects_root_production kernel_syscall_effects_root_frozen)
+ (libraries elf_host_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_syscall_effects_root_test.exe}) (run %{exe:kernel_syscall_effects_root_test.bc}))))

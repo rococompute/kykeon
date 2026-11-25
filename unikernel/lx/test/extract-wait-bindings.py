@@ -3,15 +3,17 @@
 from pathlib import Path
 import sys
 import re
+from syscall_effects_projection import boxed_source
 source = Path(sys.argv[1]).read_text()
 wait = source[source.index("let wait_effects ="):source.index("let (apply_abi_writes, ts_ns)")]
 # Later syscall helpers may be inserted before [syscall]; copy only this
 # top-level binding so its host fixture stays independent of their primitives.
-futex_start = source.index("let futex_effects ")
-following = re.search(r"\n(?=(?:let|module|type|exception|open)\b)", source[futex_start + 1:])
+futex_source=boxed_source(source,"futex")
+futex_start = futex_source.index("let futex_effects ")
+following = re.search(r"\n(?=(?:let|module|type|exception|open)\b)", futex_source[futex_start + 1:])
 if following is None:
     raise RuntimeError("missing boundary after futex effects")
-futex = source[futex_start:futex_start + 1 + following.start()]
+futex = futex_source[futex_start:futex_start + 1 + following.start()]
 assert "Kernel_guest_services.futex" in futex
 
 prefix = """module O=Ocaml_kernel_wait_reference

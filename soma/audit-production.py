@@ -77,11 +77,14 @@ def audit(root=ROOT):
  image_mapping=load('kykeon_kernel_image_mapping_render',root/'soma/render-kernel-image-mapping.py')
  if image_mapping.rendered(kernel,image_mapping.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel image/mapping assembly differs from authenticated Source')
+ syscall_effects=load('kykeon_kernel_syscall_effects_render',root/'soma/render-kernel-syscall-effects.py')
+ if syscall_effects.rendered(kernel,syscall_effects.audited_fragment(root))!=kernel:
+  raise ValueError('tracked Kernel syscall effects assembly differs from authenticated Source')
  lifecycle=load('kykeon_kernel_lifecycle_render',root/'soma/render-kernel-lifecycle.py')
  if lifecycle.rendered(kernel,lifecycle.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel lifecycle/creation assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END}}
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

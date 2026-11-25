@@ -3,9 +3,11 @@
 from pathlib import Path
 import sys
 from syscall_projection import route_fields
+from syscall_effects_projection import boxed_source
 
 source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
-helper = source[source.index("let system_effects "):source.index("let syscall_path_log ")]
+helper_source=boxed_source(source,"system")
+helper = helper_source[helper_source.index("let system_effects "):helper_source.index("let syscall_path_log ")]
 assert "Kernel_guest_services.system" in helper
 fields = route_fields(signature, providers, "system_plan", {
     "system_run": "Kernel_syscall_providers.apply_thread Kernel_system.run system_effects",

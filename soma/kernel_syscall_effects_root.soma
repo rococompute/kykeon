@@ -1,0 +1,155 @@
+(** Complete event, signal, network, process, futex and system effect assembly.
+    Existing providers own their policies; this Source preserves construction order. *)
+From Soma Require Import Native.
+Import kernel_syscall_effects_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ events_entry <- raw events_entry ;;
+ signal_entry <- raw signal_entry ;;
+ signal_thread <- raw signal_thread ;;
+ snapshot <- raw snapshot ;;
+ address_entry <- raw address_entry ;;
+ network_data <- raw network_data ;;
+ network_entry <- raw network_entry ;;
+ process_entry <- raw process_entry ;;
+ signal_calls_entry <- raw signal_calls_entry ;;
+ suspend_entry <- raw suspend_entry ;;
+ unsupported_entry <- raw unsupported_entry ;;
+ futex_entry <- raw futex_entry ;;
+ system_entry <- raw system_entry ;;
+ log_denied <- raw log_denied ;;
+ log_connect <- raw log_connect ;;
+ log_connect_failed <- raw log_connect_failed ;;
+ log_dns <- raw log_dns ;;
+ log_path <- raw log_path ;;
+ log_unsupported <- raw log_unsupported ;;
+ events_entry_a0 <- raw events_entry_a0 ;;
+ events_entry_a1 <- raw events_entry_a1 ;;
+ events_entry_a2 <- raw events_entry_a2 ;;
+ events_entry_a3 <- raw events_entry_a3 ;;
+ events_entry_a4 <- raw events_entry_a4 ;;
+ events_entry_a5 <- raw events_entry_a5 ;;
+ events_entry_a6 <- raw events_entry_a6 ;;
+ events_entry_a7 <- raw events_entry_a7 ;;
+ events_entry_a8 <- raw events_entry_a8 ;;
+ events_entry_a9 <- raw events_entry_a9 ;;
+ events_entry_a10 <- raw events_entry_a10 ;;
+ events_entry_a11 <- raw events_entry_a11 ;;
+ signal_entry_a0 <- raw signal_entry_a0 ;;
+ signal_thread_a0 <- raw signal_thread_a0 ;;
+ address_entry_a0 <- raw address_entry_a0 ;;
+ address_entry_a1 <- raw address_entry_a1 ;;
+ network_entry_a1 <- raw network_entry_a1 ;;
+ network_entry_a2 <- raw network_entry_a2 ;;
+ network_entry_a3 <- raw network_entry_a3 ;;
+ network_entry_a4 <- raw network_entry_a4 ;;
+ network_entry_a5 <- raw network_entry_a5 ;;
+ network_entry_a6 <- raw network_entry_a6 ;;
+ network_entry_a7 <- raw network_entry_a7 ;;
+ network_entry_a14 <- raw network_entry_a14 ;;
+ network_entry_a15 <- raw network_entry_a15 ;;
+ network_entry_a16 <- raw network_entry_a16 ;;
+ network_entry_a17 <- raw network_entry_a17 ;;
+ network_entry_a18 <- raw network_entry_a18 ;;
+ network_entry_a19 <- raw network_entry_a19 ;;
+ network_entry_a20 <- raw network_entry_a20 ;;
+ process_entry_a0 <- raw process_entry_a0 ;;
+ process_entry_a1 <- raw process_entry_a1 ;;
+ process_entry_a2 <- raw process_entry_a2 ;;
+ process_entry_a3 <- raw process_entry_a3 ;;
+ process_entry_a4 <- raw process_entry_a4 ;;
+ process_entry_a5 <- raw process_entry_a5 ;;
+ process_entry_a6 <- raw process_entry_a6 ;;
+ process_entry_a7 <- raw process_entry_a7 ;;
+ process_entry_a8 <- raw process_entry_a8 ;;
+ process_entry_a9 <- raw process_entry_a9 ;;
+ process_entry_a10 <- raw process_entry_a10 ;;
+ process_entry_a11 <- raw process_entry_a11 ;;
+ process_entry_a12 <- raw process_entry_a12 ;;
+ process_entry_a13 <- raw process_entry_a13 ;;
+ process_entry_a14 <- raw process_entry_a14 ;;
+ process_entry_a15 <- raw process_entry_a15 ;;
+ process_entry_a16 <- raw process_entry_a16 ;;
+ process_entry_a17 <- raw process_entry_a17 ;;
+ process_entry_a18 <- raw process_entry_a18 ;;
+ signal_calls_entry_a0 <- raw signal_calls_entry_a0 ;;
+ signal_calls_entry_a1 <- raw signal_calls_entry_a1 ;;
+ signal_calls_entry_a2 <- raw signal_calls_entry_a2 ;;
+ signal_calls_entry_a3 <- raw signal_calls_entry_a3 ;;
+ signal_calls_entry_a4 <- raw signal_calls_entry_a4 ;;
+ signal_calls_entry_a5 <- raw signal_calls_entry_a5 ;;
+ signal_calls_entry_a6 <- raw signal_calls_entry_a6 ;;
+ signal_calls_entry_a7 <- raw signal_calls_entry_a7 ;;
+ signal_calls_entry_a8 <- raw signal_calls_entry_a8 ;;
+ signal_calls_entry_a9 <- raw signal_calls_entry_a9 ;;
+ signal_calls_entry_a10 <- raw signal_calls_entry_a10 ;;
+ signal_calls_entry_a12 <- raw signal_calls_entry_a12 ;;
+ signal_calls_entry_a13 <- raw signal_calls_entry_a13 ;;
+ signal_calls_entry_a15 <- raw signal_calls_entry_a15 ;;
+ signal_calls_entry_a16 <- raw signal_calls_entry_a16 ;;
+ suspend_entry_a0 <- raw suspend_entry_a0 ;;
+ futex_entry_a0 <- raw futex_entry_a0 ;;
+ futex_entry_a1 <- raw futex_entry_a1 ;;
+ futex_entry_a2 <- raw futex_entry_a2 ;;
+ futex_entry_a3 <- raw futex_entry_a3 ;;
+ futex_entry_a4 <- raw futex_entry_a4 ;;
+ futex_entry_a5 <- raw futex_entry_a5 ;;
+ futex_entry_a6 <- raw futex_entry_a6 ;;
+ futex_entry_a7 <- raw futex_entry_a7 ;;
+ futex_entry_a8 <- raw futex_entry_a8 ;;
+ futex_entry_a9 <- raw futex_entry_a9 ;;
+ futex_entry_a10 <- raw futex_entry_a10 ;;
+ futex_entry_a11 <- raw futex_entry_a11 ;;
+ futex_entry_a12 <- raw futex_entry_a12 ;;
+ futex_entry_a13 <- raw futex_entry_a13 ;;
+ futex_entry_a14 <- raw futex_entry_a14 ;;
+ futex_entry_a15 <- raw futex_entry_a15 ;;
+ futex_entry_a16 <- raw futex_entry_a16 ;;
+ futex_entry_a17 <- raw futex_entry_a17 ;;
+ futex_entry_a18 <- raw futex_entry_a18 ;;
+ futex_entry_a19 <- raw futex_entry_a19 ;;
+ system_entry_a0 <- raw system_entry_a0 ;;
+ system_entry_a1 <- raw system_entry_a1 ;;
+ system_entry_a2 <- raw system_entry_a2 ;;
+ system_entry_a3 <- raw system_entry_a3 ;;
+ system_entry_a4 <- raw system_entry_a4 ;;
+ system_entry_a5 <- raw system_entry_a5 ;;
+ system_entry_a6 <- raw system_entry_a6 ;;
+ system_entry_a7 <- raw system_entry_a7 ;;
+ system_entry_a8 <- raw system_entry_a8 ;;
+ system_entry_a9 <- raw system_entry_a9 ;;
+ system_entry_a10 <- raw system_entry_a10 ;;
+ system_entry_a11 <- raw system_entry_a11 ;;
+ system_entry_a12 <- raw system_entry_a12 ;;
+ logger_denied <- raw logger_denied ;;
+ logger_connect <- raw logger_connect ;;
+ logger_connect_failed <- raw logger_connect_failed ;;
+ logger_dns <- raw logger_dns ;;
+ logger_path <- raw logger_path ;;
+ logger_unsupported <- raw logger_unsupported ;;
+ invalid_factory <- raw invalid_factory ;;
+ borrow_read_address <- raw borrow_read_address ;; borrow_write_address <- raw borrow_write_address ;;
+ let events := events_entry events_entry_a0 events_entry_a1 events_entry_a2 events_entry_a3 events_entry_a4 events_entry_a5 events_entry_a6 events_entry_a7 events_entry_a8 events_entry_a9 events_entry_a10 events_entry_a11 in
+ let signals := signal_entry signal_entry_a0 (signal_thread signal_thread_a0) snapshot in
+ let addresses := address_entry address_entry_a0 address_entry_a1 in
+ let '(read_handle,write_handle) := addresses in
+ let read_address := borrow_read_address read_handle in
+ let write_address := borrow_write_address write_handle in
+ let dns := Native.opaque (log_dns logger_dns) in
+ let failed := Native.opaque (log_connect_failed logger_connect_failed) in
+ let connected := Native.opaque (log_connect logger_connect) in
+ let denied := Native.opaque (log_denied logger_denied) in
+ let network := network_entry (invalid_factory tt) network_entry_a1 network_entry_a2 network_entry_a3 network_entry_a4 network_entry_a5 network_entry_a6 network_entry_a7 read_address write_address denied connected failed dns network_entry_a14 network_entry_a15 network_entry_a16 network_entry_a17 network_entry_a18 network_entry_a19 network_entry_a20 in
+ let processes := process_entry process_entry_a0 process_entry_a1 process_entry_a2 process_entry_a3 process_entry_a4 process_entry_a5 process_entry_a6 process_entry_a7 process_entry_a8 process_entry_a9 process_entry_a10 process_entry_a11 process_entry_a12 process_entry_a13 process_entry_a14 process_entry_a15 process_entry_a16 process_entry_a17 process_entry_a18 in
+ let '(deliver,(sigreturn,pending)) := signals in
+ let suspended := suspend_entry suspend_entry_a0 in
+ let signal_calls := signal_calls_entry signal_calls_entry_a0 signal_calls_entry_a1 signal_calls_entry_a2 signal_calls_entry_a3 signal_calls_entry_a4 signal_calls_entry_a5 signal_calls_entry_a6 signal_calls_entry_a7 signal_calls_entry_a8 signal_calls_entry_a9 signal_calls_entry_a10 suspended signal_calls_entry_a12 signal_calls_entry_a13 deliver signal_calls_entry_a15 signal_calls_entry_a16 sigreturn in
+ let unsupported := unsupported_entry tt in
+ let futex := futex_entry futex_entry_a0 futex_entry_a1 futex_entry_a2 futex_entry_a3 futex_entry_a4 futex_entry_a5 futex_entry_a6 futex_entry_a7 futex_entry_a8 futex_entry_a9 futex_entry_a10 futex_entry_a11 futex_entry_a12 futex_entry_a13 futex_entry_a14 futex_entry_a15 futex_entry_a16 futex_entry_a17 futex_entry_a18 futex_entry_a19 in
+ let system := system_entry system_entry_a0 system_entry_a1 system_entry_a2 system_entry_a3 system_entry_a4 system_entry_a5 system_entry_a6 system_entry_a7 system_entry_a8 system_entry_a9 system_entry_a10 system_entry_a11 system_entry_a12 in
+ let path_log := log_path logger_path in
+ let unsupported_log := log_unsupported logger_unsupported in
+ Native.Return (events,(deliver,(sigreturn,(pending,(read_address,(write_address,(network_data,(network,(processes,(signal_calls,(unsupported,(futex,(system,(path_log,unsupported_log))))))))))))))).
+Definition main := body.
