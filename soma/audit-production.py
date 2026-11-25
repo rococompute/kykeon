@@ -53,8 +53,11 @@ def audit(root=ROOT):
  runtime=load('kykeon_kernel_runtime_render',root/'soma/render-kernel-runtime.py')
  if runtime.rendered(kernel,runtime.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel runtime differs from authenticated Source')
+ program=load('kykeon_kernel_program_render',root/'soma/render-kernel-program.py')
+ if program.rendered(kernel,program.audited_fragment(root))!=kernel:
+  raise ValueError('tracked Kernel program assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END}}
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

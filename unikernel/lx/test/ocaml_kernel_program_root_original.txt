@@ -1,0 +1,17 @@
+let program_effects =
+  let process, (normalize, (object_, (install, (thread,wait)))) =
+    Kernel_program_provider.label_providers new_proc Vfs.normalize mkobj install_fd new_thread changed in
+  Kernel_program_provider.make find_exec Elf.head process normalize object_
+    install get_fd obj_open Guest.ctx_new thread trace (Kernel_runtime_logging.log_program Log.info)
+    do_execve_ref proc_exit procs spawn_thread_ref notify wait obj_write
+    (Kernel_program_provider.shell_factory Shell.make_io action_hook)
+    (Kernel_runtime_logging.log_builtin Log.info)
+
+let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
+  Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
+
+let run_program =
+  Kernel_program_provider.launch Lwt.return "" (Program_runtime.run_program_native program_effects)
+
+(* Run a dummy-shell builtin as the body of process [p]. *)
+let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env

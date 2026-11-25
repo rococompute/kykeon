@@ -1,0 +1,137 @@
+(* Observe native leaves around the exact production/frozen root expression. *)
+module Provider=Kernel_program_provider
+module Logging=Kernel_runtime_logging
+module Native_program=Kernel_program
+module Native_shell=Shell
+module Native_vfs=Vfs
+module Native_lwt=Lwt
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+let require name value=if not value then failwith name
+let fault=Failure "program-root leaf"
+let stages=ref[]
+let failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault
+let spawn_observe=ref(fun (_:proc) (_:string) (_:(string*string)list) (_:string list)
+ (_:(unit->string Lwt.t)option) (_:string->unit Lwt.t) (_:string->unit Lwt.t)->())
+let perform_hook : (unit->int option Lwt.t) option ref=ref None
+let construct_hook=ref(fun()->())
+let run_observe=ref(fun (_:string) (_:string list) (_:string list) (_:unit->string Lwt.t)->())
+let run_hook : ((unit->string Lwt.t)->(int*string*string)Lwt.t) option ref=ref None
+let builtin_observe=ref(fun (_:proc) (_:int) (_:string) (_:string list) (_:string list)->())
+let builtin_hook : (unit->unit) option ref=ref None
+module Build ()=struct
+ module Log=(val Logs.src_log(Logs.Src.create "program-root-fixture"):Logs.LOG)
+ module Guest=struct include Guest let ctx_new()=0 end
+ let procs:(int,proc)Hashtbl.t=Hashtbl.create 8
+ let fresh=ref 100
+ let new_proc ?parent ()=incr fresh;
+  let process_state=Kernel_process.initial !fresh (Option.map(fun p->p.process_state)parent)
+   (Hashtbl.create 4)(Hashtbl.create 4)in
+  let proc={process_state}in Hashtbl.add procs !fresh proc;proc
+ let new_thread ?(tid=0) proc ctx={tid;proc;ctx;clear_tid=0;alive=true;sigmask=0;altstack=(0,2,0);pending=[];interrupt=None}
+ module Vfs=Native_vfs
+ let mkobj ?(fl=2) ?(path="") k={k;fl;pos=0;refs=1;opath=path}
+ let install_fd ?(cloexec=false) ?(min=0) p obj=
+  let table=Kernel_process.read_fds p.process_state in
+  let rec choose n=if Hashtbl.mem table n then choose(n+1)else n in
+  let fd=choose min in Hashtbl.replace table fd {obj;cloexec};fd
+ let get_fd p fd=Hashtbl.find_opt(Kernel_process.read_fds p.process_state)fd
+ let obj_open obj=obj.refs<-obj.refs+1
+ let trace=ref false
+ let find_exec _ _ _=None
+ let do_execve_ref=ref(fun _ _ _ _->Lwt.return(-38))
+ let proc_exit owner value=owner.process_state<-Kernel_process.with_status owner.process_state(Some value)
+ let spawn_thread_ref=ref(fun _->())
+ let changed= Lwt_condition.create()
+ let notify()=Lwt_condition.broadcast changed()
+ let obj_write _ _ _=Lwt.return 0
+ let action_hook=ref(fun ~cwd:_ _ ~stdin:_->Lwt.return None)
+ let providers_seen=ref None and shell_seen=ref None and program_log_seen=ref None and builtin_log_seen=ref None
+ let effects_seen=ref None and launch_seen=ref None and runner_seen=ref None
+ let action_seen : (proc,thread,Vfs.node,pipe,obj,Guest.ctx,unit->string Lwt.t,string->unit Lwt.t,Tty.t,Shell.io,int option) Native_program.program_action option ref=ref None
+ module Shell=Native_shell
+ module Kernel_runtime_logging=struct
+  include Logging
+  let log_program logger=record "log-program";require "program logger borrowed"(logger==Log.info);
+   let value=Logging.log_program logger in program_log_seen:=Some value;value
+  let log_builtin logger=record "log-builtin";require "builtin logger borrowed"(logger==Log.info);
+   let value=Logging.log_builtin logger in builtin_log_seen:=Some value;value
+ end
+ let expected_0=find_exec
+ let expected_1=Elf.head
+ let expected_6=get_fd
+ let expected_7=obj_open
+ let expected_8=Guest.ctx_new
+ let expected_10=trace
+ let expected_12=do_execve_ref
+ let expected_13=proc_exit
+ let expected_14=procs
+ let expected_15=spawn_thread_ref
+ let expected_16=notify
+ let expected_18=obj_write
+ let expected_process=new_proc and expected_normalize=Vfs.normalize and expected_object=mkobj
+ let expected_install=install_fd and expected_thread=new_thread and expected_changed=changed
+ let expected_io=Shell.make_io and expected_hooks=action_hook and expected_return=Lwt.return
+ module Kernel_program_provider=struct
+  include Provider
+  let label_providers process normalizer object_ install thread condition=
+   record "providers";
+   require "provider input identities"(process==expected_process&&normalizer==expected_normalize&&object_==expected_object&&install==expected_install&&thread==expected_thread&&condition==expected_changed);
+   let value=Provider.label_providers process normalizer object_ install thread condition in providers_seen:=Some value;value
+  let shell_factory io hooks=record "shell";
+   require "shell inputs borrowed"(io==expected_io&&hooks==expected_hooks);
+   let value=Provider.shell_factory io hooks in shell_seen:=Some value;value
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20=
+   record "effects";
+   require "effects argument 0"(a0==expected_0);
+   require "effects argument 1"(a1==expected_1);
+   require "effects argument 6"(a6==expected_6);
+   require "effects argument 7"(a7==expected_7);
+   require "effects argument 8"(a8==expected_8);
+   require "effects argument 10"(a10==expected_10);
+   require "effects argument 12"(a12==expected_12);
+   require "effects argument 13"(a13==expected_13);
+   require "effects argument 14"(a14==expected_14);
+   require "effects argument 15"(a15==expected_15);
+   require "effects argument 16"(a16==expected_16);
+   require "effects argument 18"(a18==expected_18);
+   (match !providers_seen with
+    |Some(p,(n,(o,(i,(t,w)))))->require "labelled provider tuple borrowed"(a2==p&&a3==n&&a4==o&&a5==i&&a9==t&&a17==w)
+    |None->failwith "missing providers");
+   require "program log closure borrowed"(match !program_log_seen with Some v->v==a11|None->false);
+   require "shell factory closure borrowed"(match !shell_seen with Some v->v==a19|None->false);
+   require "builtin log closure borrowed"(match !builtin_log_seen with Some v->v==a20|None->false);
+   let value=Provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 in
+   effects_seen:=Some value;value
+  let launch return empty run=record "launch";
+   require "return function borrowed"(return==expected_return);
+   require "empty input literal"(empty="");
+   require "prepared native runner borrowed"(match !runner_seen with Some v->v==run|None->false);
+   let value=Provider.launch return empty run in launch_seen:=Some value;value
+ end
+ module Program=struct
+  include Native_program
+  let spawn_program p cwd env argv stdin out err=
+   record "construct";(!spawn_observe)p cwd env argv stdin out err;(!construct_hook)();
+   let value=Native_program.spawn_program p cwd env argv stdin out err in action_seen:=Some value;value
+ end
+ module Program_runtime=struct
+  include Native_program
+  let perform effects action=
+   record "perform";
+   require "spawn borrows effects"(match !effects_seen with Some v->v==effects|None->false);
+   require "spawn borrows constructed action"(match !action_seen with Some v->v==action|None->false);
+   action_seen:=None;
+   match !perform_hook with Some hook->hook()|None->Native_program.perform effects action
+  let run_program_native effects=record "run-native";
+   require "run borrows effects"(match !effects_seen with Some v->v==effects|None->false);
+   let value cwd env argv empty=record "run-call";(!run_observe)cwd env argv empty;
+    match !run_hook with Some hook->hook empty|None->Native_program.run_program_native effects cwd env argv empty in
+   runner_seen:=Some value;value
+  let run_builtin_native effects p ctx name argv env=record "builtin";
+   require "builtin borrows effects"(match !effects_seen with Some v->v==effects|None->false);
+   require "dummy context is zero"(ctx=0);(!builtin_observe)p ctx name argv env;
+   match !builtin_hook with Some hook->hook()|None->Native_program.run_builtin_native effects p ctx name argv env
+ end

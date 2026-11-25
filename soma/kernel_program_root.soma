@@ -1,0 +1,59 @@
+(** Assemble the live program effects and their three public entry points. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_program_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ make_entry <- raw make_entry ;;
+ providers_entry <- raw providers_entry ;;
+ factory_entry <- raw factory_entry ;;
+ launch_entry <- raw launch_entry ;;
+ program_log_entry <- raw program_log_entry ;;
+ builtin_log_entry <- raw builtin_log_entry ;;
+ process_value <- raw process_value ;;
+ normalize_value <- raw normalize_value ;;
+ object_value <- raw object_value ;;
+ install_value <- raw install_value ;;
+ thread_value <- raw thread_value ;;
+ changed_value <- raw changed_value ;;
+ find_value <- raw find_value ;;
+ head_value <- raw head_value ;;
+ get_fd_value <- raw get_fd_value ;;
+ open_value <- raw open_value ;;
+ context_value <- raw context_value ;;
+ trace_value <- raw trace_value ;;
+ exec_value <- raw exec_value ;;
+ exit_value <- raw exit_value ;;
+ registry_value <- raw registry_value ;;
+ spawn_value <- raw spawn_value ;;
+ notify_value <- raw notify_value ;;
+ write_value <- raw write_value ;;
+ io_value <- raw io_value ;;
+ hooks_value <- raw hooks_value ;;
+ program_logger_value <- raw program_logger_value ;;
+ builtin_logger_value <- raw builtin_logger_value ;;
+ return_value <- raw return_value ;;
+ construct_spawn <- raw construct_spawn ;;
+ perform_entry <- raw perform_entry ;;
+ run_entry <- raw run_entry ;;
+ builtin_entry <- raw builtin_entry ;;
+ borrow_context <- raw borrow_context ;;
+ let '(process,(normalize,(object_,(install,(thread,wait))))) :=
+   providers_entry process_value normalize_value object_value install_value thread_value changed_value in
+ (* OCaml prepares the final arguments from right to left. *)
+ let log_builtin := builtin_log_entry builtin_logger_value in
+ let shell := factory_entry io_value hooks_value in
+ let log_program := program_log_entry program_logger_value in
+ let effects := make_entry find_value head_value process normalize object_ install get_fd_value
+   open_value context_value thread trace_value log_program exec_value exit_value registry_value
+   spawn_value notify_value wait write_value shell log_builtin in
+ spawn <- Native.Call_callback label_public_spawn
+   (fun parent cwd env argv input out err =>
+     perform_entry effects (construct_spawn parent cwd env argv input out err)) ;;
+ let run := launch_entry return_value ""%string (run_entry effects) in
+ let builtin parent name argv env := builtin_entry effects parent (borrow_context 0%uint63) name argv env in
+ Native.Return (effects,(spawn,(run,builtin)))).
+Definition main := body.

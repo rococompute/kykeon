@@ -1,0 +1,6 @@
+
+ let ()=
+  require "public effects borrowed"(match !effects_seen with Some v->v==program_effects|None->false);
+  require "public launcher borrowed"(match !launch_seen with Some v->v==run_program|None->false)
+ let effects=program_effects
+end

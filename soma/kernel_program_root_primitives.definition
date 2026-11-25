@@ -1,0 +1,115 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native shell_io_native
+ kernel_program_provider_primitives kernel_program_labels.
+Import kernel_program_provider kernel_runtime_logging.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation output := (string -> promise unit).
+Ltac raw_signature typ :=
+ lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ)
+ end.
+Ltac argument_type typ index :=
+ lazymatch typ with ?argument -> ?rest =>
+  lazymatch index with O => exact argument | S ?index => argument_type rest index end
+ end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition make_signature : Type := ltac:(let typ := type of kernel_program_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value make_entry : make_signature := "Kernel_program_provider.make".
+Local Definition providers_signature : Type := ltac:(let typ := type of kernel_program_provider.label_providers in let typ := raw_signature typ in exact typ).
+Local Definition factory_signature : Type := ltac:(let typ := type of kernel_program_provider.shell_factory in let typ := raw_signature typ in exact typ).
+Local Definition launch_signature : Type := ltac:(let typ := type of kernel_program_provider.launch in let typ := raw_signature typ in exact typ).
+OCaml Native External Value launch_entry : launch_signature := "Kernel_program_provider.launch".
+Local Definition program_log_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_program in let typ := raw_signature typ in exact typ).
+OCaml Native External Value program_log_entry : program_log_signature := "Kernel_runtime_logging.log_program".
+Local Definition builtin_log_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_builtin in let typ := raw_signature typ in exact typ).
+OCaml Native External Value builtin_log_entry : builtin_log_signature := "Kernel_runtime_logging.log_builtin".
+Local Definition make_argument_2 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 2).
+Local Definition make_argument_3 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 3).
+Local Definition make_argument_4 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 4).
+Local Definition make_argument_5 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 5).
+Local Definition make_argument_9 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 9).
+Local Definition make_argument_17 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 17).
+Local Definition make_argument_19 : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 19).
+Local Definition providers_argument_0 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 0).
+Local Definition providers_argument_1 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 1).
+Local Definition providers_argument_2 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 2).
+Local Definition providers_argument_3 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 3).
+Local Definition providers_argument_4 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 4).
+Local Definition providers_argument_5 : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 5).
+OCaml Native External Value providers_entry :
+ providers_argument_0 -> providers_argument_1 -> providers_argument_2 -> providers_argument_3 ->
+ providers_argument_4 -> providers_argument_5 ->
+ make_argument_2 * (make_argument_3 * (make_argument_4 * (make_argument_5 * (make_argument_9 * make_argument_17)))) :=
+ "Kernel_program_provider.label_providers".
+Local Definition factory_argument_0 : Type := ltac:(let typ := eval unfold factory_signature in factory_signature in argument_type typ 0).
+Local Definition factory_argument_1 : Type := ltac:(let typ := eval unfold factory_signature in factory_signature in argument_type typ 1).
+OCaml Native External Value factory_entry : factory_argument_0 -> factory_argument_1 -> make_argument_19 :=
+ "Kernel_program_provider.shell_factory".
+Local Definition process_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 0).
+OCaml Native External Value process_value : process_type := "new_proc".
+Local Definition normalize_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 1).
+OCaml Native External Value normalize_value : normalize_type := "Vfs.normalize".
+Local Definition object_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 2).
+OCaml Native External Value object_value : object_type := "mkobj".
+Local Definition install_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 3).
+OCaml Native External Value install_value : install_type := "install_fd".
+Local Definition thread_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 4).
+OCaml Native External Value thread_value : thread_type := "new_thread".
+Local Definition changed_type : Type := ltac:(let typ := eval unfold providers_signature in providers_signature in argument_type typ 5).
+OCaml Native External Value changed_value : changed_type := "changed".
+Local Definition find_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 0).
+OCaml Native External Value find_value : find_type := "find_exec".
+Local Definition head_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 1).
+OCaml Native External Value head_value : head_type := "Elf.head".
+Local Definition get_fd_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 6).
+OCaml Native External Value get_fd_value : get_fd_type := "get_fd".
+Local Definition open_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 7).
+OCaml Native External Value open_value : open_type := "obj_open".
+Local Definition context_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 8).
+OCaml Native External Value context_value : context_type := "Guest.ctx_new".
+Local Definition trace_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 10).
+OCaml Native External Value trace_value : trace_type := "trace".
+Local Definition exec_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 12).
+OCaml Native External Value exec_value : exec_type := "do_execve_ref".
+Local Definition exit_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 13).
+OCaml Native External Value exit_value : exit_type := "proc_exit".
+Local Definition registry_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 14).
+OCaml Native External Value registry_value : registry_type := "procs".
+Local Definition spawn_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 15).
+OCaml Native External Value spawn_value : spawn_type := "spawn_thread_ref".
+Local Definition notify_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 16).
+OCaml Native External Value notify_value : notify_type := "notify".
+Local Definition write_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 18).
+OCaml Native External Value write_value : write_type := "obj_write".
+Local Definition io_type : Type := ltac:(let typ := eval unfold factory_signature in factory_signature in argument_type typ 0).
+OCaml Native External Value io_value : io_type := "Shell.make_io".
+Local Definition hooks_type : Type := ltac:(let typ := eval unfold factory_signature in factory_signature in argument_type typ 1).
+OCaml Native External Value hooks_value : hooks_type := "action_hook".
+Local Definition program_logger_type : Type := ltac:(let typ := eval unfold program_log_signature in program_log_signature in argument_type typ 0).
+OCaml Native External Value program_logger_value : program_logger_type := "Log.info".
+Local Definition builtin_logger_type : Type := ltac:(let typ := eval unfold builtin_log_signature in builtin_log_signature in argument_type typ 0).
+OCaml Native External Value builtin_logger_value : builtin_logger_type := "Log.info".
+Local Definition return_type : Type := ltac:(let typ := eval unfold launch_signature in launch_signature in argument_type typ 0).
+OCaml Native External Value return_value : return_type := "Lwt.return".
+Local Definition effects_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in result_type typ).
+OCaml Native External Type action (P : Type; T : Type; N : Type; B : Type; O : Type;
+ C : Type; I : Type; K : Type; D : Type; H : Type; A : Type) := "Kernel_program.program_action".
+Local Abbreviation program_action A := (action proc thread node pipe obj guest_context input output terminal io A).
+OCaml Native External Value construct_spawn : proc -> string -> list (string * string) -> list string -> option input -> output -> output -> program_action (option word) :=
+ "Program.spawn_program".
+OCaml Native External Value perform_entry : effects_type -> program_action (option word) -> promise (option word) :=
+ "Program_runtime.perform".
+OCaml Native External Value run_entry : effects_type -> string -> list string -> list string -> input -> promise (Native.triple word string string) :=
+ "Program_runtime.run_program_native".
+OCaml Native External Value builtin_entry : effects_type -> proc -> guest_context -> string -> list string -> list string -> unit :=
+ "Program_runtime.run_builtin_native".
+OCaml Native Callable public_spawn := proc -> forall (cwd : string) (env : list (string * string)), list string ->
+ forall (stdin : option input) (out : output) (err : output), promise (option word).
+OCaml Native Wrap AtFullApplication label_public_spawn :
+ (proc -> string -> list (string * string) -> list string -> option input -> output -> output -> promise (option word)) -> public_spawn.
+OCaml Native External Value borrow_context : word -> guest_context := "Fun.id".
