@@ -22,6 +22,7 @@ def load(name,path):
 def audit(root=ROOT, *, details=None):
  generator=load('kykeon_generation',root/'soma/generate-allocator.py')
  sources=products=contracts=0
+ whole_products={}
  for module,(_,required,trusted)in generator.MODULES.items():
   invariants=generator.INVARIANT_PROPERTIES.get(module,set())
   required=required|invariants
@@ -35,6 +36,10 @@ def audit(root=ROOT, *, details=None):
    for name,digest in receipt[section].items():
     if Path(name).name!=name or hashlib.sha256((base/name).read_bytes()).hexdigest()!=digest:
      raise ValueError(f'{module}: stale {section}: {name}')
+  for name,digest in receipt['products'].items():
+   if name in whole_products and whole_products[name]!=digest:
+    raise ValueError('authenticated product disagreement: '+name)
+   whole_products[name]=digest
   sources+=len(receipt['source']);products+=len(receipt['products']);contracts+=len(receipt['properties'])
  shell=(root/'unikernel/lx/shell.ml').read_text()
  storage_types=load('kykeon_storage_types_render',root/'soma/render-public-storage-types.py')
@@ -158,6 +163,10 @@ def audit(root=ROOT, *, details=None):
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0
  for path in files:
+  # A tracked whole compiler product has already passed complete Source and
+  # product byte authentication above. Region parsing is for mixed files only.
+  if path.parent==Path('unikernel/lx') and path.name in whole_products:
+   continue
   end=None
   for line in(root/path).read_text().splitlines():
    if line in regions.get(path,{}):
