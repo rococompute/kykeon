@@ -274,3 +274,6 @@ covers its complete Source-owned facade, nested initialization and allocation fi
 
 ELF facade source ownership and compatibility checks:
 [ELF publication validation](docs/VALIDATION-2026-11-26-ELF-PUBLICATION.md).
+
+Textutil facade source ownership and compatibility checks:
+[Textutil publication validation](docs/VALIDATION-2026-11-26-TEXTUTIL-PUBLICATION.md).

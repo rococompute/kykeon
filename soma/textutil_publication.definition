@@ -1,0 +1,55 @@
+(** Direct public Textutil aliases. Policy and initialized commands stay in their owners. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_public_types_primitives textutil_sort_adapter_primitives diff_file textutil_diff.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type edit_value := "Textutil_diff.edit".
+Local Abbreviation change_blocks := (list (Native.quadruple word word word word)).
+OCaml Native Module Alias P := "Textutil_core".
+OCaml Native Module Alias A := "Textutil_core_native".
+OCaml Native Module Alias S := "Textutil_sort".
+OCaml Native Module Alias SA := "Textutil_sort_native".
+OCaml Native Module Alias D := "Textutil_diff".
+OCaml Native Module Alias SQ := "Textutil_seq".
+OCaml Native Module Alias MT := "Textutil_mktemp".
+OCaml Native Module Alias CS := "Textutil_checksum".
+OCaml Native Module Alias DC := "Textutil_diff_command".
+OCaml Native Module Alias SC := "Textutil_sort_command_native".
+OCaml Native Module Alias ST := "Textutil_stream_command_native".
+OCaml Native Module Alias TC := "Textutil_transform_command".
+OCaml Native Module Alias O := "Textutil_options".
+OCaml Native External Value split_value : ascii -> string -> (list string * bool) := "Textutil_core.split_keep_last".
+OCaml Native Reexport Binding split_keep_last := split_value.
+OCaml Native External Value parse_key_value : string -> option key := "Textutil_sort_native.parse_key".
+OCaml Native Reexport Binding parse_key := parse_key_value.
+OCaml Native External Value blank_value : ascii -> bool := "Textutil_core.blank".
+OCaml Native Reexport Binding is_blank := blank_value.
+OCaml Native External Value fields_value : fields_callable := "Textutil_sort_native.fields".
+OCaml Native Reexport Binding fields := fields_value.
+OCaml Native External Value key_text_value : key_text_callable := "Textutil_sort_native.key_text".
+OCaml Native Reexport Binding key_text := key_text_value.
+OCaml Native External Value leading_value : string -> (textutil_sort_types.float_value * nat) := "Textutil_sort_native.leading_number".
+OCaml Native Reexport Binding leading_number := leading_value.
+OCaml Native External Value human_value : string -> textutil_sort_types.float_value := "Textutil_sort_native.human".
+OCaml Native Reexport Binding human := human_value.
+OCaml Native External Value version_value : string -> string -> word := "Textutil_sort_native.version_compare".
+OCaml Native Reexport Binding version_compare := version_value.
+OCaml Native External Value compare_by_value : string -> string -> string -> word := "Textutil_sort_native.compare_by".
+OCaml Native Reexport Binding compare_by := compare_by_value.
+OCaml Native External Value tr_value : string -> list ascii := "Textutil_core.tr_set".
+OCaml Native Reexport Binding tr_set := tr_value.
+OCaml Native External Value myers_value : forall E:Type,Native.vector E -> Native.vector E -> list edit_value := "Textutil_diff.myers".
+OCaml Native Reexport Binding myers := myers_value.
+OCaml Native External Value blocks_value : list edit_value -> change_blocks := "Textutil_diff.native_blocks".
+OCaml Native Reexport Binding blocks := blocks_value.
+OCaml Native External Value time_value : textutil_sort_types.float_value -> string := "Textutil_timestamp.iso_time".
+OCaml Native Reexport Binding iso_time := time_value.
+OCaml Native External Value range_u_value : word -> word -> string := "Textutil_diff.native_range_u".
+OCaml Native Reexport Binding range_u := range_u_value.
+OCaml Native External Value range_n_value : word -> word -> string := "Textutil_diff.native_range_n".
+OCaml Native Reexport Binding range_n := range_n_value.
+OCaml Native External Value normal_value : file -> file -> change_blocks -> string := "Textutil_diff_format.format_normal".
+OCaml Native Reexport Binding format_normal := normal_value.
+OCaml Native External Value digest_value : string -> string -> string := "Textutil_checksum.digest".
+OCaml Native Reexport Binding digest := digest_value.

@@ -3405,7 +3405,7 @@ FOREIGN_SOURCES = {
     "boot_outer_arguments": ("boot_console_recipe.soma", "boot_console_recipe.exp", "boot_outer_arguments_native.definition"),
     "sed_public_types": ("sed_public_types_primitives.definition", "sed_public_result_primitives.definition",
                          "sed_native_abi.definition", "sed_root_native.definition"),
-    "textutil_public_types": ("textutil_public_types_primitives.definition", "diff_file.definition", "diff_execute.definition",
+    "textutil_public_types": ("textutil_publication.definition", "textutil_public_types_primitives.definition", "diff_file.definition", "diff_execute.definition",
                               "textutil_sort_types.definition", "textutil_sort_adapter_primitives.definition"),
     "findx_public_types": ("findx_public_types_primitives.definition", "find_entry.definition",
                            "find_expression_types.definition"),
@@ -3838,45 +3838,18 @@ def checked_namespace_artifact(products, module, kind, namespace, labels):
     return products[selected[0][4]]
 
 
-def render_textutil_root(destination, products):
-    public_types = checked_public_type_artifact(destination, "textutil_public_types").decode()
-
-    program = products.pop("textutil_root_runtime.ml").decode()
-    interface = products.pop("textutil_root_runtime.mli").decode()
-    bindings = products.pop("textutil_root_runtime_bindings.ml").decode()
-    products.pop("textutil_root_runtime_bindings.mli", None)
-    aliases = (
-        ("P", "Textutil_core"), ("A", "Textutil_core_native"),
-        ("S", "Textutil_sort"), ("SA", "Textutil_sort_native"), ("D", "Textutil_diff"),
-        ("SQ", "Textutil_seq"), ("MT", "Textutil_mktemp"), ("CS", "Textutil_checksum"),
-        ("DC", "Textutil_diff_command"), ("SC", "Textutil_sort_command_native"),
-        ("ST", "Textutil_stream_command_native"), ("TC", "Textutil_transform_command"),
-        ("O", "Textutil_options"),
-    )
-    entries = (
-        ("split_keep_last", "P.split_keep_last"), ("parse_key", "SA.parse_key"),
-        ("is_blank", "P.blank"), ("fields", "SA.fields"), ("key_text", "SA.key_text"),
-        ("leading_number", "SA.leading_number"), ("human", "SA.human"),
-        ("version_compare", "SA.version_compare"), ("compare_by", "SA.compare_by"),
-        ("tr_set", "P.tr_set"), ("myers", "D.myers"), ("blocks", "D.native_blocks"),
-        ("iso_time", "Textutil_timestamp.iso_time"), ("range_u", "D.native_range_u"),
-        ("range_n", "D.native_range_n"), ("format_normal", "Textutil_diff_format.format_normal"),
-        ("digest", "CS.digest"),
-    )
-    return ("(* Generated from checked Textutil schemas and textutil_root_runtime.soma. *)\n"
-            + "".join(f"module {short} = {name}\n" for short, name in aliases)
-            + public_types
-            + "".join(f"let {name} = {value}\n" for name, value in entries)
-            + "let (((days, (months_long, (strftime, (parse_date, date_options)))),\n"
-              "      ((seq_native, (read_inputs, rng)), (frontend_native, (diff_frontend, diff_spec)))),\n"
-              "     (((cat, (head_tail_with, head_tail)),\n"
-              "       ((wc, (sort, (uniq, cut))), ((tr, (seq, (tac, rev))),\n"
-              "        ((paste, (comm, diff)), (cmp, (mktemp, (checksum, date))))))),\n"
-              "      (join_lines, (parse_list, format_unified)))) =\n"
-              "  let module Checked : sig\n" + interface +
-              "  end = struct\n    module Textutil_root_runtime_bindings = struct\n"
-              + bindings + "\n    end\n" + program +
-              "  end in\n  Checked.public_frontend\n").encode()
+def checked_namespace_artifact_from_receipt(destination, module, kind, namespace, labels):
+    receipt = json.loads((ROOT / ("build/soma-" + module + ".json")).read_text())
+    for name, digest in receipt["source"].items():
+        if hashlib.sha256((ROOT / "soma" / name).read_bytes()).hexdigest() != digest:
+            raise RuntimeError("Stale checked publication Source: " + name)
+    products = {}
+    for name, digest in receipt["products"].items():
+        data = (destination / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise RuntimeError("Checked publication product provenance differs: " + name)
+        products[name] = data
+    return checked_namespace_artifact(products, module, kind, namespace, labels)
 
 
 def compiler_assembly(products, name):
@@ -4454,7 +4427,11 @@ def generate(destination, module="allocator"):
                 raise RuntimeError("Unexpected Regex type/exception/value publications")
             products["regex.ml"]=products[types[0][4]]+products[values[0][4]]
         if module == "textutil_root_runtime":
-            products["textutil.ml"] = render_textutil_root(destination, products)
+            public_modules = checked_namespace_artifact_from_receipt(destination, "textutil_public_types", "module_aliases", "textutil_publication",
+                ["P", "A", "S", "SA", "D", "SQ", "MT", "CS", "DC", "SC", "ST", "TC", "O"])
+            public_values = checked_namespace_artifact_from_receipt(destination, "textutil_public_types", "value_reexports", "textutil_publication",
+                ["split_keep_last", "parse_key", "is_blank", "fields", "key_text", "leading_number", "human", "version_compare", "compare_by", "tr_set", "myers", "blocks", "iso_time", "range_u", "range_n", "format_normal", "digest"])
+            products["textutil.ml"] = public_modules + checked_public_type_artifact(destination, "textutil_public_types") + public_values + compiler_assembly(products, "textutil_root_runtime")
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
         if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments", "boot_outer_coordinator"}:
