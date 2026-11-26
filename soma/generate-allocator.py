@@ -3407,6 +3407,7 @@ FOREIGN_SOURCES = {
     "pinbox_public_types": ("pinbox_public_types_primitives.definition", "pinbox_json_primitives.definition",
                             "pinbox_config_native.definition", "pinbox_archive_primitives.definition"),
     "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition", "pinbox_public_bindings.definition",
+    "pinbox_failf_publication.definition", "pinbox_public_types_primitives.definition", "pinbox_publication.definition", "pinbox_public_recipe.soma", "pinbox_public_recipe.exp",
     "pinbox_archive_primitives.definition", "pinbox_config_native.definition", "pinbox_protocol_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition", "pinbox_bid_primitives.definition"),
     'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
                              "shell_path_provider_primitives.definition"),
@@ -3484,7 +3485,7 @@ DEPENDENCIES = {"sed_public_types": ["shell_words", "sed_policy"],
     "kernel_event_providers": ["kernel_ready", "kernel_events"],
     "kernel_file_providers": ["kernel_filesystem", "kernel_sysio", "kernel_syscall_providers"],
     "kernel_syscall_providers": ["kernel_syscall", "kernel_syscall_dispatch", "kernel_syscall_support"],
-    "kernel_syscall_dispatch": ["kernel_syscall"],"pinbox_root_runtime": ["pinbox_json", "pinbox_archive", "pinbox_config", "pinbox_protocol", "pinbox_command", "pinbox_wait", "pinbox_frontend", "pinbox_persistence", "pinbox_transport_runtime", "pinbox_bid_runtime"],
+    "kernel_syscall_dispatch": ["kernel_syscall"],"pinbox_root_runtime": ["shell_words", "pinbox_json", "pinbox_archive", "pinbox_config", "pinbox_protocol", "pinbox_command", "pinbox_wait", "pinbox_frontend", "pinbox_persistence", "pinbox_transport_runtime", "pinbox_bid_runtime"],
     "vfs_root_runtime": ["vfs_storage", "vfs_creation", "vfs_projection", "vfs_content", "vfs_path", "vfs_path_runtime"],
     "workspace_root_runtime": ["workspace_protocol", "workspace_public_runtime", "workspace_snapshot", "workspace_apply", "workspace_exchange", "workspace_control"],"regex_root_runtime": ["regex_parser", "regex_api"], "findx_root_runtime": ["shell_words", "find_expression"], "search_select_native": ["search_select"], "cmd_root_runtime": ["cmd_getopt"], "tty_root_runtime": ["tty_stream"], "shell_output_native": ["shell_words", "shell_output"], "boot_screen_native": ["boot_screen"], 'kernel_flow_runtime': ['kernel_flow'], 'shell_compat_arguments': [], 'shell_catalog': [], 'kernel_small': [], 'shell_interpreter': [], 'textutil_frontend': [], 'shell_api': [], 'boot_arguments': [], 'shell_command_envelope': [], 'vfs_creation': [], 'shell_scope': [], 'shell_lines': [], 'kernel_object_io': [], 'kernel_creation': [], 'kernel_flow': [], 'shell_lexical': [], 'shell_scanner_api': [], 'shell_checks': ['shell_words'], 'shell_clock': ['shell_words', 'shell_output'], 'shell_permissions': [], 'shell_channel': [], 'shell_lookup': ['shell_words'], 'shell_path_io': ['shell_words'], 'shell_heredoc': [], 'kernel_envelope': [], 'shell_utilities': [], 'shell_git': [], 'shell_file': [], 'shell_runtime': [], 'shell_ls': ['shell_words', 'shell_output'], 'shell_chmod': ['shell_words'], 'shell_mutation': ['shell_words', 'shell_output'], 'shell_links': [], 'regex_api': [], 'glob_api': [], 'shell_stat': ['shell_words'], 'shell_compgen': [], 'mem_runtime': [], 'workspace_exchange': [], 'workspace_control': [], 'kernel_process_calls': ['kernel_policy'], 'kernel_ready': ['kernel_policy'], 'kernel_high_init': [], 'pinbox_frontend': ['shell_words', 'pinbox_config', 'pinbox_command'], 'kernel_sysio': ['kernel_policy', 'kernel_vector'], 'shell_paths': ['shell_words', 'shell_output'], 'textutil_options': [], 'kernel_system': [], 'blk_policy': [], 'pinbox_persistence': ['shell_words', 'pinbox_config', 'pinbox_command'], 'guest_memory': [], 'kernel_wait': ['kernel_policy'], 'kernel_signal_calls': ['kernel_policy'], 'shell_read': ['shell_words'], 'workspace_snapshot': [], 'tar_fields': [], 'tar_load': ['tar_fields'], 'elf_segments': [], 'elf_stack': [], 'elf_header': [], 'elf_load': [], 'boot_layout': [], 'boot_jj': [], 'boot_screen': [], 'vfs_path': [], 'vfs_content': [], 'stubs_policy': ['shell_words'], 'cmd_path': [], 'cmd_helpers': ['shell_words', 'command_lines'], 'workspace_protocol': [], 'workspace_apply': [], 'kernel_runtime': ['kernel_policy'], 'shell_transfer': ['shell_words', 'shell_output'], 'shell_patch': ['shell_words'], 'shell_simple': ['shell_words'], 'shell_launch': ['shell_words'], 'kernel_program': ['kernel_policy'], 'search_command': ['shell_words', 'search_options', 'search_select', 'search_walk', 'search_output'], 'find_command': ['shell_words'], 'textutil_transform_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'cmd_getopt': [], 'boot_network': [], 'kernel_events': ['kernel_policy'], 'textutil_stream_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'sed_runtime': ['shell_words', 'sed_policy'], 'pinbox_walk': ['shell_words'], 'find_xargs': ['shell_words', 'command_lines'], 'find_action': ['shell_words'], 'boot_setup': [], 'boot_run': [], 'pinbox_hunks': ['shell_words'], 'pinbox_wait': ['shell_words'], 'textutil_sort_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_sort'], 'pinbox_command': ['shell_words', 'pinbox_config'], 'boot_policy': ['shell_words'], 'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
@@ -3872,50 +3873,6 @@ def checked_namespace_artifact(products, module, kind, namespace, labels):
             or len({row[4] for row in selected}) != 1):
         raise RuntimeError("Unexpected checked native publication scope: " + namespace)
     return products[selected[0][4]]
-
-
-def render_pinbox_root(destination, products):
-    public_types = checked_public_type_artifact(destination, "pinbox_public_types").decode()
-    assembly = compiler_assembly(products, "pinbox_root_runtime").decode()
-    declarations = checked_namespace_artifact(products, "pinbox_root_runtime", "module_aliases",
-                                              "pinbox_public_bindings", ["CP", "WP"])
-    aliases = checked_namespace_artifact(products, "pinbox_root_runtime", "value_reexports",
-                                        "pinbox_public_bindings",
-                                        ["state", "config_file", "max_body", "skipped", "member",
-                                         "valid_id", "default_dir", "git_mode", "usage", "seen_file"])
-    return (assembly + declarations.decode() + aliases.decode() +
-            "let failf = Checked.failf\n"
-            + public_types +
-            "let _, (utf8, (parse_native_json, (quote, (obj, text)))) = Pinbox_json_native.commands\n"
-            "let parse_json = Checked.parse_for parse_native_json\n"
-            "let configuration_failed = Checked.configuration_failed\n"
-            "let read_file = CP.read_file_with CP.lookup Vfs.read_string\n"
-            "let resolve = Pinbox_config.resolve_native read_file configuration_failed\n"
-            "let configured = Pinbox_config.configure_native read_file configuration_failed\n"
-            "let protocol_native = Pinbox_transport_runtime.protocol_intrinsics\n"
-            "let protocol_operations = Pinbox_protocol.network_operations ()\n"
-            "let find_sub = Pinbox_protocol.find_sub protocol_native\n"
-            "let exchange = Pinbox_transport_runtime.exchange_using protocol_native protocol_operations configuration_failed\n"
-            "let sleep = Checked.sleep_cell\n"
-            "let timer_native = Pinbox_transport_runtime.timer_intrinsics\n"
-            "let call = Pinbox_transport_runtime.call_using timer_native sleep configuration_failed exchange\n"
-            "let reply_native = Checked.reply_for parse_json text\n"
-            "let json_call = Checked.json_for call reply_native\n"
-            "let ok_or_fail = Checked.ok_or_fail\n"
-            "let need_id = CP.require_id configuration_failed\n"
-            "let command_native = Checked.command_for parse_json reply_native.Pinbox_protocol.native_reply_decode\n"
-            "  text obj (Checked.split_lines ())\n"
-            "let describe out value = Checked.describe_for command_native out value\n"
-            "let untar, files_of = Pinbox_archive.commands skipped configuration_failed\n"
-            "let hunks = Pinbox_hunks.hunks Pinbox_hunks_native.native\n"
-            "let walk = Pinbox_walk.run_with Pinbox_walk.native_operations configuration_failed\n"
-            "let diff = Pinbox_bid_runtime.diff configuration_failed hunks\n"
-            "let seen = Pinbox_persistence.seen_with seen_file (Checked.split_lines ()) read_file\n"
-            "let remember = Pinbox_persistence.remember_with seen_file CP.remember_write (Checked.split_lines ()) read_file Vfs.write_file\n"
-            "let checkout_of = Pinbox_persistence.checkout_with state read_file files_of command_native.CP.trim configuration_failed\n"
-            "let wait_native = Checked.wait_for command_native text (Checked.split_lines ())\n"
-            "let run = Checked.run_for wait_native command_native configuration_failed usage configured\n"
-            "  json_call call seen remember files_of checkout_of walk diff\n").encode()
 
 
 def render_textutil_root(destination, products):
@@ -4585,7 +4542,13 @@ def generate(destination, module="allocator"):
             for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
                 products.pop(module + suffix, None)
         if module == "pinbox_root_runtime":
-            products["pinbox.ml"] = render_pinbox_root(destination, products)
+            assembly=compiler_assembly(products,"pinbox_root_runtime")
+            for row in products[module+"_native_binding_initializers.manifest"].decode().splitlines()[1:]:
+                namespace,source,digest,filename,product_hash=shlex.split(row)
+                contents=products[filename]
+                if contents not in assembly:raise RuntimeError("Checked Pinbox publication capture missing: "+filename)
+                products.pop(filename)
+            products["pinbox.ml"] = assembly
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]

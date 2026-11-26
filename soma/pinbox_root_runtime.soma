@@ -3,7 +3,8 @@ From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import pinbox_json_primitives pinbox_transport_primitives pinbox_root_native.
-Import pinbox_public_bindings.
+Import pinbox_public_bindings pinbox_failf_publication pinbox_public_types_primitives pinbox_publication.
+Import pinbox_json_primitives pinbox_transport_primitives pinbox_root_native.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Abbreviation word := PrimInt63.int.
@@ -349,10 +350,16 @@ Definition public_bindings :=
    pinbox_public_bindings.max_body,pinbox_public_bindings.skipped,
    pinbox_public_bindings.member,pinbox_public_bindings.valid_id,
    pinbox_public_bindings.default_dir,pinbox_public_bindings.git_mode,
-   pinbox_public_bindings.usage,pinbox_public_bindings.seen_file).
+   pinbox_public_bindings.usage,pinbox_public_bindings.seen_file,
+   pinbox_failf_publication.failf,pinbox_public_types_primitives.public_entry,pinbox_publication.run).
 Definition main :=
   let _ := public_bindings in
   (@failf,configuration_failed,parse_for,reply_for,json_for,@ok_or_fail,split_lines,
    command_for,@describe_for,wait_for,sleep_cell,run_for).
 
 OCaml Native Static Assembly main As "Checked" With [Exception "Failed" := failed].
+
+OCaml Native Static Postlude main With
+ [Modules pinbox_public_bindings.CP;Values pinbox_public_bindings.seen_file;
+  Values pinbox_failf_publication.failf;Types pinbox_public_types_primitives.public_entry;
+  Values pinbox_publication.run].

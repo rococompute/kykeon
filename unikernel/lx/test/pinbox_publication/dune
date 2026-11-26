@@ -1,0 +1,19 @@
+(rule
+ (target before.ml)
+ (deps before.txt)
+ (action (copy# %{deps} %{target})))
+(rule
+ (target after.ml)
+ (deps ../../pinbox.ml)
+ (action (copy# %{deps} %{target})))
+(executable
+ (name check)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules check before after)
+ (libraries shell_test_support re lwt.unix)
+ (flags (:standard -w -a)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:check.exe}) (run %{exe:check.bc}))))

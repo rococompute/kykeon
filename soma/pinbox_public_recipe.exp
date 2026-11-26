@@ -1,0 +1,1 @@
+(** Pure shared unit; runtime initialization remains in the typed publications. *)

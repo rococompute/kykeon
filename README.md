@@ -268,3 +268,6 @@ covers its Source-owned types, exception identity and full API/allocation checks
 
 The [coordinator publication record](docs/VALIDATION-2026-11-26-COORDINATOR-PUBLICATION.md)
 covers its complete Source-owned boot wrapper, Mirage types and scope fidelity.
+
+The [Pinbox publication record](docs/VALIDATION-2026-11-26-PINBOX-PUBLICATION.md)
+covers its complete Source-owned facade, nested initialization and allocation fidelity.

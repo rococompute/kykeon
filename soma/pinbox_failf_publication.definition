@@ -1,0 +1,5 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
+Import pinbox_root_native.
+OCaml Native External Value failf_value : forall A R:Type,format A unit string R->A := "Checked.failf".
+OCaml Native Reexport Binding failf := failf_value.
