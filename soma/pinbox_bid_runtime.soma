@@ -53,3 +53,4 @@ Definition diff_using native failure hunks base current :=
    run_program native failure hunks (start native base current)).
 
 Definition main := (native,run_with,diff_using).
+OCaml Native Public Assembly main With [Apply "diff" := diff_using With [native]].

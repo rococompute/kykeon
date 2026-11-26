@@ -76,7 +76,7 @@ def audit(root=ROOT):
   if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
  assemblies=sorted(name for name in products if name.endswith('.assembly'))
- local=[];static=[]
+ local=[];static=[];public=[]
  for name in assemblies:
   kinds=set()
   for owner in owners[name]:
@@ -84,10 +84,11 @@ def audit(root=ROOT):
    for _,_,_,identity in map(shlex.split,abi.read_text().splitlines()[1:]):
     if identity.startswith('native-local-assembly-v1\\n'):kinds.add('local')
     if identity.startswith('native-static-assembly-v1\\n'):kinds.add('static')
+    if identity.startswith('native-public-assembly-v1\\n'):kinds.add('public')
   if len(kinds)!=1:raise ValueError('assembly kind is absent or ambiguous: '+name)
-  (local if kinds=={'local'}else static).append(name)
- report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_assemblies=assemblies,compiler_owned_local_assemblies=local,compiler_owned_static_assemblies=static,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
- print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(local)} local and {len(static)} static compiler-owned assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
+  (local if kinds=={'local'}else static if kinds=={'static'}else public).append(name)
+ report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_assemblies=assemblies,compiler_owned_local_assemblies=local,compiler_owned_static_assemblies=static,compiler_owned_public_assemblies=public,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
+ print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(local)} local, {len(static)} static and {len(public)} public compiler-owned assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
  return report
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);args=parser.parse_args();report=audit()

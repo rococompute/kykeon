@@ -17,6 +17,10 @@ An additional 13 modules now use `OCaml Native Static Assembly` for checked
 public values, type aliases and packed-module publication. The compiler
 retains generic aliases and supplies actual extraction names; Python's shared
 static-module wrapper and its logger-unpacking special case are removed.
+`pinbox_bid_runtime` and `textutil_core_native` now use `OCaml Native Public
+Assembly` to publish `diff`, `parse_list` and `uniq_key`. Soma derives their
+signatures and emits the complete implementation/interface pair; Python no
+longer appends these functions or their declarations.
 Standalone public facades and several appended type or value exports still
 use Python OCaml generation and remain migration work.
 `audit-source-ownership.py` reports this distinction explicitly. Supporting

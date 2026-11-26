@@ -4327,7 +4327,7 @@ def generate(destination, module="allocator"):
                 symbol, source, source_hash, filename, digest, program_hash, interface_hash, bindings_hash, layout_hash, contract = shlex.split(row)
                 if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
                     raise RuntimeError("Source assembly provenance differs: " + symbol)
-                if filename != module + ".assembly" or filename in seen:
+                if filename not in {module + ".assembly", module + ".assembly-interface"} or filename in seen:
                     raise RuntimeError("Invalid Source assembly filename: " + filename)
                 seen.add(filename)
                 if definitions.get(symbol, {}).get("contract") != contract:
@@ -4343,7 +4343,7 @@ def generate(destination, module="allocator"):
                 layouts = [identity.replace("\\n", "\n")
                            for owner, namespace, captured_source, identity in abi_rows
                            if owner == symbol and captured_source == source_hash and
-                           identity.startswith(("native-local-assembly-v1\\n", "native-static-assembly-v1\\n"))]
+                           identity.startswith(("native-local-assembly-v1\\n", "native-static-assembly-v1\\n", "native-public-assembly-v1\\n"))]
                 if len(layouts) != 1 or hashlib.sha256(layouts[0].encode()).hexdigest() != layout_hash:
                     raise RuntimeError("Source assembly layout differs: " + symbol)
                 contents = (native / filename).read_bytes()
@@ -4351,15 +4351,11 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Source assembly output differs: " + filename)
                 products[filename] = contents
             products[module + "_native_assemblies.manifest"] = data
-        if module == "pinbox_bid_runtime":
-            products[product + ".ml"] += b"\nlet diff = diff_using native\n"
-            products[product + ".mli"] += (
-                b"\nval diff : (string -> exn) -> (string -> string -> string) -> "
-                b"Pinbox_archive.entry list -> Pinbox_archive.entry list -> string\n")
-        if module == "textutil_core_native":
-            products[product + ".ml"] += b"\nlet parse_list = parse_with native\nlet uniq_key = key_with native\n"
-            products[product + ".mli"] += (b"\nval parse_list : string -> ((int * int) list, string) Stdlib.result\n"
-                                          b"val uniq_key : bool -> int -> int -> int option -> string -> string\n")
+            if module + ".assembly-interface" in products:
+                if seen != {module + ".assembly", module + ".assembly-interface"}:
+                    raise RuntimeError("Incomplete compiler-owned public implementation/interface")
+                products[product + ".ml"] = products[module + ".assembly"]
+                products[product + ".mli"] = products[module + ".assembly-interface"]
         if module in {"workspace_protocol", "pinbox_archive"}:
             # Native.entry may reserve the short name. Retain the public record labels.
             data = b"string option" if module == "workspace_protocol" else b"string"
