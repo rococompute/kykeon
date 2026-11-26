@@ -1122,3 +1122,8 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/guest_public_facade.ml
 /unikernel/lx/guest_public_facade.mli
 /unikernel/lx/guest_public_facade_bindings.mli
+
+# Compiler-owned terminal facade publication.
+/unikernel/lx/tty_public_facade.ml
+/unikernel/lx/tty_public_facade.mli
+/unikernel/lx/tty_public_facade_bindings.mli

@@ -1,0 +1,47 @@
+(** Typed public terminal layout, command projections and callback composition. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import tty_screen_storage tty_stream_storage tty_policy_storage tty_stream.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation terminal := tty_stream_storage.tty.
+Local Abbreviation terminal_screen := tty_screen_storage.screen.
+OCaml Native Module Alias Screen := "Tty_screen".
+OCaml Native Module Alias Stream := "Tty_stream".
+OCaml Native Module Alias Policy := "Tty_policy".
+OCaml Native Reexport Record public_screen := tty_screen_storage.screen As "screen".
+OCaml Native Reexport Source public_parser := tty_stream.parser_state As "parser_state" From "Tty_stream.parser_state".
+OCaml Native Reexport Type public_pstate As "pstate" := tty_stream_storage.parser.
+OCaml Native Reexport Record public_terminal := tty_stream_storage.tty As "t".
+OCaml Native External Value blank_value : word->word->Native.vector(Native.vector string) := "Tty_screen.blank".
+OCaml Native Reexport Binding blank := blank_value.
+Local Abbreviation policy_tuple := (terminal_creator * ((unit->Handles.buffer) * ((terminal->word->word->bool) * ((terminal->bool) * ((terminal->bool) * ((terminal->bool) * ((terminal->bool) * ((terminal->string) * ((terminal->string->bool) * (terminal->bool))))))))))%type.
+OCaml Native External Value policy_value : policy_tuple := "Tty_policy.commands".
+OCaml Native Reexport Projection policy_commands := policy_value As
+ "(create, (default_termios, (flag, (icanon, (echo, (icrnl, (onlcr, (screen_text, (screen_contains, readable)))))))))".
+OCaml Native External Value scroll_up_value : terminal_screen->word->unit := "Tty_screen.scroll_up".
+OCaml Native Reexport Binding scroll_up := scroll_up_value.
+OCaml Native External Value scroll_down_value : terminal_screen->word->unit := "Tty_screen.scroll_down".
+OCaml Native Reexport Binding scroll_down := scroll_down_value.
+OCaml Native External Value clamp_value : terminal_screen->unit := "Tty_screen.clamp_screen".
+OCaml Native Reexport Binding clamp := clamp_value.
+OCaml Native External Value linefeed_value : terminal_screen->unit := "Tty_screen.linefeed_screen".
+OCaml Native Reexport Binding linefeed := linefeed_value.
+OCaml Native External Value put_glyph_value : terminal_screen->string->unit := "Tty_screen.put_glyph".
+OCaml Native Reexport Binding put_glyph := put_glyph_value.
+OCaml Native External Value erase_line_value : terminal_screen->word->word->word->unit := "Tty_screen.erase_line".
+OCaml Native Reexport Binding erase_line := erase_line_value.
+OCaml Native External Value resize_value : terminal->word->word->unit := "Tty_root_runtime.resize".
+OCaml Native Reexport Binding resize := resize_value.
+Local Abbreviation stream_tuple := ((terminal->ascii->unit) * ((terminal->string->unit) * ((terminal->string->unit) * ((terminal->word->string) * ((terminal->string->unit) * (tty_stream_storage.intrinsics * (terminal->tty_stream_storage.operations)))))))%type.
+OCaml Native External Value stream_value : stream_tuple := "Tty_stream_native.commands".
+OCaml Native Reexport Projection stream_commands := stream_value As "(feed_byte, (write, (type_, (read, (reply, (_, _))))))".
+OCaml Native External Value params_value : Native.text_buffer->Native.triple (option ascii) (list word) string := "Tty_screen.params_buffer".
+OCaml Native Reexport Binding params := params_value.
+OCaml Native Projected Value reply_value : terminal->string->unit := stream_commands Member "reply".
+OCaml Native External Value csi_value : (terminal->string->unit)->terminal->Native.text_buffer->ascii->unit := "Tty_root_runtime.csi_with".
+OCaml Native Static Initialize csi_init : terminal->Native.text_buffer->ascii->unit := csi_value With [reply_value].
+OCaml Native Reexport Binding csi := csi_init.
+OCaml Native External Value osc_value : (terminal->string->unit)->terminal->Native.text_buffer->unit := "Tty_root_runtime.osc_with".
+OCaml Native Static Initialize osc_init : terminal->Native.text_buffer->unit := osc_value With [reply_value].
+OCaml Native Reexport Binding osc := osc_init.

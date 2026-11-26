@@ -259,3 +259,6 @@ covers its complete Source-owned facade and exact public allocation checks.
 
 The [Guest publication validation record](docs/VALIDATION-2026-11-26-GUEST-PUBLICATION.md)
 covers its Source-owned facade, complete ABI compatibility and public allocation.
+
+The [TTY publication validation record](docs/VALIDATION-2026-11-26-TTY-PUBLICATION.md)
+covers its Source-owned command projections, full API and exact allocation checks.

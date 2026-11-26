@@ -212,6 +212,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_launch_native
 	python3 ../soma/generate-allocator.py --module tty_policy
 	python3 ../soma/generate-allocator.py --module tty_root_runtime
+	python3 ../soma/generate-allocator.py --module tty_public_facade
 	python3 ../soma/generate-allocator.py --module find_traversal
 	python3 ../soma/generate-allocator.py --module find_traversal_factory
 	python3 ../soma/generate-allocator.py --module pinbox_bid
@@ -935,6 +936,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module shell_launch_native
 	python3 ../soma/generate-allocator.py --module tty_policy
 	python3 ../soma/generate-allocator.py --module tty_root_runtime
+	python3 ../soma/generate-allocator.py --module tty_public_facade
 	python3 ../soma/generate-allocator.py --module find_traversal
 	python3 ../soma/generate-allocator.py --module pinbox_bid
 	python3 ../soma/generate-allocator.py --module pinbox_bid_runtime
@@ -1163,8 +1165,11 @@ lx/shell_redirection.mli: lx/shell_redirection.ml
 lx/tty_root_runtime.ml: ../soma/tty_root_runtime.soma ../soma/tty_root_runtime.exp ../soma/tty_root_native.definition ../soma/tty_screen_storage.definition ../soma/tty_stream_storage.definition ../soma/generate-allocator.py lx/tty_stream.mli | lx/tty_screen.ml lx/tty_stream_native.ml lx/tty_policy.ml
 	python3 ../soma/generate-allocator.py --module tty_root_runtime
 
-lx/tty_root_runtime.mli lx/tty.ml: lx/tty_root_runtime.ml
+lx/tty_root_runtime.mli: lx/tty_root_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module tty_root_runtime
+
+lx/tty.ml: ../soma/tty_public_facade.soma ../soma/tty_public_facade.exp ../soma/tty_publication.definition ../soma/tty_screen_storage.definition ../soma/tty_stream_storage.definition ../soma/tty_policy_storage.definition ../soma/tty_stream.soma ../soma/tty_stream.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py lx/tty_root_runtime.mli lx/tty_policy.mli lx/tty_screen.mli lx/tty_stream.mli lx/tty_stream_native.mli
+	python3 ../soma/generate-allocator.py --module tty_public_facade
 
 lx/tty_policy.ml: ../soma/tty_policy_storage.definition ../soma/tty_screen_storage.definition ../soma/tty_stream_storage.definition ../soma/tty_policy.soma ../soma/tty_policy.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py | lx/tty_screen.ml lx/tty_stream.ml
 	python3 ../soma/generate-allocator.py --module tty_policy
