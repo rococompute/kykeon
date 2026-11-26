@@ -4160,24 +4160,12 @@ def render_boot_outer(module, products):
                                  "module Platform = struct\n"
                                  "  let info names doc = Cmdliner.Arg.info names ?doc\n"
                                  "end\n"),
-        "boot_outer_net": ("module Make (S : Tcpip.Stack.V4V6) = struct\n", "end\n",
-                           "make", "make", ""),
-        "boot_outer_setup": ("module Make (B : Mirage_block.S) = struct\n", "end\n",
-                             "operations", "setup_operations", ""),
         "boot_outer_services": ("", "", "show_screen, drive, egress_policy, initialize_jj, lay_down_system",
                                 "public_api", ""),
         "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
-        "boot_outer_execution": ("", "", "start", "start", ""),
-        "boot_outer_logging": ("", "", "unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent",
-                               "main", ""),
     }
     header, footer, public, entry, adapter = views[module]
     lexical_schema = ""
-    if module in {"boot_outer_net", "boot_outer_logging"}:
-        manifest = products[module + "_native_callables.manifest"].decode().splitlines()
-        for filename in sorted({shlex.split(row)[3] for row in manifest[1:]}):
-            lexical_schema += (f"  let module {Path(filename).stem.capitalize()} = struct\n"
-                               + products.pop(filename).decode() + "  end in\n")
     if module == "boot_outer_coordinator":
         lexical_schema += "  let module Setup = Boot_outer_setup.Make (B) in\n"
     bindings = products.pop(module + "_bindings.ml").decode()
@@ -4189,8 +4177,6 @@ def render_boot_outer(module, products):
         adapter = adapter.replace("end\n", f"  let console_occurrence = {literal}\nend\n")
     binding_module = module.capitalize() + "_bindings"
     projection = f"  Checked.{entry}\n"
-    if module == "boot_outer_logging":
-        projection = "  " + ", ".join("Checked." + name for name in public.split(", ")) + "\n"
     if module == "boot_outer_services":
         projection = ("  let (((screen, drive), egress), jj) = Checked.public_api in\n"
                       "  screen, drive, egress, jj, Checked.lay_down_system\n")
@@ -4790,8 +4776,20 @@ def generate(destination, module="allocator"):
             products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
-        if module in {"boot_outer_arguments", "boot_outer_net", "boot_outer_setup", "boot_outer_services",
-                      "boot_outer_execution", "boot_outer_logging", "boot_outer_coordinator"}:
+        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup"}:
+            assembly = compiler_assembly(products, module)
+            # The checked lexical scope embeds every declared callable artifact.
+            # Authenticate those complete bytes before omitting standalone copies
+            # whose types may refer to the containing functor's abstract modules.
+            for line in products[module + "_native_callables.manifest"].decode().splitlines()[1:]:
+                filename = shlex.split(line)[3]
+                contents = products.get(filename)
+                if contents is not None:
+                    if contents not in assembly:
+                        raise RuntimeError("Checked lexical callable capture is missing: " + filename)
+                    products.pop(filename)
+            products[module + ".rendered"] = assembly
+        if module in {"boot_outer_arguments", "boot_outer_services", "boot_outer_coordinator"}:
             products[module + ".rendered"] = render_boot_outer(module, products)
         if module == "kernel_syscall_providers":
             share_syscall_routes(destination, products)

@@ -64,3 +64,8 @@ Definition absent path := Native.Export (
   report report_absent (fun output => call print_absent (output,path))).
 
 Definition main := (unknown,missing,failed,ready,summary,exec,exited,timeout,checkpoint,dump,absent).
+
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Value "unknown" := unknown; Value "missing" := missing; Value "failed" := failed; Value "ready" := ready; Value "summary" := summary; Value "exec" := exec; Value "exited" := exited; Value "timeout" := timeout; Value "checkpoint" := checkpoint; Value "dump" := dump; Value "absent" := absent].
+OCaml Native Lexical Scope main Open ["Lx"].

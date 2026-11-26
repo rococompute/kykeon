@@ -49,3 +49,8 @@ Definition setup_operations device network allow egress trace system backend roo
   Native.Export (build_program device network allow egress trace system backend root token).
 
 Definition main := setup_operations.
+
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Value "operations" := setup_operations].
+OCaml Native Lexical Scope main Open ["Lx"] Functor "Make" With ["B" : "Mirage_block.S"].

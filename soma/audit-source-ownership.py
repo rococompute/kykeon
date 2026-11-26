@@ -44,7 +44,9 @@ def audit(root=ROOT):
    elif path.parent==root/'unikernel'and name in outer:
     artifact=outer[name]
     if artifact not in products or products[artifact]!=digest:raise ValueError('outer boot copy differs: '+str(rel))
-    classification='authenticated Python boot assembly copy';owned=owners[artifact]
+    assembly=artifact.removesuffix('.rendered')+'.assembly'
+    classification=('compiler-owned boot assembly copy'if products.get(assembly)==digest
+      else 'authenticated Python boot assembly copy');owned=owners[artifact]
    elif rel==Path('unikernel/config.ml'):
     expected=subprocess.check_output([generator.compiler(),'mirage-config','.'],cwd=root/'unikernel')
     if path.read_bytes()!=expected:raise ValueError('Mirage configuration differs from compiler render')

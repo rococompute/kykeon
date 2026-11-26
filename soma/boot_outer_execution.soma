@@ -85,3 +85,8 @@ Definition start settings words drive screen summary log_exec log_exit log_timeo
     Native.Return (run operations size count env workspace)).
 
 Definition main := start.
+
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Value "start" := start].
+OCaml Native Lexical Scope main Open ["Lx"].

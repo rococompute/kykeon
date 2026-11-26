@@ -1884,6 +1884,16 @@ This does not claim ownership of every remaining native date table/formula.
 These are local policy contracts and behavioral regression suites, not an
 end-to-end verification of the native adapters, runtime or complete unikernel.
 
+`boot_outer_execution.soma`, `boot_outer_logging.soma`, `boot_outer_net.soma`
+and `boot_outer_setup.soma` now own their complete public compilation-unit
+assemblies. Checked static exports plus lexical scope declarations select the
+public fields, `Lx` open, actual Mirage functor parameters and local typed
+callable modules. Python authenticates and copies the complete compiler output;
+it no longer emits those four wrappers. Their complete OCaml syntax trees,
+required proof contracts and assumptions match the former recipes. The argument
+registration/literal table, services tuple projection and coordinator prelude
+still use Python assembly and remain migration work.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.
