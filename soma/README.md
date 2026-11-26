@@ -32,6 +32,13 @@ policy first; the existing C/assembly libraries and machine bindings stay
 unchanged. Generated OCaml remains a compiler product, alongside the OCaml
 runtime and Mirage dependencies.
 
+`workspace_protocol` and `pinbox_archive` also publish their public `entry`
+record equations through checked `OCaml Native Public Types` declarations.
+Soma emits their complete ML/Mli artifacts using its extraction AST; Python
+no longer reconstructs or appends those declarations. See
+[public type validation](../docs/VALIDATION-2026-11-26-PUBLIC-TYPES.md).
+The remaining Python root/boot renderers still need migration.
+
 ## Allocator policy: used by the production image
 
 `allocator.soma` owns alignment, free-range splitting/coalescing, contiguous
