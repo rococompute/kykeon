@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import elf_segments.
+OCaml Native Reexport Source public_phdr := elf_segments.phdr As "phdr" From "Elf_segments.phdr".

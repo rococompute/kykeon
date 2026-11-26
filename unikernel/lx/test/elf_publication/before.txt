@@ -1,0 +1,1518 @@
+(* Generated from checked ELF layouts and elf_root_runtime.soma. *)
+include Elf_layout.Layout
+exception Bad of string
+type claim = Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t
+let u16 = Elf_layout.u16
+let u32 = Elf_layout.u32
+let u64 = Elf_layout.u64
+let pt_load, pt_interp, pt_phdr = Elf_layout.(pt_load, pt_interp, pt_phdr)
+let hwcap = Elf_stack.hwcap
+let stack_size = Elf_stack.stack_size
+type phdr = Elf_segments.phdr = { typ : Uint63.t; flags : Uint63.t; off : Uint63.t;
+              vaddr : Uint63.t; filesz : Uint63.t; memsz : Uint63.t }
+let head, parse, map_segments, load, setup_stack =
+  let module Checked : sig
+(* Generated from soma/elf_root_runtime.soma and its checked .exp; do not edit. *)
+
+type __ = Obj.t
+
+
+val __soma_brand_unit0 : < >
+
+
+val __soma_brand_bool : < >
+
+
+val __soma_brand_nat : < >
+
+
+val __soma_brand_option : < >
+
+
+val __soma_brand_prod : < >
+
+
+val __soma_brand_list : < >
+
+
+val __soma_brand_buffer : < >
+
+
+val __soma_brand_promise : < >
+
+
+val __soma_brand_deferred : < >
+
+
+val __soma_brand_reference : < >
+
+
+val __soma_brand_exception_value : < >
+
+
+val __soma_brand_ascii : < >
+
+
+val __soma_brand_string : < >
+
+
+val __soma_brand_callback : < >
+
+
+val __soma_brand_native_handle : < >
+
+
+val __soma_brand_vector : < >
+
+
+val __soma_brand_text_buffer : < >
+
+
+val __soma_brand_table : < >
+
+
+val __soma_brand_result : < >
+
+
+val __soma_brand_triple : < >
+
+
+val __soma_brand_quadruple : < >
+
+
+val __soma_brand_quintuple : < >
+
+
+val __soma_brand_progress : < >
+
+
+val __soma_brand_program : < >
+val __soma_brand_entry : < >
+
+type data =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data
+
+type kind =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind
+
+type node =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node
+
+type image =
+  Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image
+
+type 'r parsed_image = 'r Elf_load.image
+
+type disk = Blk.t
+
+type space = Guest.space
+
+type phdr = Elf_segments.phdr
+
+type 'b backing = 'b Elf_header.backing
+
+type ('n, 'd, 'b) head_ops = ('n, 'd, 'b) Elf_header.head_operations
+
+type ('n, 'h) parse_ops = ('n, 'h) Elf_header.operations
+
+type ('n, 's) segment_ops = ('n, 's) Elf_segments.operations
+
+type ('n, 'h, 'f, 'i) load_ops = ('n, 'h, 'f, 'i) Elf_load.operations
+
+type 'i stack_ops = 'i Elf_stack.operations
+
+type 's segment_claim = 's Elf_segments.claim
+
+type header_field = Elf_load.field
+
+type image_field = Elf_stack.image_field
+
+type claim_result =
+  Soma_variant_66550aa7c70ff83d19fd7f34d8b09e03c38970aaf83d0be31a4d32b9a8106b6f.t
+
+type claim =
+  Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t
+
+type map_segments =
+  Soma_callable_924364e2c00c36477e0c82668b8a16841cc08e4a44608e2ade4d5c6a94f55479.t
+
+type load =
+  Soma_callable_8df1ebae8ed1bedbd773164932085d47c2f7e7f267526b7889b88238acf409f1.t
+
+type setup_stack =
+  Soma_callable_d543aba160f6b470002fbb952835230b476cde8218b58199bfcc47adc2e99da3.t
+
+val invoke_claim :
+  (claim * (Uint63.t * (Uint63.t, Uint63.t, bool) Soma_effect.triple list),
+  claim_result) Soma_effect.callback
+
+val inspect_claim :
+  (claim_result, (unit, (space option, space option) Stdlib.result)
+  Stdlib.result) Soma_effect.callback
+
+val fresh : (unit, space segment_claim) Soma_effect.callback
+
+val shared : (space option, space segment_claim) Soma_effect.callback
+
+val private_space : (space option, space segment_claim) Soma_effect.callback
+
+val label_map :
+  (claim option -> node -> Uint63.t -> Uint63.t -> phdr list -> (Uint63.t,
+  Uint63.t, (Uint63.t * Uint63.t) list, Uint63.t) Soma_effect.quadruple
+  Soma_handles.promise, map_segments) Soma_effect.callback
+
+val label_load :
+  (claim option -> (string -> node option) -> node -> image
+  Soma_handles.promise, load) Soma_effect.callback
+
+val label_stack :
+  (image -> string list -> string list -> string ->
+  Uint63.t * (Uint63.t * Uint63.t), setup_stack) Soma_effect.callback
+
+val bad : (string, Soma_handles.exception_value) Soma_effect.callback
+
+val node_kind : (unit, node -> kind) Soma_effect.callback
+
+val node_inode : (unit, node -> Uint63.t) Soma_effect.callback
+
+val choose_kind :
+  (unit, (data -> 'a1) -> (unit -> 'a1) -> (unit -> 'a1) -> (unit -> 'a1) ->
+  (unit -> 'a1) -> kind -> 'a1) Soma_effect.callback
+
+val choose_data :
+  (unit, (Uint63.t -> Uint63.t -> 'a1) -> (Bytes.t -> Uint63.t -> 'a1) ->
+  data -> 'a1) Soma_effect.callback
+
+val back_disk : (Uint63.t * Uint63.t, Bytes.t backing) Soma_effect.callback
+
+val back_memory : (Bytes.t * Uint63.t, Bytes.t backing) Soma_effect.callback
+
+val back_other : (unit, Bytes.t backing) Soma_effect.callback
+
+val raw_disk : (unit, disk option Soma_handles.reference) Soma_effect.callback
+
+val blk_read :
+  (unit, disk -> Uint63.t -> Uint63.t -> string Soma_handles.promise)
+  Soma_effect.callback
+
+val from_memory :
+  (unit, Bytes.t -> Uint63.t -> Uint63.t -> string) Soma_effect.callback
+
+val str_length : (unit, string -> Uint63.t) Soma_effect.callback
+
+val str_slice :
+  (unit, string -> Uint63.t -> Uint63.t -> string) Soma_effect.callback
+
+val str_get : (unit, string -> Uint63.t -> char) Soma_effect.callback
+
+val char_code : (unit, char -> Uint63.t) Soma_effect.callback
+
+val elf_u16 : (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback
+
+val elf_u32 : (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback
+
+val elf_u64 : (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback
+
+val make_phdr :
+  (Uint63.t * (Uint63.t * (Uint63.t * (Uint63.t * (Uint63.t * Uint63.t)))),
+  phdr) Soma_effect.callback
+
+val make_head_ops :
+  ((node -> Bytes.t backing) * ((unit, disk option)
+  Soma_effect.callback * ((disk -> Uint63.t -> Uint63.t -> string
+  Soma_handles.promise) * (Bytes.t -> Uint63.t -> Uint63.t -> string))),
+  (node, disk, Bytes.t) head_ops) Soma_effect.callback
+
+val make_parse_ops :
+  ((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+  Soma_effect.callback * ((string -> Uint63.t) * ((string -> Uint63.t ->
+  Uint63.t -> string) * ((string -> Uint63.t -> Uint63.t) * ((string ->
+  Uint63.t -> Uint63.t) * ((string -> Uint63.t -> Uint63.t) * ((string ->
+  Uint63.t -> Uint63.t) * (Uint63.t, (Uint63.t, (Uint63.t, (Uint63.t,
+  (Uint63.t, (Uint63.t, phdr) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback)))))), (node, phdr) parse_ops) Soma_effect.callback
+
+val run_head :
+  (unit, (node, disk, Bytes.t) head_ops -> (string,
+  Soma_handles.exception_value) Soma_effect.callback -> node -> Uint63.t ->
+  string Soma_handles.promise) Soma_effect.callback
+
+val run_parse :
+  (unit, (node, phdr) parse_ops -> (string, Soma_handles.exception_value)
+  Soma_effect.callback -> node ->
+  (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+  Soma_handles.promise) Soma_effect.callback
+
+type alloc =
+  Soma_callable_28a4ef66ccbe555986972c30377a3744673c59c98c32579eaea1c866494cccf0.t
+
+val mem_alloc : (unit, alloc) Soma_effect.callback
+
+val allocate :
+  (alloc * (Uint63.t option * Uint63.t), Uint63.t option) Soma_effect.callback
+
+val round_down : (unit, Uint63.t -> Uint63.t) Soma_effect.callback
+
+val round_up : (unit, Uint63.t -> Uint63.t) Soma_effect.callback
+
+val reserve : (unit, Uint63.t -> Uint63.t -> bool) Soma_effect.callback
+
+val in_space :
+  (unit, space option -> (unit, unit Soma_handles.promise)
+  Soma_effect.callback -> unit Soma_handles.promise) Soma_effect.callback
+
+val pread :
+  (unit, node -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t
+  Soma_handles.promise) Soma_effect.callback
+
+val memset :
+  (unit, Uint63.t -> Uint63.t -> Uint63.t -> unit) Soma_effect.callback
+
+val format_range : (Uint63.t * Uint63.t, string) Soma_effect.callback
+
+val make_segment_ops :
+  ((Uint63.t -> Uint63.t) * ((Uint63.t -> Uint63.t) * ((Uint63.t, (Uint63.t,
+  Uint63.t option) Soma_effect.callback) Soma_effect.callback * ((node ->
+  Uint63.t) * ((Uint63.t, ((Uint63.t, Uint63.t, bool) Soma_effect.triple
+  list, space segment_claim) Soma_effect.callback)
+  Soma_effect.callback * ((Uint63.t -> Uint63.t -> bool) * ((space option ->
+  (unit, unit Soma_handles.promise) Soma_effect.callback -> unit
+  Soma_handles.promise) * ((node -> Uint63.t -> Uint63.t -> Uint63.t ->
+  Uint63.t Soma_handles.promise) * ((Uint63.t -> Uint63.t -> Uint63.t ->
+  unit) * (Uint63.t, (Uint63.t, string) Soma_effect.callback)
+  Soma_effect.callback)))))))), (node, space) segment_ops)
+  Soma_effect.callback
+
+val run_map :
+  (unit, (node, space) segment_ops -> (string, Soma_handles.exception_value)
+  Soma_effect.callback -> node -> Uint63.t -> Uint63.t -> phdr list ->
+  (Uint63.t, Uint63.t, (Uint63.t * Uint63.t) list, Uint63.t)
+  Soma_effect.quadruple Soma_handles.promise) Soma_effect.callback
+
+val field_type : (header_field, bool) Soma_effect.callback
+
+val field_flags : (header_field, bool) Soma_effect.callback
+
+val field_offset : (header_field, bool) Soma_effect.callback
+
+val header_type : (phdr, Uint63.t) Soma_effect.callback
+
+val header_flags : (phdr, Uint63.t) Soma_effect.callback
+
+val header_offset : (phdr, Uint63.t) Soma_effect.callback
+
+val header_filesz : (phdr, Uint63.t) Soma_effect.callback
+
+val sync : (unit, unit -> unit) Soma_effect.callback
+
+val public_image :
+  (unit, (Uint63.t, Uint63.t, bool) Soma_effect.triple parsed_image -> image)
+  Soma_effect.callback
+
+val make_load_ops :
+  ((node, (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+  Soma_handles.promise) Soma_effect.callback * ((node, (Uint63.t, (Uint63.t,
+  (phdr list, (Uint63.t, Uint63.t, (Uint63.t * Uint63.t) list, Uint63.t)
+  Soma_effect.quadruple Soma_handles.promise) Soma_effect.callback)
+  Soma_effect.callback) Soma_effect.callback) Soma_effect.callback * ((node,
+  (Uint63.t, (Uint63.t, (phdr list, (Uint63.t, Uint63.t,
+  (Uint63.t * Uint63.t) list, Uint63.t) Soma_effect.quadruple
+  Soma_handles.promise) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback) Soma_effect.callback * ((phdr, (header_field,
+  Uint63.t) Soma_effect.callback) Soma_effect.callback * ((Uint63.t ->
+  Uint63.t -> bool -> (Uint63.t, Uint63.t, bool)
+  Soma_effect.triple) * ((node, (Uint63.t, string Soma_handles.promise)
+  Soma_effect.callback) Soma_effect.callback * ((string -> Uint63.t ->
+  Uint63.t -> string) * ((string -> node option) * ((unit ->
+  unit) * ((Uint63.t, Uint63.t, bool) Soma_effect.triple parsed_image ->
+  image))))))))), (node, phdr, (Uint63.t, Uint63.t, bool) Soma_effect.triple,
+  image) load_ops) Soma_effect.callback
+
+val run_load :
+  (unit, (node, phdr, (Uint63.t, Uint63.t, bool) Soma_effect.triple, image)
+  load_ops -> (string, Soma_handles.exception_value) Soma_effect.callback ->
+  node -> image Soma_handles.promise) Soma_effect.callback
+
+val field_phdr : (image_field, bool) Soma_effect.callback
+
+val field_phnum : (image_field, bool) Soma_effect.callback
+
+val field_interp : (image_field, bool) Soma_effect.callback
+
+val image_phdr : (image, Uint63.t) Soma_effect.callback
+
+val image_phnum : (image, Uint63.t) Soma_effect.callback
+
+val image_interp : (image, Uint63.t) Soma_effect.callback
+
+val image_entry : (image, Uint63.t) Soma_effect.callback
+
+val poke : (unit, Uint63.t -> string -> unit) Soma_effect.callback
+
+val random : (Uint63.t, string) Soma_effect.callback
+
+val set_word : (unit, Uint63.t -> Uint63.t -> unit) Soma_effect.callback
+
+val make_stack_ops :
+  ((Uint63.t, Uint63.t option) Soma_effect.callback * ((Uint63.t -> string ->
+  unit) * ((Uint63.t, string) Soma_effect.callback * ((image, (image_field,
+  Uint63.t) Soma_effect.callback) Soma_effect.callback * ((Uint63.t ->
+  Uint63.t -> unit) * (string -> Uint63.t))))), image stack_ops)
+  Soma_effect.callback
+
+val run_stack :
+  (unit, image stack_ops -> (string, Soma_handles.exception_value)
+  Soma_effect.callback -> image -> string list -> string list -> string ->
+  Uint63.t * (Uint63.t * Uint63.t)) Soma_effect.callback
+
+val borrow2 :
+  (unit, ('a1, ('a2, 'a3) Soma_effect.callback) Soma_effect.callback -> 'a1
+  -> 'a2 -> 'a3) Soma_effect.callback
+
+val borrow3 :
+  (unit, ('a1, ('a2, ('a3, 'a4) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback -> 'a1 -> 'a2 -> 'a3 -> 'a4) Soma_effect.callback
+
+val borrow4 :
+  (unit, ('a1, ('a2, ('a3, ('a4, 'a5) Soma_effect.callback)
+  Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> 'a1 ->
+  'a2 -> 'a3 -> 'a4 -> 'a5) Soma_effect.callback
+
+val borrow5 :
+  (unit, ('a1, ('a2, ('a3, ('a4, ('a5, 'a6) Soma_effect.callback)
+  Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback -> 'a1 -> 'a2 -> 'a3 -> 'a4 -> 'a5 -> 'a6)
+  Soma_effect.callback
+
+val claim_program :
+  claim option -> Uint63.t -> (Uint63.t, Uint63.t, bool) Soma_effect.triple
+  list -> space segment_claim Soma_effect.t
+
+val inspect_program : (node -> Bytes.t backing) Soma_effect.t
+
+val read_header_field : phdr -> header_field -> Uint63.t Soma_effect.t
+
+val read_image_field : image -> image_field -> Uint63.t Soma_effect.t
+
+val assemble :
+  (((((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+  Soma_effect.callback * (node,
+  (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+  Soma_handles.promise)
+  Soma_effect.callback) * map_segments) * load) * setup_stack) Soma_effect.t
+
+val public_api :
+  (((((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+  Soma_effect.callback * (node,
+  (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+  Soma_handles.promise)
+  Soma_effect.callback) * map_segments) * load) * setup_stack)
+  Soma_effect.entry
+
+val soma_main :
+  unit -> (((((node, (Uint63.t, string Soma_handles.promise)
+  Soma_effect.callback) Soma_effect.callback * (node,
+  (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+  Soma_handles.promise)
+  Soma_effect.callback) * map_segments) * load) * setup_stack)
+  Soma_effect.entry
+  end = struct
+    module Elf_root_runtime_bindings = struct
+      module Soma_handles = struct
+        include Soma_handles
+        exception Bad = Bad
+      end
+(* Generated by Soma (toplevel/somaOcamlBindings.ml). *)
+(* Each value that a .definition declares, at its declared type. *)
+
+(* native vfs_storage_native.make_mem *)
+let soma_native_7666735f73746f726167655f6e6174697665_6d616b655f6d656d : ((Bytes.t) * (Uint63.t)) -> (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data) =
+  fun (a0, a1) -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Mem { b = a0; size = a1 }
+
+(* native vfs_storage_native.make_error *)
+let soma_native_7666735f73746f726167655f6e6174697665_6d616b655f6572726f72 : (Uint63.t) -> (Soma_handles.exception_value) =
+  fun a0 -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Err a0
+
+(* native vfs_storage_native.raw_node *)
+let soma_native_7666735f73746f726167655f6e6174697665_7261775f6e6f6465 : (unit) -> (Uint63.t Soma_handles.reference -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind -> Uint63.t -> float -> Uint63.t -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node) =
+  fun a0 -> (fun p0 p1 p2 p3 p4 -> ({ Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.ino = !p0; Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind = p1; Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.mode = p2; Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.mtime = p3; Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.nlink = p4 } : Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node))
+
+(* native vfs_storage_native.classify_error *)
+let soma_native_7666735f73746f726167655f6e6174697665_636c6173736966795f6572726f72 : (Soma_handles.exception_value) -> (Uint63.t option) =
+  fun a0 -> match a0 with Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Err p0 -> Some (p0) | _ -> None
+
+(* native vfs_storage_native.make_file *)
+let soma_native_7666735f73746f726167655f6e6174697665_6d616b655f66696c65 : (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data) -> (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind) =
+  fun a0 -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.File { data = a0 }
+
+(* native elf_root_native.invoke_claim *)
+let soma_native_656c665f726f6f745f6e6174697665_696e766f6b655f636c61696d : ((Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t) * ((Uint63.t) * ((Uint63.t * Uint63.t * bool) list))) -> (Soma_variant_66550aa7c70ff83d19fd7f34d8b09e03c38970aaf83d0be31a4d32b9a8106b6f.t) =
+  fun (a0, (a1, a2)) -> a0 ~ino:a1 a2
+
+(* native elf_root_native.header_type *)
+let soma_native_656c665f726f6f745f6e6174697665_6865616465725f74797065 : (Elf_segments.phdr) -> (Uint63.t) =
+  fun a0 -> a0.Elf_segments.typ
+
+(* native elf_root_native.back_disk *)
+let soma_native_656c665f726f6f745f6e6174697665_6261636b5f6469736b : ((Uint63.t) * (Uint63.t)) -> ((Bytes.t) Elf_header.backing) =
+  fun (a0, a1) -> Elf_header.Back_disk (a0, a1)
+
+(* native elf_root_native.raw_disk *)
+let soma_native_656c665f726f6f745f6e6174697665_7261775f6469736b : (unit) -> (Blk.t option Soma_handles.reference) =
+  fun a0 -> Vfs.disk
+
+(* native elf_root_native.set_word *)
+let soma_native_656c665f726f6f745f6e6174697665_7365745f776f7264 : (unit) -> (Uint63.t -> Uint63.t -> unit) =
+  fun a0 -> Guest.set_u64
+
+(* native elf_root_native.in_space *)
+let soma_native_656c665f726f6f745f6e6174697665_696e5f7370616365 : (unit) -> (Guest.space option -> (unit, unit Soma_handles.promise) Soma_effect.callback -> unit Soma_handles.promise) =
+  fun a0 -> Guest.with_space
+
+(* native elf_root_native.back_memory *)
+let soma_native_656c665f726f6f745f6e6174697665_6261636b5f6d656d6f7279 : ((Bytes.t) * (Uint63.t)) -> ((Bytes.t) Elf_header.backing) =
+  fun (a0, a1) -> Elf_header.Back_memory (a0, a1)
+
+(* native elf_root_native.node_inode *)
+let soma_native_656c665f726f6f745f6e6174697665_6e6f64655f696e6f6465 : (unit) -> (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t) =
+  fun a0 -> (fun (record : Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node) -> record.Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.ino)
+
+(* native elf_root_native.field_phdr *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f70686472 : (Elf_stack.image_field) -> (bool) =
+  fun a0 -> match a0 with Elf_stack.Image_phdr -> true | _ -> false
+
+(* native elf_root_native.field_type *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f74797065 : (Elf_load.field) -> (bool) =
+  fun a0 -> match a0 with Elf_load.Header_type -> true | _ -> false
+
+(* native elf_root_native.label_map *)
+let soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f6d6170 : (Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t option -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t -> Uint63.t -> Elf_segments.phdr list -> (Uint63.t * Uint63.t * (Uint63.t * Uint63.t) list * Uint63.t) Soma_handles.promise) -> (Soma_callable_924364e2c00c36477e0c82668b8a16841cc08e4a44608e2ade4d5c6a94f55479.t) =
+  fun a0 -> (fun ?claim:value0 value1 value2 value3 value4 -> a0 value0 value1 value2 value3 value4)
+
+(* native elf_root_native.borrow2 *)
+let soma_native_656c665f726f6f745f6e6174697665_626f72726f7732 : 'a 'b 'r. (unit) -> (('a, ('b, 'r) Soma_effect.callback) Soma_effect.callback -> 'a -> 'b -> 'r) =
+  fun a0 -> Fun.id
+
+(* native elf_root_native.borrow3 *)
+let soma_native_656c665f726f6f745f6e6174697665_626f72726f7733 : 'a 'b 'c 'r. (unit) -> (('a, ('b, ('c, 'r) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> 'a -> 'b -> 'c -> 'r) =
+  fun a0 -> Fun.id
+
+(* native elf_root_native.borrow4 *)
+let soma_native_656c665f726f6f745f6e6174697665_626f72726f7734 : 'a 'b 'c 'd 'r. (unit) -> (('a, ('b, ('c, ('d, 'r) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> 'a -> 'b -> 'c -> 'd -> 'r) =
+  fun a0 -> Fun.id
+
+(* native elf_root_native.borrow5 *)
+let soma_native_656c665f726f6f745f6e6174697665_626f72726f7735 : 'a 'b 'c 'd 'e 'r. (unit) -> (('a, ('b, ('c, ('d, ('e, 'r) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> 'a -> 'b -> 'c -> 'd -> 'e -> 'r) =
+  fun a0 -> Fun.id
+
+(* native elf_root_native.blk_read *)
+let soma_native_656c665f726f6f745f6e6174697665_626c6b5f72656164 : (unit) -> (Blk.t -> Uint63.t -> Uint63.t -> string Soma_handles.promise) =
+  fun a0 -> Blk.read_string
+
+(* native elf_root_native.image_interp *)
+let soma_native_656c665f726f6f745f6e6174697665_696d6167655f696e74657270 : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) -> (Uint63.t) =
+  fun a0 -> a0.Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.interp_base
+
+(* native elf_root_native.run_parse *)
+let soma_native_656c665f726f6f745f6e6174697665_72756e5f7061727365 : (unit) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr) Elf_header.operations -> (string, Soma_handles.exception_value) Soma_effect.callback -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> (Uint63.t * Uint63.t * Uint63.t * Uint63.t * Elf_segments.phdr list) Soma_handles.promise) =
+  fun a0 -> Elf_header.parse_with
+
+(* native elf_root_native.run_stack *)
+let soma_native_656c665f726f6f745f6e6174697665_72756e5f737461636b : (unit) -> ((Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_stack.operations -> (string, Soma_handles.exception_value) Soma_effect.callback -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image -> string list -> string list -> string -> (Uint63.t * (Uint63.t * Uint63.t))) =
+  fun a0 -> Elf_stack.setup_stack_with
+
+(* native elf_root_native.make_stack_ops *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f737461636b5f6f7073 : (((Uint63.t, Uint63.t option) Soma_effect.callback) * ((Uint63.t -> string -> unit) * (((Uint63.t, string) Soma_effect.callback) * (((Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image, (Elf_stack.image_field, Uint63.t) Soma_effect.callback) Soma_effect.callback) * ((Uint63.t -> Uint63.t -> unit) * (string -> Uint63.t)))))) -> ((Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_stack.operations) =
+  fun (a0, (a1, (a2, (a3, (a4, a5))))) -> ({ Elf_stack.allocate = a0; Elf_stack.poke = a1; Elf_stack.random = a2; Elf_stack.image = a3; Elf_stack.word = a4; Elf_stack.length = a5 } : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_stack.operations)
+
+(* native elf_root_native.str_length *)
+let soma_native_656c665f726f6f745f6e6174697665_7374725f6c656e677468 : (unit) -> (string -> Uint63.t) =
+  fun a0 -> String.length
+
+(* native elf_root_native.elf_u16 *)
+let soma_native_656c665f726f6f745f6e6174697665_656c665f753136 : (unit) -> (string -> Uint63.t -> Uint63.t) =
+  fun a0 -> Elf_layout.u16
+
+(* native elf_root_native.elf_u32 *)
+let soma_native_656c665f726f6f745f6e6174697665_656c665f753332 : (unit) -> (string -> Uint63.t -> Uint63.t) =
+  fun a0 -> Elf_layout.u32
+
+(* native elf_root_native.elf_u64 *)
+let soma_native_656c665f726f6f745f6e6174697665_656c665f753634 : (unit) -> (string -> Uint63.t -> Uint63.t) =
+  fun a0 -> Elf_layout.u64
+
+(* native elf_root_native.public_image *)
+let soma_native_656c665f726f6f745f6e6174697665_7075626c69635f696d616765 : (unit) -> (((Uint63.t * Uint63.t * bool)) Elf_load.image -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) =
+  fun a0 -> Elf_layout.copy_image
+
+(* native elf_root_native.allocate *)
+let soma_native_656c665f726f6f745f6e6174697665_616c6c6f63617465 : ((Soma_callable_28a4ef66ccbe555986972c30377a3744673c59c98c32579eaea1c866494cccf0.t) * ((Uint63.t option) * (Uint63.t))) -> (Uint63.t option) =
+  fun (a0, (a1, a2)) -> a0 ?align:a1 a2
+
+(* native elf_root_native.inspect_claim *)
+let soma_native_656c665f726f6f745f6e6174697665_696e73706563745f636c61696d : (Soma_variant_66550aa7c70ff83d19fd7f34d8b09e03c38970aaf83d0be31a4d32b9a8106b6f.t) -> ((unit, (Guest.space option, Guest.space option) result) result) =
+  fun a0 -> match a0 with | `Fresh -> Stdlib.Ok (()) | `Shared payload -> Stdlib.Error (Stdlib.Ok (payload)) | `Private payload -> Stdlib.Error (Stdlib.Error (payload))
+
+(* native elf_root_native.make_phdr *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f70686472 : ((Uint63.t) * ((Uint63.t) * ((Uint63.t) * ((Uint63.t) * ((Uint63.t) * (Uint63.t)))))) -> (Elf_segments.phdr) =
+  fun (a0, (a1, (a2, (a3, (a4, a5))))) -> ({ Elf_segments.typ = a0; Elf_segments.flags = a1; Elf_segments.off = a2; Elf_segments.vaddr = a3; Elf_segments.filesz = a4; Elf_segments.memsz = a5 } : Elf_segments.phdr)
+
+(* native elf_root_native.str_slice *)
+let soma_native_656c665f726f6f745f6e6174697665_7374725f736c696365 : (unit) -> (string -> Uint63.t -> Uint63.t -> string) =
+  fun a0 -> String.sub
+
+(* native elf_root_native.header_filesz *)
+let soma_native_656c665f726f6f745f6e6174697665_6865616465725f66696c65737a : (Elf_segments.phdr) -> (Uint63.t) =
+  fun a0 -> a0.Elf_segments.filesz
+
+(* native elf_root_native.header_offset *)
+let soma_native_656c665f726f6f745f6e6174697665_6865616465725f6f6666736574 : (Elf_segments.phdr) -> (Uint63.t) =
+  fun a0 -> a0.Elf_segments.off
+
+(* native elf_root_native.make_load_ops *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f6c6f61645f6f7073 : (((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, (Uint63.t * Uint63.t * Uint63.t * Uint63.t * Elf_segments.phdr list) Soma_handles.promise) Soma_effect.callback) * (((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, (Uint63.t, (Uint63.t, (Elf_segments.phdr list, (Uint63.t * Uint63.t * (Uint63.t * Uint63.t) list * Uint63.t) Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) * (((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, (Uint63.t, (Uint63.t, (Elf_segments.phdr list, (Uint63.t * Uint63.t * (Uint63.t * Uint63.t) list * Uint63.t) Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) * (((Elf_segments.phdr, (Elf_load.field, Uint63.t) Soma_effect.callback) Soma_effect.callback) * ((Uint63.t -> Uint63.t -> bool -> (Uint63.t * Uint63.t * bool)) * (((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) * ((string -> Uint63.t -> Uint63.t -> string) * ((string -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node option) * ((unit -> unit) * (((Uint63.t * Uint63.t * bool)) Elf_load.image -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image)))))))))) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr, (Uint63.t * Uint63.t * bool), Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_load.operations) =
+  fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, (a8, a9))))))))) -> ({ Elf_load.parse = a0; Elf_load.map_main = a1; Elf_load.map_interpreter = a2; Elf_load.header_field = a3; Elf_load.range = a4; Elf_load.head = a5; Elf_load.sub_text = a6; Elf_load.resolve = a7; Elf_load.sync = a8; Elf_load.build_image = a9 } : (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr, (Uint63.t * Uint63.t * bool), Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_load.operations)
+
+(* native elf_root_native.image_phdr *)
+let soma_native_656c665f726f6f745f6e6174697665_696d6167655f70686472 : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) -> (Uint63.t) =
+  fun a0 -> a0.Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.phdr
+
+(* native elf_root_native.make_segment_ops *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f7365676d656e745f6f7073 : ((Uint63.t -> Uint63.t) * ((Uint63.t -> Uint63.t) * (((Uint63.t, (Uint63.t, Uint63.t option) Soma_effect.callback) Soma_effect.callback) * ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t) * (((Uint63.t, ((Uint63.t * Uint63.t * bool) list, (Guest.space) Elf_segments.claim) Soma_effect.callback) Soma_effect.callback) * ((Uint63.t -> Uint63.t -> bool) * ((Guest.space option -> (unit, unit Soma_handles.promise) Soma_effect.callback -> unit Soma_handles.promise) * ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t Soma_handles.promise) * ((Uint63.t -> Uint63.t -> Uint63.t -> unit) * ((Uint63.t, (Uint63.t, string) Soma_effect.callback) Soma_effect.callback)))))))))) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Guest.space) Elf_segments.operations) =
+  fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, (a8, a9))))))))) -> ({ Elf_segments.round_down = a0; Elf_segments.round_up = a1; Elf_segments.allocate = a2; Elf_segments.inode = a3; Elf_segments.claim_space = a4; Elf_segments.reserve = a5; Elf_segments.with_space = a6; Elf_segments.pread = a7; Elf_segments.memset = a8; Elf_segments.format_range = a9 } : (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Guest.space) Elf_segments.operations)
+
+(* native elf_root_native.from_memory *)
+let soma_native_656c665f726f6f745f6e6174697665_66726f6d5f6d656d6f7279 : (unit) -> (Bytes.t -> Uint63.t -> Uint63.t -> string) =
+  fun a0 -> Bytes.sub_string
+
+(* native elf_root_native.node_kind *)
+let soma_native_656c665f726f6f745f6e6174697665_6e6f64655f6b696e64 : (unit) -> (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind) =
+  fun a0 -> (fun (record : Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node) -> record.Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind)
+
+(* native elf_root_native.field_interp *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f696e74657270 : (Elf_stack.image_field) -> (bool) =
+  fun a0 -> match a0 with Elf_stack.Image_interp -> true | _ -> false
+
+(* native elf_root_native.header_flags *)
+let soma_native_656c665f726f6f745f6e6174697665_6865616465725f666c616773 : (Elf_segments.phdr) -> (Uint63.t) =
+  fun a0 -> a0.Elf_segments.flags
+
+(* native elf_root_native.field_offset *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f6f6666736574 : (Elf_load.field) -> (bool) =
+  fun a0 -> match a0 with Elf_load.Header_offset -> true | _ -> false
+
+(* native elf_root_native.format_range *)
+let soma_native_656c665f726f6f745f6e6174697665_666f726d61745f72616e6765 : ((Uint63.t) * (Uint63.t)) -> (string) =
+  fun (a0, a1) -> Printf.sprintf "segment 0x%x-0x%x outside guest memory" a0 a1
+
+(* native elf_root_native.bad *)
+let soma_native_656c665f726f6f745f6e6174697665_626164 : (string) -> (Soma_handles.exception_value) =
+  fun a0 -> Soma_handles.Bad a0
+
+(* native elf_root_native.poke *)
+let soma_native_656c665f726f6f745f6e6174697665_706f6b65 : (unit) -> (Uint63.t -> string -> unit) =
+  fun a0 -> Guest.poke
+
+(* native elf_root_native.sync *)
+let soma_native_656c665f726f6f745f6e6174697665_73796e63 : (unit) -> (unit -> unit) =
+  fun a0 -> Guest.sync_icache
+
+(* native elf_root_native.char_code *)
+let soma_native_656c665f726f6f745f6e6174697665_636861725f636f6465 : (unit) -> (char -> Uint63.t) =
+  fun a0 -> Char.code
+
+(* native elf_root_native.fresh *)
+let soma_native_656c665f726f6f745f6e6174697665_6672657368 : (unit) -> ((Guest.space) Elf_segments.claim) =
+  fun a0 -> Elf_segments.Claim_fresh
+
+(* native elf_root_native.pread *)
+let soma_native_656c665f726f6f745f6e6174697665_7072656164 : (unit) -> (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t Soma_handles.promise) =
+  fun a0 -> Vfs.pread_guest
+
+(* native elf_root_native.round_up *)
+let soma_native_656c665f726f6f745f6e6174697665_726f756e645f7570 : (unit) -> (Uint63.t -> Uint63.t) =
+  fun a0 -> Mem.round_up
+
+(* native elf_root_native.make_head_ops *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f686561645f6f7073 : ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> (Bytes.t) Elf_header.backing) * (((unit, Blk.t option) Soma_effect.callback) * ((Blk.t -> Uint63.t -> Uint63.t -> string Soma_handles.promise) * (Bytes.t -> Uint63.t -> Uint63.t -> string)))) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Blk.t, Bytes.t) Elf_header.head_operations) =
+  fun (a0, (a1, (a2, a3))) -> ({ Elf_header.inspect = a0; Elf_header.disk = a1; Elf_header.read = a2; Elf_header.memory = a3 } : (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Blk.t, Bytes.t) Elf_header.head_operations)
+
+(* native elf_root_native.image_entry *)
+let soma_native_656c665f726f6f745f6e6174697665_696d6167655f656e747279 : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) -> (Uint63.t) =
+  fun a0 -> a0.Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.prog_entry
+
+(* native elf_root_native.image_phnum *)
+let soma_native_656c665f726f6f745f6e6174697665_696d6167655f70686e756d : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) -> (Uint63.t) =
+  fun a0 -> a0.Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.phnum
+
+(* native elf_root_native.make_parse_ops *)
+let soma_native_656c665f726f6f745f6e6174697665_6d616b655f70617273655f6f7073 : (((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) * ((string -> Uint63.t) * ((string -> Uint63.t -> Uint63.t -> string) * ((string -> Uint63.t -> Uint63.t) * ((string -> Uint63.t -> Uint63.t) * ((string -> Uint63.t -> Uint63.t) * ((string -> Uint63.t -> Uint63.t) * ((Uint63.t, (Uint63.t, (Uint63.t, (Uint63.t, (Uint63.t, (Uint63.t, Elf_segments.phdr) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)))))))) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr) Elf_header.operations) =
+  fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, a7))))))) -> ({ Elf_header.head = a0; Elf_header.length = a1; Elf_header.slice = a2; Elf_header.byte = a3; Elf_header.u16 = a4; Elf_header.u32 = a5; Elf_header.u64 = a6; Elf_header.header = a7 } : (Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr) Elf_header.operations)
+
+(* native elf_root_native.mem_alloc *)
+let soma_native_656c665f726f6f745f6e6174697665_6d656d5f616c6c6f63 : (unit) -> (Soma_callable_28a4ef66ccbe555986972c30377a3744673c59c98c32579eaea1c866494cccf0.t) =
+  fun a0 -> Mem.alloc
+
+(* native elf_root_native.round_down *)
+let soma_native_656c665f726f6f745f6e6174697665_726f756e645f646f776e : (unit) -> (Uint63.t -> Uint63.t) =
+  fun a0 -> Mem.round_down
+
+(* native elf_root_native.choose_data *)
+let soma_native_656c665f726f6f745f6e6174697665_63686f6f73655f64617461 : 'r. (unit) -> ((Uint63.t -> Uint63.t -> 'r) -> (Bytes.t -> Uint63.t -> 'r) -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data -> 'r) =
+  fun a0 -> (fun handler0 handler1 value -> match value with | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Disk { off = payload0; size = payload1; _ } -> handler0 payload0 payload1 | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Mem { b = payload0; size = payload1; _ } -> handler1 payload0 payload1)
+
+(* native elf_root_native.choose_kind *)
+let soma_native_656c665f726f6f745f6e6174697665_63686f6f73655f6b696e64 : 'r. (unit) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> (unit -> 'r) -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind -> 'r) =
+  fun a0 -> (fun handler0 handler1 handler2 handler3 handler4 value -> match value with | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.File { data = payload0; _ } -> handler0 payload0 | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Dir _ -> handler1 () | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Symlink _ -> handler2 () | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Chr _ -> handler3 () | Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.Builtin _ -> handler4 ())
+
+(* native elf_root_native.back_other *)
+let soma_native_656c665f726f6f745f6e6174697665_6261636b5f6f74686572 : (unit) -> ((Bytes.t) Elf_header.backing) =
+  fun a0 -> Elf_header.Back_other
+
+(* native elf_root_native.private_space *)
+let soma_native_656c665f726f6f745f6e6174697665_707269766174655f7370616365 : (Guest.space option) -> ((Guest.space) Elf_segments.claim) =
+  fun a0 -> Elf_segments.Claim_private a0
+
+(* native elf_root_native.label_stack *)
+let soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f737461636b : (Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image -> string list -> string list -> string -> (Uint63.t * (Uint63.t * Uint63.t))) -> (Soma_callable_d543aba160f6b470002fbb952835230b476cde8218b58199bfcc47adc2e99da3.t) =
+  fun a0 -> (fun value0 ~argv:value1 ~envp:value2 ~execfn:value3 -> a0 value0 value1 value2 value3)
+
+(* native elf_root_native.reserve *)
+let soma_native_656c665f726f6f745f6e6174697665_72657365727665 : (unit) -> (Uint63.t -> Uint63.t -> bool) =
+  fun a0 -> Mem.reserve_at
+
+(* native elf_root_native.memset *)
+let soma_native_656c665f726f6f745f6e6174697665_6d656d736574 : (unit) -> (Uint63.t -> Uint63.t -> Uint63.t -> unit) =
+  fun a0 -> Guest.memset
+
+(* native elf_root_native.random *)
+let soma_native_656c665f726f6f745f6e6174697665_72616e646f6d : (Uint63.t) -> (string) =
+  fun a0 -> Mirage_crypto_rng.generate a0
+
+(* native elf_root_native.shared *)
+let soma_native_656c665f726f6f745f6e6174697665_736861726564 : (Guest.space option) -> ((Guest.space) Elf_segments.claim) =
+  fun a0 -> Elf_segments.Claim_shared a0
+
+(* native elf_root_native.run_map *)
+let soma_native_656c665f726f6f745f6e6174697665_72756e5f6d6170 : (unit) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Guest.space) Elf_segments.operations -> (string, Soma_handles.exception_value) Soma_effect.callback -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t -> Uint63.t -> Elf_segments.phdr list -> (Uint63.t * Uint63.t * (Uint63.t * Uint63.t) list * Uint63.t) Soma_handles.promise) =
+  fun a0 -> Elf_segments.map_segments_with
+
+(* native elf_root_native.run_head *)
+let soma_native_656c665f726f6f745f6e6174697665_72756e5f68656164 : (unit) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Blk.t, Bytes.t) Elf_header.head_operations -> (string, Soma_handles.exception_value) Soma_effect.callback -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Uint63.t -> string Soma_handles.promise) =
+  fun a0 -> Elf_header.head_with
+
+(* native elf_root_native.run_load *)
+let soma_native_656c665f726f6f745f6e6174697665_72756e5f6c6f6164 : (unit) -> ((Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node, Elf_segments.phdr, (Uint63.t * Uint63.t * bool), Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) Elf_load.operations -> (string, Soma_handles.exception_value) Soma_effect.callback -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image Soma_handles.promise) =
+  fun a0 -> Elf_load.load_with
+
+(* native elf_root_native.str_get *)
+let soma_native_656c665f726f6f745f6e6174697665_7374725f676574 : (unit) -> (string -> Uint63.t -> char) =
+  fun a0 -> String.get
+
+(* native elf_root_native.field_flags *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f666c616773 : (Elf_load.field) -> (bool) =
+  fun a0 -> match a0 with Elf_load.Header_flags -> true | _ -> false
+
+(* native elf_root_native.field_phnum *)
+let soma_native_656c665f726f6f745f6e6174697665_6669656c645f70686e756d : (Elf_stack.image_field) -> (bool) =
+  fun a0 -> match a0 with Elf_stack.Image_phnum -> true | _ -> false
+
+(* native elf_root_native.label_load *)
+let soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f6c6f6164 : (Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t option -> (string -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node option) -> Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image Soma_handles.promise) -> (Soma_callable_8df1ebae8ed1bedbd773164932085d47c2f7e7f267526b7889b88238acf409f1.t) =
+  fun a0 -> (fun ?claim:value0 ~resolve:value1 value2 -> a0 value0 value1 value2)
+
+(* native elf_layout_native.raw_u16 *)
+let soma_native_656c665f6c61796f75745f6e6174697665_7261775f753136 : (unit) -> (string -> Uint63.t -> Uint63.t) =
+  fun a0 -> String.get_uint16_le
+
+(* native elf_layout_native.raw_u32 *)
+let soma_native_656c665f6c61796f75745f6e6174697665_7261775f753332 : (unit) -> (string -> Uint63.t -> Int32.t) =
+  fun a0 -> String.get_int32_le
+
+(* native elf_layout_native.raw_u64 *)
+let soma_native_656c665f6c61796f75745f6e6174697665_7261775f753634 : (unit) -> (string -> Uint63.t -> Int64.t) =
+  fun a0 -> String.get_int64_le
+
+(* native elf_layout_native.make_image *)
+let soma_native_656c665f6c61796f75745f6e6174697665_6d616b655f696d616765 : (unit) -> (Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> (Uint63.t * Uint63.t) list -> (Uint63.t * Uint63.t * bool) list -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) =
+  fun a0 -> (fun p0 p1 p2 p3 p4 p5 p6 p7 -> ({ Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.entry = p0; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.prog_entry = p1; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.phdr = p2; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.phnum = p3; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.interp_base = p4; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.brk = p5; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.maps = p6; Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.fixed = p7 } : Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image))
+
+(* native elf_layout_native.widen32 *)
+let soma_native_656c665f6c61796f75745f6e6174697665_776964656e3332 : (unit) -> (Int32.t -> Uint63.t) =
+  fun a0 -> Int32.to_int
+
+(* native elf_layout_native.widen64 *)
+let soma_native_656c665f6c61796f75745f6e6174697665_776964656e3634 : (unit) -> (Int64.t -> Uint63.t) =
+  fun a0 -> Int64.to_int
+
+(* native elf_layout_native.project_loaded *)
+let soma_native_656c665f6c61796f75745f6e6174697665_70726f6a6563745f6c6f61646564 : (unit) -> ((Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> (Uint63.t * Uint63.t) list -> (Uint63.t * Uint63.t * bool) list -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) -> ((Uint63.t * Uint63.t * bool)) Elf_load.image -> Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image) =
+  fun a0 -> Elf_load.public_shape
+    end
+(* Generated from soma/elf_root_runtime.soma and its checked .exp; do not edit. *)
+
+type __ = Obj.t
+
+
+let __soma_brand_unit0 = object end
+
+
+let __soma_brand_bool = object end
+
+
+let __soma_brand_nat = object end
+
+
+let __soma_brand_option = object end
+
+
+let __soma_brand_prod = object end
+
+
+let __soma_brand_list = object end
+
+
+let __soma_brand_buffer = object end
+
+
+let __soma_brand_promise = object end
+
+
+let __soma_brand_deferred = object end
+
+
+let __soma_brand_reference = object end
+
+
+let __soma_brand_exception_value = object end
+
+
+let __soma_brand_ascii = object end
+
+
+let __soma_brand_string = object end
+
+
+let __soma_brand_callback = object end
+
+
+let __soma_brand_native_handle = object end
+
+
+let __soma_brand_vector = object end
+
+
+let __soma_brand_text_buffer = object end
+
+
+let __soma_brand_table = object end
+
+
+let __soma_brand_result = object end
+
+
+let __soma_brand_triple = object end
+
+
+let __soma_brand_quadruple = object end
+
+
+let __soma_brand_quintuple = object end
+
+
+let __soma_brand_progress = object end
+
+
+let __soma_brand_program = object end
+let __soma_brand_entry = object end
+
+type data =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.data
+
+type kind =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.kind
+
+type node =
+  Soma_algebraic_2f7dc9cf15797a676a148b1feeb30ff70f86aadcea366c733946e830b2581146.node
+
+type image =
+  Soma_algebraic_d3bc253d5da62afacf8ae0e9873d8741226c7f440c67c7032bb363a7ad34c1c7.image
+
+type 'r parsed_image = 'r Elf_load.image
+
+type disk = Blk.t
+
+type space = Guest.space
+
+type phdr = Elf_segments.phdr
+
+type 'b backing = 'b Elf_header.backing
+
+type ('n, 'd, 'b) head_ops = ('n, 'd, 'b) Elf_header.head_operations
+
+type ('n, 'h) parse_ops = ('n, 'h) Elf_header.operations
+
+type ('n, 's) segment_ops = ('n, 's) Elf_segments.operations
+
+type ('n, 'h, 'f, 'i) load_ops = ('n, 'h, 'f, 'i) Elf_load.operations
+
+type 'i stack_ops = 'i Elf_stack.operations
+
+type 's segment_claim = 's Elf_segments.claim
+
+type header_field = Elf_load.field
+
+type image_field = Elf_stack.image_field
+
+type claim_result =
+  Soma_variant_66550aa7c70ff83d19fd7f34d8b09e03c38970aaf83d0be31a4d32b9a8106b6f.t
+
+type claim =
+  Soma_callable_0bf88f5efee9c2296617427806f3798b647c102c15246ece59d14527f58ce1ba.t
+
+type map_segments =
+  Soma_callable_924364e2c00c36477e0c82668b8a16841cc08e4a44608e2ade4d5c6a94f55479.t
+
+type load =
+  Soma_callable_8df1ebae8ed1bedbd773164932085d47c2f7e7f267526b7889b88238acf409f1.t
+
+type setup_stack =
+  Soma_callable_d543aba160f6b470002fbb952835230b476cde8218b58199bfcc47adc2e99da3.t
+
+(** val invoke_claim :
+    (claim * (Uint63.t * (Uint63.t, Uint63.t, bool) Soma_effect.triple list),
+    claim_result) Soma_effect.callback **)
+
+let invoke_claim = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696e766f6b655f636c61696d
+
+(** val inspect_claim :
+    (claim_result, (unit, (space option, space option) Stdlib.result)
+    Stdlib.result) Soma_effect.callback **)
+
+let inspect_claim = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696e73706563745f636c61696d
+
+(** val fresh : (unit, space segment_claim) Soma_effect.callback **)
+
+let fresh = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6672657368
+
+(** val shared : (space option, space segment_claim) Soma_effect.callback **)
+
+let shared = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_736861726564
+
+(** val private_space :
+    (space option, space segment_claim) Soma_effect.callback **)
+
+let private_space = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_707269766174655f7370616365
+
+(** val label_map :
+    (claim option -> node -> Uint63.t -> Uint63.t -> phdr list -> (Uint63.t,
+    Uint63.t, (Uint63.t * Uint63.t) list, Uint63.t) Soma_effect.quadruple
+    Soma_handles.promise, map_segments) Soma_effect.callback **)
+
+let label_map = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f6d6170
+
+(** val label_load :
+    (claim option -> (string -> node option) -> node -> image
+    Soma_handles.promise, load) Soma_effect.callback **)
+
+let label_load = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f6c6f6164
+
+(** val label_stack :
+    (image -> string list -> string list -> string ->
+    Uint63.t * (Uint63.t * Uint63.t), setup_stack) Soma_effect.callback **)
+
+let label_stack = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6c6162656c5f737461636b
+
+(** val bad : (string, Soma_handles.exception_value) Soma_effect.callback **)
+
+let bad = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626164
+
+(** val node_kind : (unit, node -> kind) Soma_effect.callback **)
+
+let node_kind = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6e6f64655f6b696e64
+
+(** val node_inode : (unit, node -> Uint63.t) Soma_effect.callback **)
+
+let node_inode = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6e6f64655f696e6f6465
+
+(** val choose_kind :
+    (unit, (data -> 'a1) -> (unit -> 'a1) -> (unit -> 'a1) -> (unit -> 'a1)
+    -> (unit -> 'a1) -> kind -> 'a1) Soma_effect.callback **)
+
+let choose_kind = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_63686f6f73655f6b696e64
+
+(** val choose_data :
+    (unit, (Uint63.t -> Uint63.t -> 'a1) -> (Bytes.t -> Uint63.t -> 'a1) ->
+    data -> 'a1) Soma_effect.callback **)
+
+let choose_data = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_63686f6f73655f64617461
+
+(** val back_disk :
+    (Uint63.t * Uint63.t, Bytes.t backing) Soma_effect.callback **)
+
+let back_disk = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6261636b5f6469736b
+
+(** val back_memory :
+    (Bytes.t * Uint63.t, Bytes.t backing) Soma_effect.callback **)
+
+let back_memory = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6261636b5f6d656d6f7279
+
+(** val back_other : (unit, Bytes.t backing) Soma_effect.callback **)
+
+let back_other = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6261636b5f6f74686572
+
+(** val raw_disk :
+    (unit, disk option Soma_handles.reference) Soma_effect.callback **)
+
+let raw_disk = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7261775f6469736b
+
+(** val blk_read :
+    (unit, disk -> Uint63.t -> Uint63.t -> string Soma_handles.promise)
+    Soma_effect.callback **)
+
+let blk_read = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626c6b5f72656164
+
+(** val from_memory :
+    (unit, Bytes.t -> Uint63.t -> Uint63.t -> string) Soma_effect.callback **)
+
+let from_memory = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_66726f6d5f6d656d6f7279
+
+(** val str_length : (unit, string -> Uint63.t) Soma_effect.callback **)
+
+let str_length = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7374725f6c656e677468
+
+(** val str_slice :
+    (unit, string -> Uint63.t -> Uint63.t -> string) Soma_effect.callback **)
+
+let str_slice = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7374725f736c696365
+
+(** val str_get : (unit, string -> Uint63.t -> char) Soma_effect.callback **)
+
+let str_get = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7374725f676574
+
+(** val char_code : (unit, char -> Uint63.t) Soma_effect.callback **)
+
+let char_code = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_636861725f636f6465
+
+(** val elf_u16 :
+    (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback **)
+
+let elf_u16 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_656c665f753136
+
+(** val elf_u32 :
+    (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback **)
+
+let elf_u32 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_656c665f753332
+
+(** val elf_u64 :
+    (unit, string -> Uint63.t -> Uint63.t) Soma_effect.callback **)
+
+let elf_u64 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_656c665f753634
+
+(** val make_phdr :
+    (Uint63.t * (Uint63.t * (Uint63.t * (Uint63.t * (Uint63.t * Uint63.t)))),
+    phdr) Soma_effect.callback **)
+
+let make_phdr = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f70686472
+
+(** val make_head_ops :
+    ((node -> Bytes.t backing) * ((unit, disk option)
+    Soma_effect.callback * ((disk -> Uint63.t -> Uint63.t -> string
+    Soma_handles.promise) * (Bytes.t -> Uint63.t -> Uint63.t -> string))),
+    (node, disk, Bytes.t) head_ops) Soma_effect.callback **)
+
+let make_head_ops = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f686561645f6f7073
+
+(** val make_parse_ops :
+    ((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback * ((string -> Uint63.t) * ((string -> Uint63.t ->
+    Uint63.t -> string) * ((string -> Uint63.t -> Uint63.t) * ((string ->
+    Uint63.t -> Uint63.t) * ((string -> Uint63.t -> Uint63.t) * ((string ->
+    Uint63.t -> Uint63.t) * (Uint63.t, (Uint63.t, (Uint63.t, (Uint63.t,
+    (Uint63.t, (Uint63.t, phdr) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback)))))), (node, phdr) parse_ops) Soma_effect.callback **)
+
+let make_parse_ops = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f70617273655f6f7073
+
+(** val run_head :
+    (unit, (node, disk, Bytes.t) head_ops -> (string,
+    Soma_handles.exception_value) Soma_effect.callback -> node -> Uint63.t ->
+    string Soma_handles.promise) Soma_effect.callback **)
+
+let run_head = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72756e5f68656164
+
+(** val run_parse :
+    (unit, (node, phdr) parse_ops -> (string, Soma_handles.exception_value)
+    Soma_effect.callback -> node ->
+    (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+    Soma_handles.promise) Soma_effect.callback **)
+
+let run_parse = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72756e5f7061727365
+
+type alloc =
+  Soma_callable_28a4ef66ccbe555986972c30377a3744673c59c98c32579eaea1c866494cccf0.t
+
+(** val mem_alloc : (unit, alloc) Soma_effect.callback **)
+
+let mem_alloc = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d656d5f616c6c6f63
+
+(** val allocate :
+    (alloc * (Uint63.t option * Uint63.t), Uint63.t option)
+    Soma_effect.callback **)
+
+let allocate = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_616c6c6f63617465
+
+(** val round_down : (unit, Uint63.t -> Uint63.t) Soma_effect.callback **)
+
+let round_down = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_726f756e645f646f776e
+
+(** val round_up : (unit, Uint63.t -> Uint63.t) Soma_effect.callback **)
+
+let round_up = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_726f756e645f7570
+
+(** val reserve :
+    (unit, Uint63.t -> Uint63.t -> bool) Soma_effect.callback **)
+
+let reserve = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72657365727665
+
+(** val in_space :
+    (unit, space option -> (unit, unit Soma_handles.promise)
+    Soma_effect.callback -> unit Soma_handles.promise) Soma_effect.callback **)
+
+let in_space = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696e5f7370616365
+
+(** val pread :
+    (unit, node -> Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t
+    Soma_handles.promise) Soma_effect.callback **)
+
+let pread = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7072656164
+
+(** val memset :
+    (unit, Uint63.t -> Uint63.t -> Uint63.t -> unit) Soma_effect.callback **)
+
+let memset = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d656d736574
+
+(** val format_range : (Uint63.t * Uint63.t, string) Soma_effect.callback **)
+
+let format_range = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_666f726d61745f72616e6765
+
+(** val make_segment_ops :
+    ((Uint63.t -> Uint63.t) * ((Uint63.t -> Uint63.t) * ((Uint63.t,
+    (Uint63.t, Uint63.t option) Soma_effect.callback)
+    Soma_effect.callback * ((node -> Uint63.t) * ((Uint63.t, ((Uint63.t,
+    Uint63.t, bool) Soma_effect.triple list, space segment_claim)
+    Soma_effect.callback) Soma_effect.callback * ((Uint63.t -> Uint63.t ->
+    bool) * ((space option -> (unit, unit Soma_handles.promise)
+    Soma_effect.callback -> unit Soma_handles.promise) * ((node -> Uint63.t
+    -> Uint63.t -> Uint63.t -> Uint63.t Soma_handles.promise) * ((Uint63.t ->
+    Uint63.t -> Uint63.t -> unit) * (Uint63.t, (Uint63.t, string)
+    Soma_effect.callback) Soma_effect.callback)))))))), (node, space)
+    segment_ops) Soma_effect.callback **)
+
+let make_segment_ops = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f7365676d656e745f6f7073
+
+(** val run_map :
+    (unit, (node, space) segment_ops -> (string,
+    Soma_handles.exception_value) Soma_effect.callback -> node -> Uint63.t ->
+    Uint63.t -> phdr list -> (Uint63.t, Uint63.t, (Uint63.t * Uint63.t) list,
+    Uint63.t) Soma_effect.quadruple Soma_handles.promise) Soma_effect.callback **)
+
+let run_map = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72756e5f6d6170
+
+(** val field_type : (header_field, bool) Soma_effect.callback **)
+
+let field_type = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f74797065
+
+(** val field_flags : (header_field, bool) Soma_effect.callback **)
+
+let field_flags = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f666c616773
+
+(** val field_offset : (header_field, bool) Soma_effect.callback **)
+
+let field_offset = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f6f6666736574
+
+(** val header_type : (phdr, Uint63.t) Soma_effect.callback **)
+
+let header_type = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6865616465725f74797065
+
+(** val header_flags : (phdr, Uint63.t) Soma_effect.callback **)
+
+let header_flags = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6865616465725f666c616773
+
+(** val header_offset : (phdr, Uint63.t) Soma_effect.callback **)
+
+let header_offset = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6865616465725f6f6666736574
+
+(** val header_filesz : (phdr, Uint63.t) Soma_effect.callback **)
+
+let header_filesz = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6865616465725f66696c65737a
+
+(** val sync : (unit, unit -> unit) Soma_effect.callback **)
+
+let sync = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_73796e63
+
+(** val public_image :
+    (unit, (Uint63.t, Uint63.t, bool) Soma_effect.triple parsed_image ->
+    image) Soma_effect.callback **)
+
+let public_image = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7075626c69635f696d616765
+
+(** val make_load_ops :
+    ((node, (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+    Soma_handles.promise) Soma_effect.callback * ((node, (Uint63.t,
+    (Uint63.t, (phdr list, (Uint63.t, Uint63.t, (Uint63.t * Uint63.t) list,
+    Uint63.t) Soma_effect.quadruple Soma_handles.promise)
+    Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback * ((node, (Uint63.t, (Uint63.t, (phdr list,
+    (Uint63.t, Uint63.t, (Uint63.t * Uint63.t) list, Uint63.t)
+    Soma_effect.quadruple Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback * ((phdr, (header_field, Uint63.t)
+    Soma_effect.callback) Soma_effect.callback * ((Uint63.t -> Uint63.t ->
+    bool -> (Uint63.t, Uint63.t, bool) Soma_effect.triple) * ((node,
+    (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback * ((string -> Uint63.t -> Uint63.t ->
+    string) * ((string -> node option) * ((unit -> unit) * ((Uint63.t,
+    Uint63.t, bool) Soma_effect.triple parsed_image -> image))))))))), (node,
+    phdr, (Uint63.t, Uint63.t, bool) Soma_effect.triple, image) load_ops)
+    Soma_effect.callback **)
+
+let make_load_ops = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f6c6f61645f6f7073
+
+(** val run_load :
+    (unit, (node, phdr, (Uint63.t, Uint63.t, bool) Soma_effect.triple, image)
+    load_ops -> (string, Soma_handles.exception_value) Soma_effect.callback
+    -> node -> image Soma_handles.promise) Soma_effect.callback **)
+
+let run_load = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72756e5f6c6f6164
+
+(** val field_phdr : (image_field, bool) Soma_effect.callback **)
+
+let field_phdr = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f70686472
+
+(** val field_phnum : (image_field, bool) Soma_effect.callback **)
+
+let field_phnum = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f70686e756d
+
+(** val field_interp : (image_field, bool) Soma_effect.callback **)
+
+let field_interp = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6669656c645f696e74657270
+
+(** val image_phdr : (image, Uint63.t) Soma_effect.callback **)
+
+let image_phdr = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696d6167655f70686472
+
+(** val image_phnum : (image, Uint63.t) Soma_effect.callback **)
+
+let image_phnum = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696d6167655f70686e756d
+
+(** val image_interp : (image, Uint63.t) Soma_effect.callback **)
+
+let image_interp = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696d6167655f696e74657270
+
+(** val image_entry : (image, Uint63.t) Soma_effect.callback **)
+
+let image_entry = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_696d6167655f656e747279
+
+(** val poke : (unit, Uint63.t -> string -> unit) Soma_effect.callback **)
+
+let poke = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_706f6b65
+
+(** val random : (Uint63.t, string) Soma_effect.callback **)
+
+let random = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72616e646f6d
+
+(** val set_word :
+    (unit, Uint63.t -> Uint63.t -> unit) Soma_effect.callback **)
+
+let set_word = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_7365745f776f7264
+
+(** val make_stack_ops :
+    ((Uint63.t, Uint63.t option) Soma_effect.callback * ((Uint63.t -> string
+    -> unit) * ((Uint63.t, string) Soma_effect.callback * ((image,
+    (image_field, Uint63.t) Soma_effect.callback)
+    Soma_effect.callback * ((Uint63.t -> Uint63.t -> unit) * (string ->
+    Uint63.t))))), image stack_ops) Soma_effect.callback **)
+
+let make_stack_ops = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_6d616b655f737461636b5f6f7073
+
+(** val run_stack :
+    (unit, image stack_ops -> (string, Soma_handles.exception_value)
+    Soma_effect.callback -> image -> string list -> string list -> string ->
+    Uint63.t * (Uint63.t * Uint63.t)) Soma_effect.callback **)
+
+let run_stack = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_72756e5f737461636b
+
+(** val borrow2 :
+    (unit, ('a1, ('a2, 'a3) Soma_effect.callback) Soma_effect.callback -> 'a1
+    -> 'a2 -> 'a3) Soma_effect.callback **)
+
+let borrow2 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626f72726f7732
+
+(** val borrow3 :
+    (unit, ('a1, ('a2, ('a3, 'a4) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback -> 'a1 -> 'a2 -> 'a3 -> 'a4) Soma_effect.callback **)
+
+let borrow3 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626f72726f7733
+
+(** val borrow4 :
+    (unit, ('a1, ('a2, ('a3, ('a4, 'a5) Soma_effect.callback)
+    Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> 'a1
+    -> 'a2 -> 'a3 -> 'a4 -> 'a5) Soma_effect.callback **)
+
+let borrow4 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626f72726f7734
+
+(** val borrow5 :
+    (unit, ('a1, ('a2, ('a3, ('a4, ('a5, 'a6) Soma_effect.callback)
+    Soma_effect.callback) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback -> 'a1 -> 'a2 -> 'a3 -> 'a4 -> 'a5 -> 'a6)
+    Soma_effect.callback **)
+
+let borrow5 = Elf_root_runtime_bindings.soma_native_656c665f726f6f745f6e6174697665_626f72726f7735
+
+(** val claim_program :
+    claim option -> Uint63.t -> (Uint63.t, Uint63.t, bool) Soma_effect.triple
+    list -> space segment_claim Soma_effect.t **)
+
+let claim_program provider inode ranges =
+  match provider with
+  | Some claim0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic invoke_claim),
+      (Obj.magic (claim0, (inode, ranges))))), (fun value -> Soma_effect.bind
+      ((Soma_effect.call_callback ((Obj.magic inspect_claim), value)),
+      (fun view ->
+      match Obj.magic view with
+      | Stdlib.Ok _ ->
+        Soma_effect.call_callback ((Obj.magic fresh), (Obj.magic ()))
+      | Stdlib.Error error ->
+        (match error with
+         | Stdlib.Ok space0 ->
+           Soma_effect.call_callback ((Obj.magic shared), space0)
+         | Stdlib.Error space0 ->
+           Soma_effect.call_callback ((Obj.magic private_space), space0))))))
+  | None -> Soma_effect.call_callback ((Obj.magic fresh), (Obj.magic ()))
+
+(** val inspect_program : (node -> Bytes.t backing) Soma_effect.t **)
+
+let inspect_program =
+  Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic node_kind),
+    (Obj.magic ()))), (fun kind0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic choose_kind), (Obj.magic ()))),
+    (fun choose_kind0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic choose_data), (Obj.magic ()))), (fun choose_data0 ->
+    Soma_effect.bind ((Soma_effect.new_callback2 (fun _ off size ->
+    Soma_effect.call_callback ((Obj.magic back_disk),
+    (Obj.magic (off, size))))), (fun disk0 -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ bytes size ->
+    Soma_effect.call_callback ((Obj.magic back_memory),
+    (Obj.magic (bytes, size))))), (fun memory -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic back_other), (Obj.magic ()))),
+    (fun other -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic borrow2), (Obj.magic ()))), (fun disk_fn -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic borrow2), (Obj.magic ()))),
+    (fun memory_fn ->
+    let file =
+      Obj.magic choose_data0 (Obj.magic disk_fn disk0)
+        (Obj.magic memory_fn memory)
+    in
+    let empty = fun _ -> other in
+    Soma_effect.return (fun inode ->
+    Obj.magic choose_kind0 file empty empty empty empty
+      (Obj.magic kind0 inode))))))))))))))))))
+
+(** val read_header_field : phdr -> header_field -> Uint63.t Soma_effect.t **)
+
+let read_header_field header field =
+  Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic field_type),
+    (Obj.magic field))), (fun type_case ->
+    if Obj.magic type_case
+    then Soma_effect.call_callback ((Obj.magic header_type),
+           (Obj.magic header))
+    else Soma_effect.bind ((Soma_effect.call_callback
+           ((Obj.magic field_flags), (Obj.magic field))), (fun flags_case ->
+           if Obj.magic flags_case
+           then Soma_effect.call_callback ((Obj.magic header_flags),
+                  (Obj.magic header))
+           else Soma_effect.bind ((Soma_effect.call_callback
+                  ((Obj.magic field_offset), (Obj.magic field))),
+                  (fun offset_case ->
+                  if Obj.magic offset_case
+                  then Soma_effect.call_callback ((Obj.magic header_offset),
+                         (Obj.magic header))
+                  else Soma_effect.call_callback ((Obj.magic header_filesz),
+                         (Obj.magic header))))))))
+
+(** val read_image_field : image -> image_field -> Uint63.t Soma_effect.t **)
+
+let read_image_field image0 field =
+  Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic field_phdr),
+    (Obj.magic field))), (fun phdr0 ->
+    if Obj.magic phdr0
+    then Soma_effect.call_callback ((Obj.magic image_phdr),
+           (Obj.magic image0))
+    else Soma_effect.bind ((Soma_effect.call_callback
+           ((Obj.magic field_phnum), (Obj.magic field))), (fun phnum ->
+           if Obj.magic phnum
+           then Soma_effect.call_callback ((Obj.magic image_phnum),
+                  (Obj.magic image0))
+           else Soma_effect.bind ((Soma_effect.call_callback
+                  ((Obj.magic field_interp), (Obj.magic field))),
+                  (fun interp ->
+                  if Obj.magic interp
+                  then Soma_effect.call_callback ((Obj.magic image_interp),
+                         (Obj.magic image0))
+                  else Soma_effect.call_callback ((Obj.magic image_entry),
+                         (Obj.magic image0))))))))
+
+(** val assemble :
+    (((((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback * (node,
+    (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+    Soma_handles.promise)
+    Soma_effect.callback) * map_segments) * load) * setup_stack) Soma_effect.t **)
+
+let assemble =
+  Soma_effect.bind ((Obj.magic inspect_program), (fun inspect ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic raw_disk),
+    (Obj.magic ()))), (fun disk_ref -> Soma_effect.bind
+    ((Soma_effect.new_callback (fun _ _ -> Soma_effect.read_reference
+    (Obj.magic disk_ref))), (fun disk0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic blk_read), (Obj.magic ()))),
+    (fun read -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic from_memory), (Obj.magic ()))), (fun from_memory0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic run_head),
+    (Obj.magic ()))), (fun run_head0 -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ node0 length -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic make_head_ops),
+    (Obj.magic (inspect, (disk0, (read, from_memory0)))))),
+    (fun operations -> Soma_effect.return
+    (Obj.magic run_head0 operations bad node0 length))))), (fun head ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic str_length),
+    (Obj.magic ()))), (fun length -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic str_slice), (Obj.magic ()))),
+    (fun slice -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic str_get), (Obj.magic ()))), (fun get -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic char_code), (Obj.magic ()))),
+    (fun code -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic elf_u16), (Obj.magic ()))), (fun u16 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic elf_u32), (Obj.magic ()))),
+    (fun u32 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic elf_u64), (Obj.magic ()))), (fun u64 -> Soma_effect.bind
+    ((Soma_effect.new_callback6 (fun _ typ flags off vaddr filesz memsz ->
+    Soma_effect.call_callback ((Obj.magic make_phdr),
+    (Obj.magic (typ, (flags, (off, (vaddr, (filesz, memsz))))))))),
+    (fun header -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic run_parse), (Obj.magic ()))), (fun run_parse0 ->
+    Soma_effect.bind ((Soma_effect.new_callback (fun _ node0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic make_parse_ops),
+    (Obj.magic (head, (length, (slice, ((fun text offset ->
+      Obj.magic code (Obj.magic get text offset)), (u16, (u32, (u64,
+      header)))))))))),
+    (fun operations -> Soma_effect.return
+    (Obj.magic run_parse0 operations bad node0))))), (fun parse ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic mem_alloc),
+    (Obj.magic ()))), (fun alloc0 -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ alignment length0 ->
+    Soma_effect.call_callback ((Obj.magic allocate),
+    (Obj.magic (alloc0, ((Some alignment), length0)))))),
+    (fun alloc_segment -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic round_down), (Obj.magic ()))), (fun down -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic round_up), (Obj.magic ()))),
+    (fun up -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic node_inode), (Obj.magic ()))), (fun inode -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic reserve), (Obj.magic ()))),
+    (fun reserve0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic in_space), (Obj.magic ()))), (fun space0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic pread), (Obj.magic ()))),
+    (fun pread0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic memset), (Obj.magic ()))), (fun memset0 -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ start stop ->
+    Soma_effect.call_callback ((Obj.magic format_range),
+    (Obj.magic (start, stop))))), (fun format -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic run_map), (Obj.magic ()))),
+    (fun run_map0 -> Soma_effect.bind ((Soma_effect.new_callback5
+    (fun _ provider node0 etype offset headers -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ -> Obj.magic claim_program provider)),
+    (fun claim_space -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic make_segment_ops),
+    (Obj.magic (down, (up, (alloc_segment, (inode, (claim_space, (reserve0,
+      (space0, (pread0, (memset0, format)))))))))))),
+    (fun operations -> Soma_effect.return
+    (Obj.magic run_map0 operations bad node0 etype offset headers))))))),
+    (fun map -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic borrow5), (Obj.magic ()))), (fun map_fn -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic label_map),
+    (Obj.magic map_fn map))), (fun map_segments0 -> Soma_effect.bind
+    ((Soma_effect.new_callback4 (fun _ node0 etype offset headers ->
+    Soma_effect.call_callback5 ((Obj.magic map), (Obj.magic None), node0,
+    etype, offset, headers))), (fun map_interpreter -> Soma_effect.bind
+    ((Soma_effect.new_callback2 (fun _ -> Obj.magic read_header_field)),
+    (fun header_field0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic sync), (Obj.magic ()))), (fun sync0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic public_image), (Obj.magic ()))),
+    (fun image0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic run_load), (Obj.magic ()))), (fun run_load0 ->
+    Soma_effect.bind ((Soma_effect.new_callback3
+    (fun _ provider resolve node0 -> Soma_effect.bind
+    ((Soma_effect.new_callback4 (fun _ node1 etype offset headers ->
+    Soma_effect.call_callback5 ((Obj.magic map), provider, node1, etype,
+    offset, headers))), (fun map_main -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic make_load_ops),
+    (Obj.magic (parse, (map_main, (map_interpreter, (header_field0,
+      ((fun start length0 writable -> (start, length0, writable)), (head,
+      (slice, (resolve, (sync0, image0)))))))))))),
+    (fun operations -> Soma_effect.return
+    (Obj.magic run_load0 operations bad node0))))))), (fun load0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic borrow3),
+    (Obj.magic ()))), (fun load_fn -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic label_load),
+    (Obj.magic load_fn load0))), (fun load1 -> Soma_effect.bind
+    ((Soma_effect.new_callback (fun _ length0 -> Soma_effect.call_callback
+    ((Obj.magic allocate), (Obj.magic (alloc0, (None, length0)))))),
+    (fun alloc_stack -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic poke), (Obj.magic ()))), (fun poke0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic set_word), (Obj.magic ()))),
+    (fun set_word0 -> Soma_effect.bind ((Soma_effect.new_callback2 (fun _ ->
+    Obj.magic read_image_field)), (fun image_field0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic run_stack), (Obj.magic ()))),
+    (fun run_stack0 -> Soma_effect.bind ((Soma_effect.new_callback4
+    (fun _ image1 argv envp execfn -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic make_stack_ops),
+    (Obj.magic (alloc_stack, (poke0, (random, (image_field0, (set_word0,
+      length)))))))),
+    (fun operations -> Soma_effect.return
+    (Obj.magic run_stack0 operations bad image1 argv envp execfn))))),
+    (fun setup -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic borrow4), (Obj.magic ()))), (fun stack_fn -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic label_stack),
+    (Obj.magic stack_fn setup))), (fun setup_stack0 -> Soma_effect.return
+    (((((Obj.magic head), (Obj.magic parse)), (Obj.magic map_segments0)),
+    (Obj.magic load1)),
+    (Obj.magic setup_stack0))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val public_api :
+    (((((node, (Uint63.t, string Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback * (node,
+    (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+    Soma_handles.promise)
+    Soma_effect.callback) * map_segments) * load) * setup_stack)
+    Soma_effect.entry **)
+
+let public_api =
+  Soma_effect.export assemble
+
+(** val soma_main :
+    unit -> (((((node, (Uint63.t, string Soma_handles.promise)
+    Soma_effect.callback) Soma_effect.callback * (node,
+    (Uint63.t * Uint63.t * Uint63.t * Uint63.t * phdr list)
+    Soma_handles.promise)
+    Soma_effect.callback) * map_segments) * load) * setup_stack)
+    Soma_effect.entry **)
+
+let soma_main _ =
+  public_api
+  end in
+  let ((((head, parse), map_segments), load), setup_stack) = Checked.public_api in
+  head, parse, map_segments, load, setup_stack

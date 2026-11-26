@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import elf_root_native.
+OCaml Native Reexport Type public_claim As "claim" := elf_root_native.claim.

@@ -1,0 +1,23 @@
+(** Public ELF declarations, retaining the original native owners. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import elf_segments elf_root_native.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Module Include layout := "Elf_layout.Layout".
+OCaml Native External Value u16_value : string -> word -> word := "Elf_layout.u16".
+OCaml Native Reexport Binding u16 := u16_value.
+OCaml Native External Value u32_value : string -> word -> word := "Elf_layout.u32".
+OCaml Native Reexport Binding u32 := u32_value.
+OCaml Native External Value u64_value : string -> word -> word := "Elf_layout.u64".
+OCaml Native Reexport Binding u64 := u64_value.
+OCaml Native External Value pt_load_value : word := "Elf_layout.pt_load".
+OCaml Native Reexport Binding pt_load := pt_load_value.
+OCaml Native External Value pt_interp_value : word := "Elf_layout.pt_interp".
+OCaml Native Reexport Binding pt_interp := pt_interp_value.
+OCaml Native External Value pt_phdr_value : word := "Elf_layout.pt_phdr".
+OCaml Native Reexport Binding pt_phdr := pt_phdr_value.
+OCaml Native External Value hwcap_value : word := "Elf_stack.hwcap".
+OCaml Native Reexport Binding hwcap := hwcap_value.
+OCaml Native External Value stack_size_value : word := "Elf_stack.stack_size".
+OCaml Native Reexport Binding stack_size := stack_size_value.

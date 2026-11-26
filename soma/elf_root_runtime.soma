@@ -2,6 +2,7 @@
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
+Import elf_publication elf_claim_publication elf_header_publication.
 Import vfs_storage_native elf_layout_native elf_root_native.
 
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
@@ -121,4 +122,13 @@ Definition assemble :=
   Native.Return (head,parse,map_segments,load,setup_stack).
 
 Definition public_api := Native.Export assemble.
-Definition main := public_api.
+Definition main := let _ := (elf_publication.layout,elf_claim_publication.public_claim,
+ elf_publication.stack_size,elf_header_publication.public_phdr) in public_api.
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Exception "Bad" := bad;Project "((((head, parse), map_segments), load), setup_stack)" := public_api].
+OCaml Native Lexical Scope main.
+OCaml Native Lexical Environment main
+ Prefix [Modules elf_publication.layout;Exception bad;Types elf_claim_publication.public_claim;
+         Values elf_publication.stack_size;Types elf_header_publication.public_phdr]
+ Modules [] Local [].

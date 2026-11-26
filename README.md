@@ -271,3 +271,6 @@ covers its complete Source-owned boot wrapper, Mirage types and scope fidelity.
 
 The [Pinbox publication record](docs/VALIDATION-2026-11-26-PINBOX-PUBLICATION.md)
 covers its complete Source-owned facade, nested initialization and allocation fidelity.
+
+ELF facade source ownership and compatibility checks:
+[ELF publication validation](docs/VALIDATION-2026-11-26-ELF-PUBLICATION.md).

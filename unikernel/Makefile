@@ -2031,7 +2031,7 @@ lx/textutil_core_native.mli: lx/textutil_core_native.ml
 
 dist/agent.hvt test: lx/elf.ml lx/kernel_file_providers.mli lx/kernel_syscall_providers.mli lx/kernel_syscall_dispatch.mli lx/kernel_syscall_support.ml lx/kernel_syscall_support.mli
 
-lx/elf.ml: ../soma/elf_root_runtime.soma ../soma/elf_root_runtime.exp ../soma/elf_root_native.definition ../soma/vfs_storage_native.definition ../soma/elf_layout_native.definition ../soma/generate-allocator.py lx/elf_layout.mli lx/elf_segments.mli
+lx/elf.ml: ../soma/elf_claim_publication.definition ../soma/elf_header_publication.definition ../soma/elf_publication.definition ../soma/elf_segments.soma ../soma/elf_segments.exp ../soma/elf_segments_native.definition ../soma/elf_root_runtime.soma ../soma/elf_root_runtime.exp ../soma/elf_root_native.definition ../soma/vfs_storage_native.definition ../soma/elf_layout_native.definition ../soma/generate-allocator.py lx/elf_layout.mli lx/elf_segments.mli
 	python3 ../soma/generate-allocator.py --module elf_root_runtime
 
 lx/elf_layout.ml: ../soma/elf_layout.soma ../soma/elf_layout.exp ../soma/elf_layout_native.definition ../soma/generate-allocator.py lx/elf_load.mli

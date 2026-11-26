@@ -3430,7 +3430,7 @@ FOREIGN_SOURCES = {
                            "cmd_root_native.definition", "search_public_primitives.definition"),
     'shell_scope_provider': ("shell_io_native.definition", "shell_scope_provider_primitives.definition"),
 
-    "elf_root_runtime": ("vfs_storage_native.definition", "elf_layout_native.definition", "elf_root_native.definition"),
+    "elf_root_runtime": ("vfs_storage_native.definition", "elf_layout_native.definition", "elf_root_native.definition", "elf_segments_native.definition", "elf_publication.definition", "elf_claim_publication.definition", "elf_header_publication.definition"),
     'search_output_runtime': ("search_owned.definition", "search_match_owned.definition", "cmd_path_native.definition",
                               "cmd_path_primitives.definition", "cmd_root_native.definition",
                               "search_output_runtime_primitives.definition"),
@@ -3457,7 +3457,7 @@ FOREIGN_SOURCES = {
     'shell_runtime_top': ("shell_io_native.definition", "shell_runtime_top_primitives.definition"),
 "regex_root_runtime": ("regex_root_native.definition", "regex_parser_native.definition"), "vfs_path_runtime": ("vfs_storage_native.definition", "vfs_path_primitives.definition"), "shell_runtime_scope": ("shell_io_native.definition", "shell_runtime_scope_primitives.definition"), "findx_root_runtime": ("find_entry.definition", "find_expression_types.definition", "findx_root_native.definition"), "search_root_runtime": ("search_owned.definition", "search_native.definition", "search_root_primitives.definition"), "kernel_descriptor_native": ("kernel_objects_native.definition", "kernel_descriptor_primitives.definition"), "pinbox_hunks_native": ("pinbox_hunks_primitives.definition",), "kernel_ready_native": ("kernel_objects_native.definition", "tty_screen_storage.definition", "tty_stream_storage.definition", "kernel_ready_primitives.definition"), "workspace_public_runtime": ("workspace_public_primitives.definition",), "elf_layout": ("elf_layout_native.definition",), "textutil_core_native": ("textutil_core_primitives.definition",), "find_expression_native": ("find_expression_runtime.definition",), "guest_public_runtime": ("guest_layout_native.definition", "guest_public_primitives.definition"), "tar_public": ("vfs_storage_native.definition", "tar_public_primitives.definition"), "search_options_runtime": ("search_options_native.definition",), "pinbox_bid": ("pinbox_config_native.definition",), "vfs_projection": ("vfs_storage_native.definition", "vfs_projection_primitives.definition"), "search_select_native": ("search_select_primitives.definition",), "cmd_root_runtime": ("cmd_path_native.definition", "cmd_path_primitives.definition", "cmd_root_native.definition"), "shell_channel_native": ("shell_io_native.definition", "shell_channel_primitives.definition"), "pinbox_archive": ("pinbox_archive_primitives.definition",), "kernel_initial_state": ("kernel_proc_layout_native.definition", "kernel_initial_state_native.definition"), "pinbox_config": ("pinbox_config_native.definition",), "shell_heredoc": ("shell_heredoc_primitives.definition",), "guest_layout": ("guest_layout_native.definition",), "shell_file": ("shell_file_primitives.definition",), "tty_root_runtime": ("tty_screen_storage.definition", "tty_stream_storage.definition", "tty_root_native.definition"), "stubs_public": ("stubs_public_primitives.definition",), "shell_command_envelope_native": ("shell_command_envelope_primitives.definition",), "tar_fields_native": ("tar_fields_primitives.definition",), "search_walk_runtime": ("search_owned.definition", "search_native.definition", "search_walk_runtime_native.definition"), "kernel_proc_layout": ("kernel_proc_layout_native.definition",), "textutil_seq": ("textutil_seq_primitives.definition",), "mem_public": ("mem_public_native.definition",), "kernel_socket_runtime": ("kernel_socket_runtime_native.definition", "kernel_socket_addresses.definition"), "shell_compat_arguments_native": ("shell_compat_arguments_primitives.definition",), "shell_io": ("shell_io_native.definition",), "shell_lexical_native": ("shell_lexical_native_primitives.definition",), "stubs_formatting": ("stubs_formatting_native.definition",), "glob_public": ("glob_public_native.definition",), "shell_links": ("shell_links_primitives.definition",), "kernel_objects": ("kernel_objects_native.definition",), "net_state": ("net_state_native.definition",), "kernel_abi_runtime": ("kernel_abi_native.definition",), "blk_public": ("blk_public_native.definition",), "vfs_storage": ("vfs_storage_native.definition",), "shell_fields_native": ("shell_fields_primitives.definition",), "workspace_protocol": ("workspace_protocol_primitives.definition",), "pinbox_json_native": ("pinbox_json_primitives.definition",), "boot_screen_native": ("boot_screen_primitives.definition",), "textutil_sort_native": ("textutil_sort_types.definition", "textutil_sort_adapter_primitives.definition"), "shell_output_native": ("shell_output_primitives.definition",), "shell_scanner_api": ("shell_scanner_api_primitives.definition",), "kernel_creation": ("kernel_creation_primitives.definition",), "boot_arguments": ("boot_arguments_primitives.definition",), "cmd_getopt_native": ("cmd_getopt_primitives.definition",), "shell_lines": ("shell_lines_primitives.definition",), "guest_abi": ("guest_abi_native.definition",), "sed_native": ("sed_native_abi.definition",), "find_expression": ("find_expression_types.definition",), "find_command": ("find_entry.definition", "find_command_types.definition"), "find_command_native": ("find_entry.definition", "find_command_types.definition", "find_command_storage.definition"), "boot_jj": ("boot_jj_primitives.definition",), "textutil_options": ("textutil_option_arities.definition",), "shell_utilities": ("shell_utilities_primitives.definition",), "kernel_transport": ("kernel_transport_native.definition",), "kernel_system": ("process_wait_protocol.definition", "kernel_system_native.definition"), "pinbox_walk": ("pinbox_walk_primitives.definition",), "shell_paths": ("shell_paths_primitives.definition",), "find_traversal": ("find_entry.definition", "find_traversal_native.definition"), "find_traversal_factory": ("find_entry.definition", "find_traversal_factory_native.definition"), "cmd_helpers": ("cmd_helpers_primitives.definition",), "regex_parser_group": ("regex_parser_group_native.definition",), "regex_parser": ("regex_parser_native.definition",), "textutil_checksum": ("textutil_checksum_primitives.definition",), "textutil_date": ("textutil_date_types.definition",), "textutil_date_native": ("textutil_date_types.definition", "textutil_date_storage.definition"), "pinbox_frontend": ("pinbox_config_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition"), "pinbox_persistence": ("pinbox_config_native.definition", "pinbox_command_native.definition",), "vfs_path": ("vfs_path_native.definition",), "workspace_snapshot": ("workspace_snapshot_primitives.definition",), "workspace_control": ("workspace_control_primitives.definition",), "shell_stat": ("shell_stat_native.definition",), "textutil_mktemp": ("textutil_mktemp_primitives.definition",), "find_xargs": ("find_xargs_primitives.definition",), "shell_ls": ("shell_ls_storage.definition",), "kernel_object_io": ("kernel_object_io_primitives.definition",), "kernel_signal": ("kernel_signal_primitives.definition",), "textutil_transform_command": ("textutil_transform_primitives.definition",), "shell_chmod": ("shell_chmod_primitives.definition",), "cmd_path": ("cmd_path_native.definition",), "cmd_path_factory": ("cmd_path_native.definition", "cmd_path_primitives.definition"), "boot_policy": ("boot_policy_primitives.definition",), "kernel_envelope": ("kernel_envelope_inspect.definition",), "search_match": ("search_match_owned.definition",), "search_match_native": ("search_match_owned.definition", "search_match_storage.definition"), "workspace_apply": ("workspace_apply_native.definition",), "shell_patch": ("shell_patch_primitives.definition",), "workspace_exchange": ("workspace_exchange_native.definition",), "shell_read": ("shell_read_references.definition",), "shell_read_native": ("shell_read_storage.definition",), "shell_predicates": ("shell_predicates_faults.definition",), "shell_predicates_native": ("shell_predicates_faults.definition", "shell_predicates_storage.definition"), "textutil_stream_command": ("textutil_stream_loop.definition",), "textutil_stream_command_native": ("textutil_stream_loop.definition", "textutil_stream_primitives.definition"), "kernel_flow_runtime": ("kernel_flow_primitives.definition",), "shell_launch_native": ("shell_launch_storage.definition",), "boot_setup": ("boot_setup_native.definition",), "textutil_sort_command": ("textutil_sort_types.definition",), "textutil_sort_command_native": ("textutil_sort_types.definition", "textutil_sort_primitives.definition"), "find_action_native": ("find_entry.definition", "find_format_storage.definition", "find_action_storage.definition"), "find_action": ("find_entry.definition", "find_action_loop.definition"), "tty_policy": ("tty_screen_storage.definition", "tty_stream_storage.definition", "tty_policy_storage.definition"), "pinbox_command": ("pinbox_config_native.definition", "pinbox_command_native.definition",), "kernel_mapping": ("kernel_mapping_native.definition",), "blk_policy": ("blk_policy_native.definition",), "kernel_io": ("kernel_io_native.definition",), "shell_path_io": ("shell_path_io_native.definition",), "shell_transfer": ("shell_transfer_native.definition",), "find_format_native": ("find_entry.definition", "find_format_storage.definition"), "find_format": ("find_entry.definition",), "find_predicate_factory": ("find_entry.definition", "find_predicate_types.definition", "find_predicate_native.definition"), "find_predicate": ("find_entry.definition", "find_predicate_types.definition"), "elf_segments": ("elf_segments_native.definition",), "kernel_signal_calls": ("process_wait_protocol.definition",), "textutil_diff": ("diff_execute.definition",), "textutil_diff_format": ("diff_file.definition", "diff_format.definition"), "tty_screen": ("tty_screen_storage.definition",), "tty_stream_native": ("tty_screen_storage.definition", "tty_stream_storage.definition"), "kernel_image": ("kernel_image_native.definition",), "kernel_wait": ("process_wait_protocol.definition", "kernel_wait_native.definition"), "stubs_policy": ("stubs_types.definition",), "stubs_policy_native": ("stubs_types.definition", "stubs_bindings.definition"), "vfs_content": ("vfs_content_native.definition",), "pinbox_protocol": ("pinbox_protocol_native.definition",), "boot_network": ("boot_network_native.definition",), "boot_run": ("boot_run_native.definition",), "search_command": ("search_owned.definition",), "search_command_native": ("search_owned.definition", "search_native.definition"), "shell_simple": ("simple_native.definition",), "kernel_events": ("process_wait_protocol.definition",), "kernel_process_calls": ("process_wait_protocol.definition",), "kernel_filesystem": ("exec_callables.definition",), "textutil_diff_command": ("diff_file.definition", "diff_execute.definition", "diff_native.definition"), "kernel_network": ("network_protocol.definition",), "kernel_exec": ("exec_callables.definition",)}
 
-DEPENDENCIES = {"sed_public_types": ["shell_words", "sed_policy"],
+DEPENDENCIES = {"elf_root_runtime": ["elf_segments"],"sed_public_types": ["shell_words", "sed_policy"],
 "textutil_public_types": ["shell_words", "shell_scan", "shell_glob", "textutil_core", "textutil_diff"],
 "findx_public_types": ["shell_words", "find_expression"],
 "pinbox_public_types": ["shell_words", "pinbox_json", "pinbox_config", "pinbox_archive"],
@@ -3653,48 +3653,6 @@ def render_cmd_root(destination, products):
               "let sorted_entries = Cmd_helpers.sorted_entries\n"
               "let is_binary = Cmd_helpers.is_binary\n"
               "let getopt = snd Cmd_getopt_native.native_commands\n").encode()
-
-
-def render_elf_root(destination, products):
-    callable_manifest = products["elf_root_runtime_native_callables.manifest"].decode().splitlines()
-    claim = next(shlex.split(row) for row in callable_manifest[1:]
-                 if shlex.split(row)[0] == "elf_root_native.claim")
-    claim_owner = Path(claim[3]).stem.capitalize()
-    receipt = json.loads((ROOT / "build/soma-elf_segments.json").read_text())
-    interface = (destination / "elf_segments.mli").read_bytes()
-    if hashlib.sha256(interface).hexdigest() != receipt["products"]["elf_segments.mli"]:
-        raise RuntimeError("ELF segment interface provenance differs")
-    header = re.search(rb"^type phdr = (\{[^}]+\})", interface, re.MULTILINE)
-    if header is None:
-        raise RuntimeError("Missing checked ELF program header record")
-    bindings = products.pop("elf_root_runtime_bindings.ml").decode()
-    products.pop("elf_root_runtime_bindings.mli", None)
-    interface = products.pop("elf_root_runtime.mli").decode()
-    runtime = products.pop("elf_root_runtime.ml").decode()
-    return ("(* Generated from checked ELF layouts and elf_root_runtime.soma. *)\n"
-            "include Elf_layout.Layout\n"
-            "exception Bad of string\n"
-            f"type claim = {claim_owner}.t\n"
-            "let u16 = Elf_layout.u16\n"
-            "let u32 = Elf_layout.u32\n"
-            "let u64 = Elf_layout.u64\n"
-            "let pt_load, pt_interp, pt_phdr = Elf_layout.(pt_load, pt_interp, pt_phdr)\n"
-            "let hwcap = Elf_stack.hwcap\n"
-            "let stack_size = Elf_stack.stack_size\n"
-            f"type phdr = Elf_segments.phdr = {header[1].decode()}\n"
-            "let head, parse, map_segments, load, setup_stack =\n"
-            "  let module Checked : sig\n"
-            + interface +
-            "  end = struct\n"
-            "    module Elf_root_runtime_bindings = struct\n"
-            "      module Soma_handles = struct\n"
-            "        include Soma_handles\n"
-            "        exception Bad = Bad\n"
-            "      end\n"
-            + bindings + "    end\n" + runtime +
-            "  end in\n"
-            "  let ((((head, parse), map_segments), load), setup_stack) = Checked.public_api in\n"
-            "  head, parse, map_segments, load, setup_stack\n").encode()
 
 
 def render_findx_root(destination, products):
@@ -4208,7 +4166,7 @@ def generate(destination, module="allocator"):
         if module == "findx_root_runtime":
             products["findx.ml"] = render_findx_root(destination, products)
         if module == "elf_root_runtime":
-            products["elf.ml"] = render_elf_root(destination, products)
+            products["elf.ml"] = compiler_assembly(products, "elf_root_runtime")
         if module == "guest_public_facade":
             types = [shlex.split(row) for row in products[module + "_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
             declarations = [shlex.split(row) for row in products[module + "_native_module_declarations.manifest"].decode().splitlines()[1:]]
