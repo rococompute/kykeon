@@ -42,7 +42,8 @@ OCaml Native Get integer_default : integer_schema -> word := "integer_default".
 OCaml Native Get console_info : console_schema console console_values -> info := "console_info".
 OCaml Native Get console_default : console_schema console console_values -> console := "console_default".
 OCaml Native Get values : console_schema console console_values -> console_values := "console_values".
-OCaml Native External Callback info_with_doc : names -> option string -> arg_info := "Platform.info".
+OCaml Native External Callback info_with_doc Optional doc :
+  names -> forall (doc : option string), arg_info := "Cmdliner.Arg.info".
 OCaml Native External Value string_conv : conv string := "Cmdliner.Arg.string".
 OCaml Native External Value integer_conv : conv word := "Cmdliner.Arg.int".
 OCaml Native External Callback option_term :

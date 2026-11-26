@@ -4120,7 +4120,6 @@ def render_boot_outer(module, products):
     views = {
         "boot_outer_arguments": ("", "", "create", "native",
                                  "module Platform = struct\n"
-                                 "  let info names doc = Cmdliner.Arg.info names ?doc\n"
                                  "end\n"),
         "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
     }

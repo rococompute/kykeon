@@ -1965,3 +1965,10 @@ through checked static projections and a lexical Source scope. Python copies
 the complete compiler artifact. Boot argument/coordinator publication and other
 remaining emitters still need migration; see
 [validation](../docs/VALIDATION-2026-11-26-BOOT-SERVICES.md).
+
+
+Boot option documentation forwarding now uses a checked native optional
+callback; Python no longer emits `Platform.info`. This preserves the existing
+callback API and optional value identity. Boot console-literal/publication and
+coordinator generation remain; see
+[validation](../docs/VALIDATION-2026-11-26-BOOT-OPTIONAL-DOC.md).
