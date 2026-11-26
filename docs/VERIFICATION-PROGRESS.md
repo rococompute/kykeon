@@ -235,3 +235,51 @@ Validation:
 Logs are in ignored `build/verification-third-*` and sibling
 `.coordination/inductive-hash-*`. No guest image was rebuilt, installed or
 restarted, and no marketplace was changed.
+
+## Fourth pass: complete Pinbox bid path histories
+
+The pending generation work was merged and pushed first: Soma `4342887550`
+on `gradual`, followed by Kykeon `f96c161` on `main`. The `verification-plan`
+branch still points at its original `191d554` baseline; this pass uses the
+preserved `docs/VERIFICATION-PLAN.md`, especially A4 and S6.
+
+`pinbox_bid.exp` now describes finite successful histories of the existing
+`Bid_files`, `Bid_hunks` and `Bid_done` actions. There is no successful error
+constructor. Each selected name is recorded, including names whose files are
+unchanged. Hunk callbacks return arbitrary strings. Two proofs connect this
+relation to the actual runtime transition function in both directions: every
+history has a finite `advance` execution, and every finite successful `advance`
+execution has such a history. The natural-number iteration is a proof device;
+no fuel or iteration limit is introduced into production code.
+
+The new quantified properties establish that:
+
+- Successful runs visit every pending path in exactly the original order.
+- Every visited path passes the existing forbidden-character guard.
+- Every actual finite successful execution from `start` therefore checks every
+  path returned by the actual sorter, not just paths that produce hunks.
+
+This is partial A4 progress. Pinbox's existing guard rejects tabs, newlines,
+quotes and backslashes; it is not workspace path normalization. The theorems
+record the actual native predicate replies without adding scanner or sorting
+laws. They do not establish native byte-scanner correctness, traversal safety,
+sort coverage of all input entries, hunk-formatter correctness, or termination
+of all inputs. Callback exceptions and unsuccessful executions remain outside
+the successful-history property. Those limits are explicit rather than hidden
+behind a stronger assumed native interface.
+
+Six theorems and one supporting lemma are checked. Five properties are now
+mandatory generation invariants, bringing the classified total to 40 across
+11 modules. Removing any of the five blocks publication while preserving the
+previous output files; the test renames references to the removed theorem so
+it exercises the named gate rather than a broken dependent proof.
+
+All 13 existing Pinbox runtime product hashes, all seven previously required
+contracts/witnesses and the trusted assumptions are unchanged. No production
+implementation, native schema, adapter, frozen oracle or runtime assertion was
+changed. Native and bytecode each pass 20,556 existing bid comparisons plus the
+original callback, fault-order and lifetime checks. All 24 invariant-removal
+checks pass, including the five new gates. Logs are in ignored
+`build/verification-pinbox-*`. The source-ownership audit passes with 372
+receipts and 3,046 local contracts; Soma-only generation remains incomplete.
+No guest image or marketplace was rebuilt, restarted or changed.

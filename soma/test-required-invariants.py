@@ -23,6 +23,11 @@ CASES = {
         "decoder_start_respects_field_limit", "decoder_runs_count_fields", "nonempty_decoder_run_cannot_cycle",
         "accepted_entries_have_validated_paths_modes_and_file_sizes", "accepted_entries_have_unique_paths",
     ),
+    "pinbox_bid": (
+        "successful_bid_checks_every_selected_path", "successful_bid_visits_pending_paths_in_order",
+        "completed_execution_validates_pending_paths", "actual_finite_success_has_bid_history",
+        "successful_bid_has_actual_finite_execution",
+    ),
     "vfs_path": (
         "normalized_components_are_clean", "normalization_preserves_clean_components",
         "component_normalization_is_idempotent", "component_normalization_never_grows",

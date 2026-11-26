@@ -22,3 +22,107 @@ Theorem hunk_action_resumes_with_the_callback_result :
   advance native hunks (Bid_hunks old_text new_text next) =
   next (hunks old_text new_text).
 Proof. reflexivity. Qed.
+
+(** Invariants. Finite successful interpretations of the actual bid actions.
+    A selected path is recorded even when its files are unchanged. Hunk replies
+    are arbitrary callback results; no law about sorting, byte scanning or diff
+    formatting is assumed. There is deliberately no successful Bad constructor. *)
+Inductive bid_returns (native : intrinsics) (hunks : string -> string -> string) :
+    action -> list string -> string -> Prop :=
+| Bid_returned : forall text,
+    bid_returns native hunks (Bid_done text) [] text
+| Bid_finished : forall base current before,
+    bid_returns native hunks (Bid_files [] base current before) []
+      (String.concat "" (reverse before))
+| Bid_selected : forall name rest base current before names text,
+    bid_returns native hunks (select native name rest base current before) names text ->
+    bid_returns native hunks (Bid_files (name::rest) base current before) (name::names) text
+| Bid_resumed : forall old_text new_text next names text,
+    bid_returns native hunks (next (hunks old_text new_text)) names text ->
+    bid_returns native hunks (Bid_hunks old_text new_text next) names text.
+
+Lemma rejected_selection_cannot_finish : forall native hunks name rest base current before names text,
+  bid_returns native hunks (select native name rest base current before) names text ->
+  native_exists native (unsafe_character native) name = false.
+Proof.
+  intros native hunks name rest base current before names text Run.
+  unfold select in Run.
+  destruct (native_exists native (unsafe_character native) name); [inversion Run|reflexivity].
+Qed.
+
+Theorem successful_bid_checks_every_selected_path : forall native hunks state names text,
+  bid_returns native hunks state names text ->
+  Forall (fun name => native_exists native (unsafe_character native) name = false) names.
+Proof.
+  intros native hunks state names text Run. induction Run; try constructor; auto.
+  eapply rejected_selection_cannot_finish; eassumption.
+Qed.
+
+Theorem successful_bid_visits_pending_paths_in_order : forall native hunks pending base current before names text,
+  bid_returns native hunks (Bid_files pending base current before) names text -> names = pending.
+Proof.
+  intros native hunks pending. induction pending as [|name rest IH];
+    intros base current before names text Run; inversion Run; subst; [reflexivity|].
+  f_equal.
+  match goal with H : bid_returns _ _ (select _ _ _ _ _ _) _ _ |- _ =>
+    unfold select in H;
+    destruct (native_exists native (unsafe_character native) name); [inversion H|];
+    destruct (find_path name base) as [old|];
+    destruct (find_path name current) as [new|] end;
+    repeat match goal with H : bid_returns _ _ (if ?guard then _ else _) _ _ |- _ =>
+      destruct guard end;
+    match goal with H : bid_returns _ _ ?state _ _ |- _ =>
+      first [solve [eapply IH; exact H] | inversion H; subst; eapply IH; eassumption] end.
+Qed.
+
+Theorem completed_bid_validates_all_pending_paths : forall native hunks base current names text,
+  bid_returns native hunks (start native base current) names text ->
+  names = native_sort native (rev_append (reverse (paths base)) (paths current)) /\
+  Forall (fun name => native_exists native (unsafe_character native) name = false)
+    (native_sort native (rev_append (reverse (paths base)) (paths current))).
+Proof.
+  intros native hunks base current names text Run.
+  pose proof (successful_bid_visits_pending_paths_in_order _ _ _ _ _ _ _ _ Run) as Order.
+  split; [exact Order|]. rewrite <- Order.
+  eapply successful_bid_checks_every_selected_path; exact Run.
+Qed.
+
+Theorem successful_bid_has_actual_finite_execution : forall native hunks state names text,
+  bid_returns native hunks state names text ->
+  exists count, Nat.iter count (advance native hunks) state = Bid_done text.
+Proof.
+  intros native hunks state names text Run. induction Run.
+  - exists 0%nat. reflexivity.
+  - exists 1%nat. reflexivity.
+  - destruct IHRun as [count Execution]. exists (S count).
+    rewrite Nat.iter_succ_r. exact Execution.
+  - destruct IHRun as [count Execution]. exists (S count).
+    rewrite Nat.iter_succ_r. exact Execution.
+Qed.
+
+Theorem actual_finite_success_has_bid_history : forall native hunks count state text,
+  Nat.iter count (advance native hunks) state = Bid_done text ->
+  exists names, bid_returns native hunks state names text.
+Proof.
+  intros native hunks count. induction count as [|count IH]; intros state text Execution.
+  - cbn in Execution. subst state. exists []. constructor.
+  - rewrite Nat.iter_succ_r in Execution.
+    destruct (IH _ _ Execution) as [names Run].
+    destruct state as [value|message|pending base current before|old_text new_text next].
+    + exists names. exact Run.
+    + exists names. exact Run.
+    + destruct pending as [|name rest].
+      * cbn [advance step] in Run. inversion Run; subst. exists []. constructor.
+      * exists (name::names). constructor. exact Run.
+    + exists names. constructor. exact Run.
+Qed.
+
+Theorem completed_execution_validates_pending_paths : forall native hunks count base current text,
+  Nat.iter count (advance native hunks) (start native base current) = Bid_done text ->
+  Forall (fun name => native_exists native (unsafe_character native) name = false)
+    (native_sort native (rev_append (reverse (paths base)) (paths current))).
+Proof.
+  intros native hunks count base current text Execution.
+  destruct (actual_finite_success_has_bid_history _ _ _ _ _ Execution) as [names Run].
+  apply completed_bid_validates_all_pending_paths in Run. exact (proj2 Run).
+Qed.
