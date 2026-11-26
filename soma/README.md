@@ -1958,3 +1958,10 @@ The remaining migration is a port of Kykeon's Linux personality to Soma,
 with behavioral tests against the existing seven profiles. This test proves
 the machine/extraction boundary, not full agent/profile parity or a security
 boundary stronger than the existing EL1 guest runtime.
+
+
+Boot services now publishes its nested tuple fields and separate setup function
+through checked static projections and a lexical Source scope. Python copies
+the complete compiler artifact. Boot argument/coordinator publication and other
+remaining emitters still need migration; see
+[validation](../docs/VALIDATION-2026-11-26-BOOT-SERVICES.md).

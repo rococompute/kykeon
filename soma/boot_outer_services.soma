@@ -58,3 +58,9 @@ Definition lay_down_system (broker nameserver : unit -> string) (_ : unit) := Na
 
 Definition public_api := Native.Export assemble.
 Definition main := (public_api,lay_down_system).
+
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Project "(((show_screen, drive), egress_policy), initialize_jj)" := public_api;
+  Value "lay_down_system" := lay_down_system].
+OCaml Native Lexical Scope main Open ["Lx"].

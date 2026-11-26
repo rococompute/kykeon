@@ -4114,8 +4114,6 @@ def render_boot_outer(module, products):
                                  "module Platform = struct\n"
                                  "  let info names doc = Cmdliner.Arg.info names ?doc\n"
                                  "end\n"),
-        "boot_outer_services": ("", "", "show_screen, drive, egress_policy, initialize_jj, lay_down_system",
-                                "public_api", ""),
         "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
     }
     header, footer, public, entry, adapter = views[module]
@@ -4131,9 +4129,6 @@ def render_boot_outer(module, products):
         adapter = adapter.replace("end\n", f"  let console_occurrence = {literal}\nend\n")
     binding_module = module.capitalize() + "_bindings"
     projection = f"  Checked.{entry}\n"
-    if module == "boot_outer_services":
-        projection = ("  let (((screen, drive), egress), jj) = Checked.public_api in\n"
-                      "  screen, drive, egress, jj, Checked.lay_down_system\n")
     return (f"(* Generated from checked {module}.soma. *)\n"
             "open Lx\n"
             + header +
@@ -4703,7 +4698,7 @@ def generate(destination, module="allocator"):
             products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
-        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup"}:
+        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services"}:
             assembly = compiler_assembly(products, module)
             # The checked lexical scope embeds every declared callable artifact.
             # Authenticate those complete bytes before omitting standalone copies
@@ -4716,7 +4711,7 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Checked lexical callable capture is missing: " + filename)
                     products.pop(filename)
             products[module + ".rendered"] = assembly
-        if module in {"boot_outer_arguments", "boot_outer_services", "boot_outer_coordinator"}:
+        if module in {"boot_outer_arguments", "boot_outer_coordinator"}:
             products[module + ".rendered"] = render_boot_outer(module, products)
         if module == "kernel_syscall_providers":
             share_syscall_routes(destination, products)
