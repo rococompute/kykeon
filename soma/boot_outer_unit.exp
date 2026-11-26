@@ -1,0 +1,1 @@
+(** Pure shared unit; no runtime policy is introduced. *)

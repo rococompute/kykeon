@@ -2259,7 +2259,7 @@ dist/agent.hvt test: unikernel.ml
 unikernel.ml: lx/boot_outer_coordinator.rendered
 	cp $< $@
 
-lx/boot_outer_coordinator.rendered: ../soma/boot_outer_coordinator.soma ../soma/boot_outer_coordinator.exp ../soma/boot_outer_coordinator_native.definition ../soma/generate-allocator.py
+lx/boot_outer_coordinator.rendered: ../soma/boot_outer_unit.soma ../soma/boot_outer_unit.exp ../soma/boot_outer_publication.definition ../soma/boot_outer_coordinator.soma ../soma/boot_outer_coordinator.exp ../soma/boot_outer_coordinator_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_outer_coordinator
 
 lx/textutil_public_types.rendered: ../soma/textutil_public_types.soma ../soma/textutil_public_types.exp ../soma/textutil_public_types_primitives.definition ../soma/diff_file.definition ../soma/diff_execute.definition ../soma/textutil_sort_types.definition ../soma/textutil_sort_adapter_primitives.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/textutil_diff.soma ../soma/textutil_diff.exp ../soma/generate-allocator.py

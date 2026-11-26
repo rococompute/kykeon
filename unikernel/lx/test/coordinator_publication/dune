@@ -1,0 +1,12 @@
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (deps check.sh check.ml platform.ml before.txt
+       ../../boot_outer_coordinator.rendered
+       ../../boot_outer_coordinator_native_variants.manifest
+       ../../boot_outer_coordinator_native_static_data.manifest
+       ../../soma_nat.ml ../../soma_effect.ml ../../soma_handles.ml
+       ../../uint63.ml ../../soma_word64.ml ../../float64.ml
+       (glob_files ../../soma_variant_*.ml)
+       (glob_files ../../soma_data_*.ml))
+ (action (run bash %{dep:check.sh})))

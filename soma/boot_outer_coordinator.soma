@@ -2,7 +2,7 @@
 From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
-Import boot_outer_coordinator_native.
+Import boot_outer_publication boot_outer_coordinator_native.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 Local Notation "'call' f x" := (Native.Call_callback f x)
@@ -47,4 +47,12 @@ Definition start_program device stack :=
     (run config words drive screen summary exec exit timeout checkpoint dump missing))).
 
 Definition start device stack := Native.Export (start_program device stack).
-Definition main := start.
+Definition main := let _ := (boot_outer_publication.allow,boot_outer_publication.Modules.Net_of,
+ boot_outer_publication.Egress.egress_policy) in start.
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With [Value "start" := start].
+OCaml Native Lexical Scope main Open ["Lx"] Functor "Main" With ["B":"Mirage_block.S";"S":"Tcpip.Stack.V4V6"].
+OCaml Native Lexical Environment main
+ Prefix [Values boot_outer_publication.allow;Modules boot_outer_publication.Modules.Net_of;Values boot_outer_publication.Egress.egress_policy]
+ Modules [Module "N" := "Net_of" Apply ["S"]]
+ Local [Module "Setup" := "Boot_outer_setup.Make" Apply ["B"]].

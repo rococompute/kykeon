@@ -1,0 +1,60 @@
+(** Original outer boot initialization and shared provider publications. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation env := (list string).
+Local Abbreviation text_getter := (unit->string).
+OCaml Native Polymorphic Variant console := ["Raw";"Screen";"Quiet"].
+OCaml Native External Type registration (S:Type;L:Type;I:Type;B:Type;C:Type;V:Type;E:Type) := "Lx.Boot_arguments.registration".
+OCaml Native External Type getters (S:Type;L:Type;I:Type;B:Type;C:Type) := "Lx.Boot_arguments.public_getters".
+OCaml Native External Type strings (B:Type) := "Lx.Boot_policy.strings".
+OCaml Native External Type tty := "Lx.Tty.t".
+Local Abbreviation registry := (registration text_getter (unit->env) (unit->word) (unit->bool) (unit->console) console (list(string*console))).
+Local Abbreviation settings := (getters text_getter (unit->env) (unit->word) (unit->bool) (unit->console)).
+OCaml Native External Value create_value : unit->registry := "Boot_outer_arguments.create".
+Import boot_outer_unit.
+OCaml Native Static Data unit_value : unit := unit_argument.
+OCaml Native Static Initialize arguments_init : registry := create_value With [unit_value].
+OCaml Native Reexport Binding boot_arguments := arguments_init.
+OCaml Native Published Value arguments_value : registry := boot_arguments.
+OCaml Native External Value register_value : registry->settings := "Lx.Boot_arguments.register_public".
+OCaml Native Static Initialize getters_init : settings := register_value With [arguments_value].
+OCaml Native Reexport Binding argument_getters := getters_init.
+OCaml Native Get broker_selector : settings->text_getter := "getter_broker".
+OCaml Native Get nameserver_selector : settings->text_getter := "getter_nameserver".
+OCaml Native Static Project broker_value : text_getter := broker_selector From argument_getters.
+OCaml Native Static Project nameserver_value : text_getter := nameserver_selector From argument_getters.
+OCaml Native External Value strings_value : strings Native.text_buffer := "Lx.Boot_policy.native_strings".
+OCaml Native External Value words_value : strings Native.text_buffer->string->env := "Lx.Boot_policy.words_with".
+OCaml Native Static Initialize words_init : string->env := words_value With [strings_value].
+OCaml Native Reexport Binding words := words_init.
+OCaml Native External Value default_env_value : env := "Lx.Boot_policy.default_env".
+OCaml Native Reexport Binding default_env := default_env_value.
+OCaml Native External Value merge_value : strings Native.text_buffer->env->env->env := "Lx.Boot_policy.merge_env".
+OCaml Native Static Initialize merge_init : env->env->env := merge_value With [strings_value].
+OCaml Native Reexport Binding merge_env := merge_init.
+OCaml Native External Value lay_down_value : text_getter->text_getter->unit->unit := "Boot_outer_services.lay_down_system".
+OCaml Native Static Initialize lay_down_init : unit->unit := lay_down_value With [broker_value;nameserver_value].
+OCaml Native Reexport Binding lay_down_system := lay_down_init.
+OCaml Native External Value key_name_value : string->string := "Lx.Boot_policy.key_name".
+OCaml Native Reexport Binding key_name := key_name_value.
+OCaml Native External Value unescape_value : strings Native.text_buffer->string->string := "Lx.Boot_policy.unescape_with".
+OCaml Native Static Initialize unescape_init : string->string := unescape_value With [strings_value].
+OCaml Native Reexport Binding unescape := unescape_init.
+OCaml Native External Value screen_value : tty->string->unit := "Boot_outer_services.show_screen".
+OCaml Native Reexport Binding show_screen := screen_value.
+OCaml Native External Value unknown_value : string->unit := "Boot_outer_logging.unknown".
+OCaml Native External Value drive_value : (string->unit)->tty->string->promise unit := "Boot_outer_services.drive".
+OCaml Native Static Initialize drive_init : tty->string->promise unit := drive_value With [unknown_value].
+OCaml Native Reexport Binding drive := drive_init.
+OCaml Native External Value allow_value : registry->unit->env := "Lx.Boot_arguments.register_strings".
+OCaml Native Static Initialize allow_init : unit->env := allow_value With [arguments_value].
+OCaml Native Reexport Binding allow := allow_init.
+Module Modules.
+OCaml Native Module Alias Net_of := "Boot_outer_net.Make".
+End Modules.
+Module Egress.
+OCaml Native External Value egress_value : env->string->word->bool := "Boot_outer_services.egress_policy".
+OCaml Native Reexport Binding egress_policy := egress_value.
+End Egress.

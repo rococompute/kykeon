@@ -1,0 +1,684 @@
+(* Generated from checked boot_outer_coordinator.soma. *)
+open Lx
+let boot_arguments = Boot_outer_arguments.create ()
+let argument_getters = Lx.Boot_arguments.register_public boot_arguments
+let words = Lx.Boot_policy.words_with Lx.Boot_policy.native_strings
+let default_env = Lx.Boot_policy.default_env
+let merge_env = Lx.Boot_policy.merge_env Lx.Boot_policy.native_strings
+let lay_down_system = Boot_outer_services.lay_down_system
+  argument_getters.getter_broker argument_getters.getter_nameserver
+let key_name = Lx.Boot_policy.key_name
+let unescape = Lx.Boot_policy.unescape_with Lx.Boot_policy.native_strings
+let show_screen = Boot_outer_services.show_screen
+let drive = Boot_outer_services.drive Boot_outer_logging.unknown
+let allow = Lx.Boot_arguments.register_strings boot_arguments
+module Net_of = Boot_outer_net.Make
+let egress_policy = Boot_outer_services.egress_policy
+module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
+  module N = Net_of (S)
+let start =
+  let module Setup = Boot_outer_setup.Make (B) in
+  let module Checked : sig
+(* Generated from soma/boot_outer_coordinator.soma and its checked .exp; do not edit. *)
+
+type __ = Obj.t
+
+
+val __soma_brand_unit0 : < >
+
+
+val __soma_brand_bool : < >
+
+
+val __soma_brand_nat : < >
+
+
+val __soma_brand_option : < >
+
+
+val __soma_brand_list : < >
+
+
+val __soma_brand_promise : < >
+
+
+val __soma_brand_deferred : < >
+
+
+val __soma_brand_reference : < >
+
+
+val __soma_brand_exception_value : < >
+
+
+val __soma_brand_ascii : < >
+
+
+val __soma_brand_string : < >
+
+
+val __soma_brand_callback : < >
+
+
+val __soma_brand_vector : < >
+
+
+val __soma_brand_text_buffer : < >
+
+
+val __soma_brand_table : < >
+
+
+val __soma_brand_progress : < >
+
+
+val __soma_brand_program : < >
+val __soma_brand_entry : < >
+
+type block = B.t
+
+type block_error = B.error
+
+type block_info = Mirage_block.info
+
+type stack = S.t
+
+type network = Lx.Net.t
+
+type disk = Lx.Blk.t
+
+type workspace = Lx.Workspace.t
+
+type buffer = Cstruct.t
+
+type tty = Lx.Tty.t
+
+type time = float
+
+type ('s, 'l, 'i, 'b, 'c) getters =
+  ('s, 'l, 'i, 'b, 'c) Lx.Boot_arguments.public_getters
+
+type ('n, 'a, 'i, 'd, 'w, 'u, 'e) operations =
+  ('n, 'a, 'i, 'd, 'w, 'u, 'e) Lx.Boot_setup.operations
+
+type console =
+  Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t
+
+val arguments :
+  (unit, (unit -> string, unit -> string list, unit -> Uint63.t, unit ->
+  bool, unit -> console) getters) Soma_effect.callback
+
+val trace :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> bool) Soma_effect.callback
+
+val backend :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> string) Soma_effect.callback
+
+val root :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> string) Soma_effect.callback
+
+val token :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> string) Soma_effect.callback
+
+val environment :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> string list) Soma_effect.callback
+
+val worktree :
+  ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit
+  -> console) getters, unit -> string) Soma_effect.callback
+
+val build_network : (unit, stack -> network) Soma_effect.callback
+
+val setup :
+  (unit, block -> (unit -> network) -> (unit -> string list) -> (string list
+  -> string -> Uint63.t -> bool) -> (unit -> bool) -> (unit -> unit) -> (unit
+  -> string) -> (unit -> string) -> (unit -> string) -> (network, string ->
+  Uint63.t -> bool, block_info, disk, workspace, buffer, block_error)
+  operations) Soma_effect.callback
+
+val allow : (unit, unit -> string list) Soma_effect.callback
+
+val egress :
+  (unit, string list -> string -> Uint63.t -> bool) Soma_effect.callback
+
+val system : (unit, unit -> unit) Soma_effect.callback
+
+val begin_setup :
+  (unit, (network, string -> Uint63.t -> bool, block_info, disk, workspace,
+  buffer, block_error) operations -> (Uint63.t, (Uint63.t, (workspace option,
+  unit Soma_handles.promise) Soma_effect.callback) Soma_effect.callback)
+  Soma_effect.callback -> unit Soma_handles.promise) Soma_effect.callback
+
+val launch :
+  (unit, ((Uint63.t, (Uint63.t, (workspace option, unit Soma_handles.promise)
+  Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> unit
+  Soma_handles.promise) -> (unit -> string list) -> (string list -> string
+  list) -> (string list -> unit Soma_handles.promise) -> (Uint63.t ->
+  Uint63.t -> string list -> workspace option -> unit Soma_handles.promise)
+  -> unit Soma_handles.promise) Soma_effect.callback
+
+val default_env : (unit, string list) Soma_effect.callback
+
+val merge_env :
+  (unit, string list -> string list -> string list) Soma_effect.callback
+
+val jj :
+  (unit, (unit -> string) -> (string -> unit) -> (string -> Uint63.t ->
+  string -> unit) -> (string -> Uint63.t -> unit) -> string list -> unit
+  Soma_handles.promise) Soma_effect.callback
+
+val words : (unit, string -> string list) Soma_effect.callback
+
+val drive :
+  (unit, tty -> string -> unit Soma_handles.promise) Soma_effect.callback
+
+val screen : (unit, tty -> string -> unit) Soma_effect.callback
+
+val initialized :
+  (unit, (unit -> string, unit -> string list, unit -> Uint63.t, unit ->
+  bool, unit -> console) getters -> (string -> string list) -> (tty -> string
+  -> unit Soma_handles.promise) -> (tty -> string -> unit) -> (Uint63.t ->
+  Uint63.t -> Uint63.t -> unit) -> (string list -> unit) -> (Uint63.t -> time
+  -> unit) -> (time -> unit) -> (Soma_handles.exception_value -> unit) ->
+  (string -> string -> unit) -> (string -> unit) -> Uint63.t -> Uint63.t ->
+  string list -> workspace option -> unit Soma_handles.promise)
+  Soma_effect.callback
+
+val log_jj_missing : (unit, string -> unit) Soma_effect.callback
+
+val log_jj_failed :
+  (unit, string -> Uint63.t -> string -> unit) Soma_effect.callback
+
+val log_jj_ready : (unit, string -> Uint63.t -> unit) Soma_effect.callback
+
+val log_summary :
+  (unit, Uint63.t -> Uint63.t -> Uint63.t -> unit) Soma_effect.callback
+
+val log_exec : (unit, string list -> unit) Soma_effect.callback
+
+val log_exit : (unit, Uint63.t -> time -> unit) Soma_effect.callback
+
+val log_timeout : (unit, time -> unit) Soma_effect.callback
+
+val log_checkpoint :
+  (unit, Soma_handles.exception_value -> unit) Soma_effect.callback
+
+val log_dump : (unit, string -> string -> unit) Soma_effect.callback
+
+val log_missing : (unit, string -> unit) Soma_effect.callback
+
+val start_program : block -> stack -> unit Soma_handles.promise Soma_effect.t
+
+val start : block -> stack -> unit Soma_handles.promise Soma_effect.entry
+
+val soma_main :
+  unit -> block -> stack -> unit Soma_handles.promise Soma_effect.entry
+  end = struct
+    module Boot_outer_coordinator_bindings = struct
+(* Generated by Soma (toplevel/somaOcamlBindings.ml). *)
+(* Each value that a .definition declares, at its declared type. *)
+
+(* native boot_outer_coordinator_native.jj *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6a6a : (unit) -> ((unit -> string) -> (string -> unit) -> (string -> Uint63.t -> string -> unit) -> (string -> Uint63.t -> unit) -> string list -> unit Soma_handles.promise) =
+  fun a0 -> Boot_outer_services.initialize_jj
+
+(* native boot_outer_coordinator_native.root *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_726f6f74 : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> string) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_workspace_root
+
+(* native boot_outer_coordinator_native.allow *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_616c6c6f77 : (unit) -> (unit -> string list) =
+  fun a0 -> allow
+
+(* native boot_outer_coordinator_native.drive *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6472697665 : (unit) -> (Lx.Tty.t -> string -> unit Soma_handles.promise) =
+  fun a0 -> drive
+
+(* native boot_outer_coordinator_native.setup *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_7365747570 : (unit) -> (B.t -> (unit -> Lx.Net.t) -> (unit -> string list) -> (string list -> string -> Uint63.t -> bool) -> (unit -> bool) -> (unit -> unit) -> (unit -> string) -> (unit -> string) -> (unit -> string) -> (Lx.Net.t, string -> Uint63.t -> bool, Mirage_block.info, Lx.Blk.t, Lx.Workspace.t, Cstruct.t, B.error) Lx.Boot_setup.operations) =
+  fun a0 -> Setup.operations
+
+(* native boot_outer_coordinator_native.token *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_746f6b656e : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> string) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_workspace_token
+
+(* native boot_outer_coordinator_native.trace *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_7472616365 : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> bool) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_trace
+
+(* native boot_outer_coordinator_native.words *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_776f726473 : (unit) -> (string -> string list) =
+  fun a0 -> words
+
+(* native boot_outer_coordinator_native.log_dump *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f64756d70 : (unit) -> (string -> string -> unit) =
+  fun a0 -> Boot_outer_logging.dump
+
+(* native boot_outer_coordinator_native.log_exec *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f65786563 : (unit) -> (string list -> unit) =
+  fun a0 -> Boot_outer_logging.exec
+
+(* native boot_outer_coordinator_native.log_exit *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f65786974 : (unit) -> (Uint63.t -> float -> unit) =
+  fun a0 -> Boot_outer_logging.exited
+
+(* native boot_outer_coordinator_native.environment *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_656e7669726f6e6d656e74 : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> string list) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_envs
+
+(* native boot_outer_coordinator_native.log_summary *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f73756d6d617279 : (unit) -> (Uint63.t -> Uint63.t -> Uint63.t -> unit) =
+  fun a0 -> Boot_outer_logging.summary
+
+(* native boot_outer_coordinator_native.log_timeout *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f74696d656f7574 : (unit) -> (float -> unit) =
+  fun a0 -> Boot_outer_logging.timeout
+
+(* native boot_outer_coordinator_native.initialized *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_696e697469616c697a6564 : (unit) -> ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters -> (string -> string list) -> (Lx.Tty.t -> string -> unit Soma_handles.promise) -> (Lx.Tty.t -> string -> unit) -> (Uint63.t -> Uint63.t -> Uint63.t -> unit) -> (string list -> unit) -> (Uint63.t -> float -> unit) -> (float -> unit) -> (Soma_handles.exception_value -> unit) -> (string -> string -> unit) -> (string -> unit) -> Uint63.t -> Uint63.t -> string list -> Lx.Workspace.t option -> unit Soma_handles.promise) =
+  fun a0 -> Boot_outer_execution.start
+
+(* native boot_outer_coordinator_native.worktree *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_776f726b74726565 : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> string) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_jj_init
+
+(* native boot_outer_coordinator_native.egress *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_656772657373 : (unit) -> (string list -> string -> Uint63.t -> bool) =
+  fun a0 -> egress_policy
+
+(* native boot_outer_coordinator_native.launch *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c61756e6368 : (unit) -> (((Uint63.t, (Uint63.t, (Lx.Workspace.t option, unit Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> unit Soma_handles.promise) -> (unit -> string list) -> (string list -> string list) -> (string list -> unit Soma_handles.promise) -> (Uint63.t -> Uint63.t -> string list -> Lx.Workspace.t option -> unit Soma_handles.promise) -> unit Soma_handles.promise) =
+  fun a0 -> Lx.Boot_outer_flow.start
+
+(* native boot_outer_coordinator_native.build_network *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6275696c645f6e6574776f726b : (unit) -> (S.t -> Lx.Net.t) =
+  fun a0 -> N.make
+
+(* native boot_outer_coordinator_native.log_jj_failed *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f6661696c6564 : (unit) -> (string -> Uint63.t -> string -> unit) =
+  fun a0 -> Boot_outer_logging.failed
+
+(* native boot_outer_coordinator_native.screen *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_73637265656e : (unit) -> (Lx.Tty.t -> string -> unit) =
+  fun a0 -> show_screen
+
+(* native boot_outer_coordinator_native.system *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_73797374656d : (unit) -> (unit -> unit) =
+  fun a0 -> lay_down_system
+
+(* native boot_outer_coordinator_native.log_jj_missing *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f6d697373696e67 : (unit) -> (string -> unit) =
+  fun a0 -> Boot_outer_logging.missing
+
+(* native boot_outer_coordinator_native.merge_env *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6d657267655f656e76 : (unit) -> (string list -> string list -> string list) =
+  fun a0 -> merge_env
+
+(* native boot_outer_coordinator_native.backend *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6261636b656e64 : ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) -> (unit -> string) =
+  fun a0 -> a0.Lx.Boot_arguments.getter_workspace_backend
+
+(* native boot_outer_coordinator_native.log_checkpoint *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f636865636b706f696e74 : (unit) -> (Soma_handles.exception_value -> unit) =
+  fun a0 -> Boot_outer_logging.checkpoint
+
+(* native boot_outer_coordinator_native.default_env *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_64656661756c745f656e76 : (unit) -> (string list) =
+  fun a0 -> default_env
+
+(* native boot_outer_coordinator_native.log_missing *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6d697373696e67 : (unit) -> (string -> unit) =
+  fun a0 -> Boot_outer_logging.absent
+
+(* native boot_outer_coordinator_native.begin_setup *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_626567696e5f7365747570 : (unit) -> ((Lx.Net.t, string -> Uint63.t -> bool, Mirage_block.info, Lx.Blk.t, Lx.Workspace.t, Cstruct.t, B.error) Lx.Boot_setup.operations -> (Uint63.t, (Uint63.t, (Lx.Workspace.t option, unit Soma_handles.promise) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback -> unit Soma_handles.promise) =
+  fun a0 -> Lx.Boot_setup.run
+
+(* native boot_outer_coordinator_native.log_jj_ready *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f7265616479 : (unit) -> (string -> Uint63.t -> unit) =
+  fun a0 -> Boot_outer_logging.ready
+
+(* native boot_outer_coordinator_native.arguments *)
+let soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_617267756d656e7473 : (unit) -> ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool, unit -> Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t) Lx.Boot_arguments.public_getters) =
+  fun a0 -> argument_getters
+    end
+(* Generated from soma/boot_outer_coordinator.soma and its checked .exp; do not edit. *)
+
+type __ = Obj.t
+
+
+let __soma_brand_unit0 = object end
+
+
+let __soma_brand_bool = object end
+
+
+let __soma_brand_nat = object end
+
+
+let __soma_brand_option = object end
+
+
+let __soma_brand_list = object end
+
+
+let __soma_brand_promise = object end
+
+
+let __soma_brand_deferred = object end
+
+
+let __soma_brand_reference = object end
+
+
+let __soma_brand_exception_value = object end
+
+
+let __soma_brand_ascii = object end
+
+
+let __soma_brand_string = object end
+
+
+let __soma_brand_callback = object end
+
+
+let __soma_brand_vector = object end
+
+
+let __soma_brand_text_buffer = object end
+
+
+let __soma_brand_table = object end
+
+
+let __soma_brand_progress = object end
+
+
+let __soma_brand_program = object end
+let __soma_brand_entry = object end
+
+type block = B.t
+
+type block_error = B.error
+
+type block_info = Mirage_block.info
+
+type stack = S.t
+
+type network = Lx.Net.t
+
+type disk = Lx.Blk.t
+
+type workspace = Lx.Workspace.t
+
+type buffer = Cstruct.t
+
+type tty = Lx.Tty.t
+
+type time = float
+
+type ('s, 'l, 'i, 'b, 'c) getters =
+  ('s, 'l, 'i, 'b, 'c) Lx.Boot_arguments.public_getters
+
+type ('n, 'a, 'i, 'd, 'w, 'u, 'e) operations =
+  ('n, 'a, 'i, 'd, 'w, 'u, 'e) Lx.Boot_setup.operations
+
+type console =
+  Soma_variant_63567e281eab070d7d21cb9422d690107e9c5a10fded2472ad9f9ab2cdbab8b2.t
+
+(** val arguments :
+    (unit, (unit -> string, unit -> string list, unit -> Uint63.t, unit ->
+    bool, unit -> console) getters) Soma_effect.callback **)
+
+let arguments = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_617267756d656e7473
+
+(** val trace :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> bool) Soma_effect.callback **)
+
+let trace = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_7472616365
+
+(** val backend :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> string) Soma_effect.callback **)
+
+let backend = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6261636b656e64
+
+(** val root :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> string) Soma_effect.callback **)
+
+let root = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_726f6f74
+
+(** val token :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> string) Soma_effect.callback **)
+
+let token = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_746f6b656e
+
+(** val environment :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> string list) Soma_effect.callback **)
+
+let environment = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_656e7669726f6e6d656e74
+
+(** val worktree :
+    ((unit -> string, unit -> string list, unit -> Uint63.t, unit -> bool,
+    unit -> console) getters, unit -> string) Soma_effect.callback **)
+
+let worktree = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_776f726b74726565
+
+(** val build_network : (unit, stack -> network) Soma_effect.callback **)
+
+let build_network = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6275696c645f6e6574776f726b
+
+(** val setup :
+    (unit, block -> (unit -> network) -> (unit -> string list) -> (string
+    list -> string -> Uint63.t -> bool) -> (unit -> bool) -> (unit -> unit)
+    -> (unit -> string) -> (unit -> string) -> (unit -> string) -> (network,
+    string -> Uint63.t -> bool, block_info, disk, workspace, buffer,
+    block_error) operations) Soma_effect.callback **)
+
+let setup = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_7365747570
+
+(** val allow : (unit, unit -> string list) Soma_effect.callback **)
+
+let allow = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_616c6c6f77
+
+(** val egress :
+    (unit, string list -> string -> Uint63.t -> bool) Soma_effect.callback **)
+
+let egress = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_656772657373
+
+(** val system : (unit, unit -> unit) Soma_effect.callback **)
+
+let system = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_73797374656d
+
+(** val begin_setup :
+    (unit, (network, string -> Uint63.t -> bool, block_info, disk, workspace,
+    buffer, block_error) operations -> (Uint63.t, (Uint63.t, (workspace
+    option, unit Soma_handles.promise) Soma_effect.callback)
+    Soma_effect.callback) Soma_effect.callback -> unit Soma_handles.promise)
+    Soma_effect.callback **)
+
+let begin_setup = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_626567696e5f7365747570
+
+(** val launch :
+    (unit, ((Uint63.t, (Uint63.t, (workspace option, unit
+    Soma_handles.promise) Soma_effect.callback) Soma_effect.callback)
+    Soma_effect.callback -> unit Soma_handles.promise) -> (unit -> string
+    list) -> (string list -> string list) -> (string list -> unit
+    Soma_handles.promise) -> (Uint63.t -> Uint63.t -> string list ->
+    workspace option -> unit Soma_handles.promise) -> unit
+    Soma_handles.promise) Soma_effect.callback **)
+
+let launch = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c61756e6368
+
+(** val default_env : (unit, string list) Soma_effect.callback **)
+
+let default_env = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_64656661756c745f656e76
+
+(** val merge_env :
+    (unit, string list -> string list -> string list) Soma_effect.callback **)
+
+let merge_env = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6d657267655f656e76
+
+(** val jj :
+    (unit, (unit -> string) -> (string -> unit) -> (string -> Uint63.t ->
+    string -> unit) -> (string -> Uint63.t -> unit) -> string list -> unit
+    Soma_handles.promise) Soma_effect.callback **)
+
+let jj = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6a6a
+
+(** val words : (unit, string -> string list) Soma_effect.callback **)
+
+let words = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_776f726473
+
+(** val drive :
+    (unit, tty -> string -> unit Soma_handles.promise) Soma_effect.callback **)
+
+let drive = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6472697665
+
+(** val screen : (unit, tty -> string -> unit) Soma_effect.callback **)
+
+let screen = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_73637265656e
+
+(** val initialized :
+    (unit, (unit -> string, unit -> string list, unit -> Uint63.t, unit ->
+    bool, unit -> console) getters -> (string -> string list) -> (tty ->
+    string -> unit Soma_handles.promise) -> (tty -> string -> unit) ->
+    (Uint63.t -> Uint63.t -> Uint63.t -> unit) -> (string list -> unit) ->
+    (Uint63.t -> time -> unit) -> (time -> unit) ->
+    (Soma_handles.exception_value -> unit) -> (string -> string -> unit) ->
+    (string -> unit) -> Uint63.t -> Uint63.t -> string list -> workspace
+    option -> unit Soma_handles.promise) Soma_effect.callback **)
+
+let initialized = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_696e697469616c697a6564
+
+(** val log_jj_missing : (unit, string -> unit) Soma_effect.callback **)
+
+let log_jj_missing = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f6d697373696e67
+
+(** val log_jj_failed :
+    (unit, string -> Uint63.t -> string -> unit) Soma_effect.callback **)
+
+let log_jj_failed = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f6661696c6564
+
+(** val log_jj_ready :
+    (unit, string -> Uint63.t -> unit) Soma_effect.callback **)
+
+let log_jj_ready = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6a6a5f7265616479
+
+(** val log_summary :
+    (unit, Uint63.t -> Uint63.t -> Uint63.t -> unit) Soma_effect.callback **)
+
+let log_summary = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f73756d6d617279
+
+(** val log_exec : (unit, string list -> unit) Soma_effect.callback **)
+
+let log_exec = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f65786563
+
+(** val log_exit : (unit, Uint63.t -> time -> unit) Soma_effect.callback **)
+
+let log_exit = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f65786974
+
+(** val log_timeout : (unit, time -> unit) Soma_effect.callback **)
+
+let log_timeout = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f74696d656f7574
+
+(** val log_checkpoint :
+    (unit, Soma_handles.exception_value -> unit) Soma_effect.callback **)
+
+let log_checkpoint = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f636865636b706f696e74
+
+(** val log_dump : (unit, string -> string -> unit) Soma_effect.callback **)
+
+let log_dump = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f64756d70
+
+(** val log_missing : (unit, string -> unit) Soma_effect.callback **)
+
+let log_missing = Boot_outer_coordinator_bindings.soma_native_626f6f745f6f757465725f636f6f7264696e61746f725f6e6174697665_6c6f675f6d697373696e67
+
+(** val start_program :
+    block -> stack -> unit Soma_handles.promise Soma_effect.t **)
+
+let start_program device stack0 =
+  Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic arguments),
+    (Obj.magic ()))), (fun config -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic build_network), (Obj.magic ()))),
+    (fun network0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic allow), (Obj.magic ()))), (fun allow0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic egress), (Obj.magic ()))),
+    (fun egress0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic trace), config)), (fun trace0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic system), (Obj.magic ()))),
+    (fun system0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic backend), config)), (fun backend0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic root), config)), (fun root0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic token),
+    config)), (fun token0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic setup), (Obj.magic ()))), (fun setup0 -> Soma_effect.invoke
+    ((fun _ ->
+    Obj.magic setup0 device (fun _ -> Obj.magic network0 stack0) allow0
+      egress0 trace0 system0 backend0 root0 token0),
+    (fun operations0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic begin_setup), (Obj.magic ()))), (fun begin_setup0 ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic environment),
+    config)), (fun getenv -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic default_env), (Obj.magic ()))), (fun defaults ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic merge_env),
+    (Obj.magic ()))), (fun merge -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic worktree), config)),
+    (fun worktree0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic jj), (Obj.magic ()))), (fun jj0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic log_jj_missing),
+    (Obj.magic ()))), (fun jj_missing -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic log_jj_failed), (Obj.magic ()))),
+    (fun jj_failed -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic log_jj_ready), (Obj.magic ()))), (fun jj_ready ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic initialized),
+    (Obj.magic ()))), (fun run -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic words), (Obj.magic ()))),
+    (fun words0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic drive), (Obj.magic ()))), (fun drive0 -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic screen), (Obj.magic ()))),
+    (fun screen0 -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic log_summary), (Obj.magic ()))), (fun summary ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic log_exec),
+    (Obj.magic ()))), (fun exec -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic log_exit), (Obj.magic ()))),
+    (fun exit -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic log_timeout), (Obj.magic ()))), (fun timeout ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic log_checkpoint),
+    (Obj.magic ()))), (fun checkpoint -> Soma_effect.bind
+    ((Soma_effect.call_callback ((Obj.magic log_dump), (Obj.magic ()))),
+    (fun dump -> Soma_effect.bind ((Soma_effect.call_callback
+    ((Obj.magic log_missing), (Obj.magic ()))), (fun missing ->
+    Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic launch),
+    (Obj.magic ()))), (fun launch0 -> Soma_effect.return
+    (Obj.magic launch0 (Obj.magic begin_setup0 operations0) getenv
+      (Obj.magic merge defaults)
+      (Obj.magic jj0 worktree0 jj_missing jj_failed jj_ready)
+      (Obj.magic run config words0 drive0 screen0 summary exec exit timeout
+        checkpoint dump missing))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+(** val start :
+    block -> stack -> unit Soma_handles.promise Soma_effect.entry **)
+
+let start device stack0 =
+  Soma_effect.export (start_program device stack0)
+
+(** val soma_main :
+    unit -> block -> stack -> unit Soma_handles.promise Soma_effect.entry **)
+
+let soma_main _ =
+  start
+  end in
+  Checked.start
+end

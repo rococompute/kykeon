@@ -3396,7 +3396,7 @@ FOREIGN_SOURCES = {
     "boot_outer_net": ("boot_outer_net_native.definition",),
     "boot_outer_logging": ("boot_outer_logging_native.definition",),
     "boot_outer_execution": ("boot_outer_execution_native.definition",),
-    "boot_outer_coordinator": ("boot_outer_coordinator_native.definition",),
+    "boot_outer_coordinator": ("boot_outer_coordinator_native.definition", "boot_outer_publication.definition", "boot_outer_unit.soma", "boot_outer_unit.exp"),
     "boot_outer_arguments": ("boot_console_recipe.soma", "boot_console_recipe.exp", "boot_outer_arguments_native.definition"),
     "sed_public_types": ("sed_public_types_primitives.definition", "sed_public_result_primitives.definition",
                          "sed_native_abi.definition", "sed_root_native.definition"),
@@ -3916,53 +3916,6 @@ def render_pinbox_root(destination, products):
             "let wait_native = Checked.wait_for command_native text (Checked.split_lines ())\n"
             "let run = Checked.run_for wait_native command_native configuration_failed usage configured\n"
             "  json_call call seen remember files_of checkout_of walk diff\n").encode()
-
-
-def render_boot_outer(module, products):
-    coordinator = (
-        "let boot_arguments = Boot_outer_arguments.create ()\n"
-        "let argument_getters = Lx.Boot_arguments.register_public boot_arguments\n"
-        "let words = Lx.Boot_policy.words_with Lx.Boot_policy.native_strings\n"
-        "let default_env = Lx.Boot_policy.default_env\n"
-        "let merge_env = Lx.Boot_policy.merge_env Lx.Boot_policy.native_strings\n"
-        "let lay_down_system = Boot_outer_services.lay_down_system\n"
-        "  argument_getters.getter_broker argument_getters.getter_nameserver\n"
-        "let key_name = Lx.Boot_policy.key_name\n"
-        "let unescape = Lx.Boot_policy.unescape_with Lx.Boot_policy.native_strings\n"
-        "let show_screen = Boot_outer_services.show_screen\n"
-        "let drive = Boot_outer_services.drive Boot_outer_logging.unknown\n"
-        "let allow = Lx.Boot_arguments.register_strings boot_arguments\n"
-        "module Net_of = Boot_outer_net.Make\n"
-        "let egress_policy = Boot_outer_services.egress_policy\n"
-        "module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct\n"
-        "  module N = Net_of (S)\n"
-    )
-    # Outer providers are typechecked in their original Mirage functor scope.
-    views = {
-        "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
-    }
-    header, footer, public, entry, adapter = views[module]
-    lexical_schema = ""
-    if module == "boot_outer_coordinator":
-        lexical_schema += "  let module Setup = Boot_outer_setup.Make (B) in\n"
-    bindings = products.pop(module + "_bindings.ml").decode()
-    products.pop(module + "_bindings.mli", None)
-    interface = products.pop(module + ".mli").decode()
-    runtime = products.pop(module + ".ml").decode()
-    binding_module = module.capitalize() + "_bindings"
-    projection = f"  Checked.{entry}\n"
-    return (f"(* Generated from checked {module}.soma. *)\n"
-            "open Lx\n"
-            + header +
-            f"let {public} =\n"
-            + lexical_schema +
-            "  let module Checked : sig\n"
-            + interface +
-            "  end = struct\n"
-            f"    module {binding_module} = struct\n"
-            + adapter + bindings + "    end\n" + runtime +
-            "  end in\n"
-            + projection + footer).encode()
 
 
 def render_textutil_root(destination, products):
@@ -4584,7 +4537,7 @@ def generate(destination, module="allocator"):
             products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
-        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments"}:
+        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments", "boot_outer_coordinator"}:
             assembly = compiler_assembly(products, module)
             # The checked lexical scope embeds every declared callable artifact.
             # Authenticate those complete bytes before omitting standalone copies
@@ -4596,9 +4549,14 @@ def generate(destination, module="allocator"):
                     if contents not in assembly:
                         raise RuntimeError("Checked lexical callable capture is missing: " + filename)
                     products.pop(filename)
+            if module == "boot_outer_coordinator":
+                rows=[shlex.split(row)for row in products[module+"_native_binding_initializers.manifest"].decode().splitlines()[1:]]
+                for namespace,source,digest,filename,product_hash in rows:
+                    contents=products[filename]
+                    if contents not in assembly:
+                        raise RuntimeError("Checked lexical publication capture is missing: "+filename)
+                    products.pop(filename)
             products[module + ".rendered"] = assembly
-        if module == "boot_outer_coordinator":
-            products[module + ".rendered"] = render_boot_outer(module, products)
         if module == "kernel_syscall_providers":
             share_syscall_routes(destination, products)
         if module == "kernel_syscall_dispatch":
