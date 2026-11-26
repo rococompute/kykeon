@@ -1,3 +1,4 @@
+module Tcp = struct module Keepalive = struct type t = unit end end
 module Stack = struct
  module type V4V6 = sig
   type t
@@ -6,7 +7,7 @@ module Stack = struct
    type flow
    type error
    type write_error
-   val create_connection : t -> Ipaddr.t * int -> (flow,error) result Lwt.t
+   val create_connection : ?keepalive:Tcp.Keepalive.t -> t -> Ipaddr.t * int -> (flow,error) result Lwt.t
    val read : flow -> ([`Data of Cstruct.t | `Eof],error) result Lwt.t
    val write : flow -> Cstruct.t -> (unit,write_error) result Lwt.t
    val close : flow -> unit Lwt.t

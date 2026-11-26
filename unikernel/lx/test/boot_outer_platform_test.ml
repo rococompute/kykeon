@@ -36,7 +36,8 @@ module Stack = struct
     type flow = t
     type error = unit
     type write_error = unit
-    let create_connection t (address,port) =
+    let create_connection ?keepalive t (address,port) =
+      if keepalive<>None then failwith "keepalive default changed";
       add t (Printf.sprintf "connection:%s:%d" (Ipaddr.to_string address) port);
       Lwt.return (Ok t)
     let read _ = Lwt.return (Ok `Eof)

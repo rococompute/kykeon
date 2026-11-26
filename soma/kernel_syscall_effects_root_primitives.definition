@@ -234,7 +234,9 @@ OCaml Native External Value system_entry_a6 : system_entry_a6_type := "Guest.mem
 Local Definition system_entry_a7_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 7).
 OCaml Native External Value system_entry_a7 : system_entry_a7_type := "Mem.total_free".
 Local Definition system_entry_a8_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 8).
-OCaml Native External Value system_entry_a8 : system_entry_a8_type := "Mirage_crypto_rng.generate".
+OCaml Native External Type rng := "Mirage_crypto_rng.g".
+OCaml Native Callable random_call Optional g := forall (g : option rng), word -> string.
+OCaml Native External Defaulted Function system_entry_a8 : system_entry_a8_type := "Mirage_crypto_rng.generate" Using random_call.
 Local Definition system_entry_a9_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 9).
 OCaml Native External Value system_entry_a9 : system_entry_a9_type := "Guest.poke".
 Local Definition system_entry_a10_type : Type := ltac:(let typ := eval unfold system_entry_signature in system_entry_signature in argument_type typ 10).

@@ -41,6 +41,10 @@ def audit(root=ROOT):
     artifact=outer[name]
     if artifact not in products or products[artifact]!=digest:raise ValueError('outer boot copy differs: '+str(rel))
     classification='checked boot render copy';owned=owners[artifact]
+   elif rel==Path('unikernel/config.ml'):
+    expected=subprocess.check_output([generator.compiler(),'mirage-config','.'],cwd=root/'unikernel')
+    if path.read_bytes()!=expected:raise ValueError('Mirage configuration differs from compiler render')
+    classification='compiler-generated Mirage configuration';owned=['unikernel/soma.toml']
    else:raise ValueError('unowned production OCaml: '+str(rel))
    inventory.append({'file':str(rel),'sha256':digest,'kind':classification,'owners':owned})
  if not inventory:raise ValueError('empty production inventory')

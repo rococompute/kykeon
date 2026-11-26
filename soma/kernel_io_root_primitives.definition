@@ -28,7 +28,9 @@ Local Definition transport_effects_type : Type := ltac:(let typ := eval unfold t
 Local Definition mirror_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 1).
 OCaml Native External Value mirror_value : mirror_type := "shared_mirror_write".
 Local Definition random_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 2).
-OCaml Native External Value random_value : random_type := "Mirage_crypto_rng.generate".
+OCaml Native External Type rng := "Mirage_crypto_rng.g".
+OCaml Native Callable random_call Optional g := forall (g : option rng), word -> string.
+OCaml Native External Defaulted Function random_value : random_type := "Mirage_crypto_rng.generate" Using random_call.
 Local Definition on_wait_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 6).
 OCaml Native External Value on_wait_value : on_wait_type := "Object_io_runtime.native_wait_result".
 Local Definition clock_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 7).

@@ -33,8 +33,11 @@ OCaml Native External Value print_address : address -> string := "Ipaddr.to_stri
 OCaml Native External Callback buffer_of_string : string -> buffer := "Cstruct.of_string".
 OCaml Native External Callback string_of_buffer : buffer -> string := "Cstruct.to_string".
 OCaml Native External Value get_tcp : stack -> tcp := "S.tcp".
-OCaml Native External Value connect : tcp -> address * word -> promise (Native.result flow tcp_error) :=
-  "S.TCP.create_connection".
+OCaml Native External Type keepalive := "Tcpip.Tcp.Keepalive.t".
+OCaml Native Callable connect_call Optional keepalive := forall (keepalive : option keepalive),
+  tcp -> address * word -> promise (Native.result flow tcp_error).
+OCaml Native External Defaulted Function connect : tcp -> address * word -> promise (Native.result flow tcp_error) :=
+  "S.TCP.create_connection" Using connect_call.
 OCaml Native External Value read : flow -> promise (Native.result (reply buffer) tcp_error) := "S.TCP.read".
 OCaml Native External Value write : flow -> buffer -> promise (Native.result unit write_error) := "S.TCP.write".
 OCaml Native External Value close : flow -> promise unit := "S.TCP.close".

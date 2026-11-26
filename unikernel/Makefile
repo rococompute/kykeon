@@ -411,6 +411,7 @@ config.ml: soma.toml
 	  "$(SOMA)" mirage-config . > "$$tmp"; mv "$$tmp" "$@"
 
 dune.build: config.ml
+	python3 ../soma/generate-allocator.py --prepare-build
 	$(OPAM_EXEC) mirage configure -t hvt
 
 lx/allocator_policy.ml: ../soma/allocator.soma ../soma/allocator.exp ../soma/generate-allocator.py

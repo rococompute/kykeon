@@ -4051,7 +4051,7 @@ let (object_io_native, (io_source, (io_effects, (queue_transport_write, (transpo
 
       (* native kernel_io_root_primitives.random_value *)
       let soma_native_6b65726e656c5f696f5f726f6f745f7072696d697469766573_72616e646f6d5f76616c7565 : (unit) -> (Uint63.t -> string) =
-        fun a0 -> Mirage_crypto_rng.generate
+        fun a0 -> ((fun (value : Uint63.t -> string) -> value) Mirage_crypto_rng.generate)
 
       (* native kernel_io_root_primitives.object_entry *)
       let soma_native_6b65726e656c5f696f5f726f6f745f7072696d697469766573_6f626a6563745f656e747279 : (unit) -> ((unit -> Uint63.t) -> (unit -> bool) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, Tty.t, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.pipe, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.okind, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock, Soma_effect.text_buffer, Net.flow, Net.t, Kernel_io.io_action, (Uint63.t) Kernel_transport.transport_action) Kernel_object_io.intrinsics) =
@@ -14309,7 +14309,7 @@ let (events_effects, (deliver, (sigreturn, (deliver_pending, (read_sockaddr, (wr
 
       (* native kernel_syscall_effects_root_primitives.system_entry_a8 *)
       let soma_native_6b65726e656c5f73797363616c6c5f656666656374735f726f6f745f7072696d697469766573_73797374656d5f656e7472795f6138 : (unit) -> (Uint63.t -> string) =
-        fun a0 -> Mirage_crypto_rng.generate
+        fun a0 -> ((fun (value : Uint63.t -> string) -> value) Mirage_crypto_rng.generate)
 
       (* native kernel_syscall_effects_root_primitives.system_entry_a9 *)
       let soma_native_6b65726e656c5f73797363616c6c5f656666656374735f726f6f745f7072696d697469766573_73797374656d5f656e7472795f6139 : (unit) -> (Uint63.t -> string -> unit) =
