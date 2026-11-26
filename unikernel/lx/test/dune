@@ -3669,3 +3669,16 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:tty_publication_test.exe}) (run %{exe:tty_publication_test.bc}))))
+
+(executable
+ (name regex_publication_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules regex_publication_test)
+ (libraries shell_test_support re lwt.unix)
+ (flags (:standard -w -a)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:regex_publication_test.exe}) (run %{exe:regex_publication_test.bc}))))

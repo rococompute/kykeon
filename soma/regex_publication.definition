@@ -1,0 +1,53 @@
+(** Public Regex types, exception identity and prepared native functions. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import regex_root_native regex_parser_native regex_parser.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation tree := regex_parser_native.regex_tree.
+Local Abbreviation native_ops A := (regex_root_native.intrinsics A).
+Local Abbreviation compiled := regex_root_native.regex.
+Local Abbreviation language := regex_root_native.syntax.
+OCaml Native Reexport Source public_syntax := regex_parser.syntax As "syntax" From "Regex_parser.syntax".
+OCaml Native Reexport Record public_compiled := regex_root_native.regex As "t".
+OCaml Native Reexport Exception public_bad := regex_root_native.regex Constructor "Bad" As "Bad".
+OCaml Native External Value word_char_value : ascii->bool := "Regex_parser.word_char".
+OCaml Native Reexport Binding word_char := word_char_value.
+OCaml Native External Value hexval_value : ascii->word := "Regex_parser.hexval".
+OCaml Native Reexport Binding hexval := hexval_value.
+OCaml Native External Value intrinsics_value : native_ops tree := "Regex_parser.native_intrinsics".
+OCaml Native External Value posix_class_value : native_ops tree->string->tree := "Regex_root_runtime.posix_class_with".
+OCaml Native Static Initialize posix_class_init : string->tree := posix_class_value With [intrinsics_value].
+OCaml Native Reexport Binding posix_class := posix_class_init.
+OCaml Native External Value parse_with_value : forall A:Type,native_ops A->language->string->A*word := "Regex_root_runtime.parse_with".
+OCaml Native Reexport Binding parse_with := parse_with_value.
+OCaml Native External Value parse_default_value : native_ops tree->language->string->tree*word := "Regex_root_runtime.parse_with".
+OCaml Native Static Initialize parse_init : language->string->tree*word := parse_default_value With [intrinsics_value].
+OCaml Native Reexport Binding parse := parse_init.
+OCaml Native External Value api_value : forall A:Type,native_ops A->(A->engine_regex)->operations A engine_regex compiled language := "Regex_root_runtime.root_api".
+OCaml Native Reexport Binding api := api_value.
+OCaml Native External Value to_re_with_value : forall A:Type,public_tree A := "Regex_root_runtime.public_to_re".
+OCaml Native Reexport Binding to_re_with := to_re_with_value.
+OCaml Native Callable default_tree Optional icase := forall(icase:option bool),language->string->Native.result(tree*word)string.
+OCaml Native External Value to_re_default_value : public_tree tree := "Regex_root_runtime.public_to_re".
+OCaml Native Static Initialize to_re_init : default_tree := to_re_default_value With [intrinsics_value].
+OCaml Native Reexport Binding to_re := to_re_init.
+OCaml Native External Value compile_with_value : forall A:Type,public_compile A := "Regex_root_runtime.public_compile_with".
+OCaml Native Reexport Binding compile_with := compile_with_value.
+OCaml Native Callable default_compile Optional icase := forall(icase:option bool),language->string->Native.result compiled string.
+OCaml Native External Value compile_default_value : public_compile tree := "Regex_root_runtime.public_compile_with".
+OCaml Native External Value compile_engine : tree->engine_regex := "Re.compile".
+OCaml Native Static Initialize compile_init : default_compile := compile_default_value With [intrinsics_value;compile_engine].
+OCaml Native Reexport Binding compile := compile_init.
+OCaml Native External Value fixed_with_value : forall A:Type,public_fixed A := "Regex_root_runtime.public_fixed_with".
+OCaml Native Reexport Binding fixed_with := fixed_with_value.
+OCaml Native Callable default_fixed Optional icase := forall(icase:option bool),string->compiled.
+OCaml Native External Value fixed_default_value : public_fixed tree := "Regex_root_runtime.public_fixed_with".
+OCaml Native Static Initialize fixed_init : default_fixed := fixed_default_value With [intrinsics_value;compile_engine].
+OCaml Native Reexport Binding fixed := fixed_init.
+OCaml Native External Value exec_value : public_exec := "Regex_root_runtime.public_exec_with".
+OCaml Native Reexport Binding exec := exec_value.
+OCaml Native External Value matches_value : compiled->string->bool := "Regex_root_runtime.public_matches".
+OCaml Native Reexport Binding matches := matches_value.
+OCaml Native External Value all_value : compiled->string->list(word*word) := "Regex_root_runtime.public_all".
+OCaml Native Reexport Binding all := all_value.

@@ -166,6 +166,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module regex_parser_group
 	python3 ../soma/generate-allocator.py --module regex_parser
 	python3 ../soma/generate-allocator.py --module regex_root_runtime
+	python3 ../soma/generate-allocator.py --module regex_public_facade
 	python3 ../soma/generate-allocator.py --module boot_policy
 	python3 ../soma/generate-allocator.py --module pinbox_command
 	python3 ../soma/generate-allocator.py --module textutil_sort_command
@@ -885,6 +886,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module pinbox_transport_runtime
 	python3 ../soma/generate-allocator.py --module regex_parser
 	python3 ../soma/generate-allocator.py --module regex_root_runtime
+	python3 ../soma/generate-allocator.py --module regex_public_facade
 	python3 ../soma/generate-allocator.py --module boot_policy
 	python3 ../soma/generate-allocator.py --module pinbox_command
 	python3 ../soma/generate-allocator.py --module textutil_sort_command
@@ -1635,8 +1637,11 @@ lx/textutil_options.mli: lx/textutil_options.ml
 lx/regex_root_runtime.ml: ../soma/regex_root_runtime.soma ../soma/regex_root_runtime.exp ../soma/regex_root_native.definition ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/regex_parser_native.definition ../soma/regex_api.soma ../soma/regex_api.exp ../soma/generate-allocator.py lx/regex_parser.mli lx/regex_api.mli
 	python3 ../soma/generate-allocator.py --module regex_root_runtime
 
-lx/regex_root_runtime.mli lx/regex.ml: lx/regex_root_runtime.ml
+lx/regex_root_runtime.mli: lx/regex_root_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module regex_root_runtime
+
+lx/regex.ml: ../soma/shell_words.soma ../soma/shell_words.exp ../soma/regex_public_facade.soma ../soma/regex_public_facade.exp ../soma/regex_publication.definition ../soma/regex_root_native.definition ../soma/regex_parser_native.definition ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/regex_api.soma ../soma/regex_api.exp ../soma/generate-allocator.py lx/regex_root_runtime.mli lx/regex_parser.mli lx/regex_api.mli
+	python3 ../soma/generate-allocator.py --module regex_public_facade
 
 lx/regex_api.ml: ../soma/regex_api.soma ../soma/regex_api.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module regex_api

@@ -3518,6 +3518,13 @@ FOREIGN_SOURCES["tty_public_facade"] = (
     "tty_policy_storage.definition", "tty_publication.definition")
 
 
+MODULES["regex_public_facade"] = ("regex_public_facade", set(),
+    {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"})
+DEPENDENCIES["regex_public_facade"] = ["shell_words", "regex_parser", "regex_api"]
+FOREIGN_SOURCES["regex_public_facade"] = (
+    "regex_parser_native.definition", "regex_root_native.definition", "regex_publication.definition")
+
+
 PUBLIC_RECORD_VIEWS = {
     "mem_public": ("allocator", "Allocator_policy", b"range", b"public_memory",
                    b"page round_up round_down lo hi free effects init total_free release "
@@ -3717,53 +3724,6 @@ def render_findx_root(destination, products):
             "let split_quoted = Find_xargs.runtime.split_quoted\n"
             "let delim_of = Find_xargs.runtime.delim_of\n"
             "let xargs = Find_xargs.runtime.xargs\n").encode()
-
-
-def render_regex_root(destination, products):
-    manifest = products["regex_root_runtime_native_algebraic.manifest"].decode().splitlines()
-    row = next(shlex.split(line) for line in manifest[1:]
-               if shlex.split(line)[0] == "regex_root_native.regex")
-    filename = row[-2]
-    owner = Path(filename).stem.capitalize()
-    storage = products[filename].decode()
-    record = re.search(r"^type regex = ({[^}]+})", storage, re.MULTILINE)
-    exception = re.search(r"^exception Bad of \(string\)$", storage, re.MULTILINE)
-    if record is None or exception is None:
-        raise RuntimeError("Expected checked Regex record and Bad exception")
-
-    receipt = json.loads((ROOT / "build/soma-regex_parser.json").read_text())
-    interface = destination / "regex_parser.mli"
-    if not interface.is_file():
-        interface = ROOT / "unikernel/lx/regex_parser.mli"
-    data = interface.read_bytes()
-    for name, digest in receipt["source"].items():
-        if hashlib.sha256((ROOT / "soma" / name).read_bytes()).hexdigest() != digest:
-            raise RuntimeError("Stale checked regex parser source: " + name)
-    if hashlib.sha256(data).hexdigest() != receipt["products"]["regex_parser.mli"]:
-        raise RuntimeError("Regex parser interface provenance differs")
-    syntax = re.search(r"^type syntax =\n((?:\| [^\n]+\n)+)", data.decode(), re.MULTILINE)
-    if syntax is None:
-        raise RuntimeError("Expected checked Regex syntax variants")
-
-    return ("(* Generated from checked native Regex schemas and regex_root_runtime.soma. *)\n"
-            f"type syntax = Regex_parser.syntax =\n{syntax[1]}"
-            f"type t = {owner}.regex = {record[1]}\n"
-            f"exception Bad = {owner}.Bad\n"
-            "let word_char = Regex_parser.word_char\n"
-            "let hexval = Regex_parser.hexval\n"
-            "let posix_class = Regex_root_runtime.posix_class_with Regex_parser.native_intrinsics\n"
-            "let parse_with = Regex_root_runtime.parse_with\n"
-            "let parse = parse_with Regex_parser.native_intrinsics\n"
-            "let api = Regex_root_runtime.root_api\n"
-            "let to_re_with = Regex_root_runtime.public_to_re\n"
-            "let to_re = to_re_with Regex_parser.native_intrinsics\n"
-            "let compile_with = Regex_root_runtime.public_compile_with\n"
-            "let compile = compile_with Regex_parser.native_intrinsics ~compile:Re.compile\n"
-            "let fixed_with = Regex_root_runtime.public_fixed_with\n"
-            "let fixed = fixed_with Regex_parser.native_intrinsics ~compile:Re.compile\n"
-            "let exec = Regex_root_runtime.public_exec_with\n"
-            "let matches = Regex_root_runtime.public_matches\n"
-            "let all = Regex_root_runtime.public_all\n").encode()
 
 
 def render_search_root(destination, products):
@@ -4609,8 +4569,17 @@ def generate(destination, module="allocator"):
             products["shell_parsed.rendered"] = compiler_assembly(products, 'shell_parsed')
         if module == "shell_command_dispatch":
             products["shell_command_dispatch.rendered"] = compiler_assembly(products, 'shell_command_dispatch')
-        if module == "regex_root_runtime":
-            products["regex.ml"] = render_regex_root(destination, products)
+        if module == "regex_public_facade":
+            types=[shlex.split(row)for row in products[module+"_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
+            values=[shlex.split(row)for row in products[module+"_native_value_reexports.manifest"].decode().splitlines()[1:]]
+            if ([row[6]for row in types]!=["syntax","t","Bad"] or len({row[4]for row in types})!=1
+                    or [row[6]for row in values]!=["word_char","hexval","posix_class","parse_with","parse","api","to_re_with","to_re","compile_with","compile","fixed_with","fixed","exec","matches","all"]
+                    or len({row[4]for row in values})!=1
+                    or any(row[1]!="regex_publication"for row in types+values)
+                    or [row[8]for row in types]!=list(map(str,range(len(types))))
+                    or [row[8]for row in values]!=list(map(str,range(len(values))))):
+                raise RuntimeError("Unexpected Regex type/exception/value publications")
+            products["regex.ml"]=products[types[0][4]]+products[values[0][4]]
         if module == "textutil_root_runtime":
             products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":

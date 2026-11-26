@@ -262,3 +262,6 @@ covers its Source-owned facade, complete ABI compatibility and public allocation
 
 The [TTY publication validation record](docs/VALIDATION-2026-11-26-TTY-PUBLICATION.md)
 covers its Source-owned command projections, full API and exact allocation checks.
+
+The [Regex publication validation record](docs/VALIDATION-2026-11-26-REGEX-PUBLICATION.md)
+covers its Source-owned types, exception identity and full API/allocation checks.

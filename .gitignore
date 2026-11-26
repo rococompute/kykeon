@@ -1127,3 +1127,8 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/tty_public_facade.ml
 /unikernel/lx/tty_public_facade.mli
 /unikernel/lx/tty_public_facade_bindings.mli
+
+# Compiler-owned Regex facade publication.
+/unikernel/lx/regex_public_facade.ml
+/unikernel/lx/regex_public_facade.mli
+/unikernel/lx/regex_public_facade_bindings.mli

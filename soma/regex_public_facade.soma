@@ -1,0 +1,4 @@
+(** Publication only; parser and Regex policy proofs stay with their owners. *)
+Import regex_publication.
+Definition main := (public_syntax,public_compiled,public_bad,word_char,hexval,posix_class,
+ parse_with,parse,api,to_re_with,to_re,compile_with,compile,fixed_with,fixed,exec,matches,all).
