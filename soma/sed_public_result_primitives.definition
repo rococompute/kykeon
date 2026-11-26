@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import sed_root_native.
+OCaml Native Reexport Group public_result := sed_root_native.result Members ["result"].

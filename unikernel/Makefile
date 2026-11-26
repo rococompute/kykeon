@@ -238,6 +238,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module textutil_stream_command
 	python3 ../soma/generate-allocator.py --module textutil_stream_command_native
 	python3 ../soma/generate-allocator.py --module sed_runtime
+	python3 ../soma/generate-allocator.py --module sed_public_types
 	python3 ../soma/generate-allocator.py --module sed_root_runtime
 	python3 ../soma/generate-allocator.py --module pinbox_walk
 	python3 ../soma/generate-allocator.py --module pinbox_public_types
@@ -983,6 +984,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module textutil_stream_command
 	python3 ../soma/generate-allocator.py --module textutil_stream_command_native
 	python3 ../soma/generate-allocator.py --module sed_runtime
+	python3 ../soma/generate-allocator.py --module sed_public_types
 	python3 ../soma/generate-allocator.py --module sed_root_runtime
 	python3 ../soma/generate-allocator.py --module pinbox_walk
 	python3 ../soma/generate-allocator.py --module pinbox_public_types
@@ -1247,7 +1249,13 @@ lx/textutil_stream_command_native.mli: lx/textutil_stream_command_native.ml
 
 dist/agent.hvt test: lx/sed.ml
 
-lx/sed.ml: ../soma/sed_root_runtime.soma ../soma/sed_root_runtime.exp ../soma/sed_root_native.definition ../soma/sed_native_abi.definition ../soma/generate-allocator.py lx/sed_native.mli lx/sed_runtime.mli lx/sed_policy.mli
+lx/sed_public_types.rendered: ../soma/sed_public_types.soma ../soma/sed_public_types.exp ../soma/sed_public_types_primitives.definition ../soma/sed_public_result_primitives.definition ../soma/sed_root_native.definition ../soma/sed_native_abi.definition ../soma/sed_policy.soma ../soma/sed_policy.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module sed_public_types
+
+lx/sed_public_result_types.rendered: lx/sed_public_types.rendered
+	@test -f $@ || python3 ../soma/generate-allocator.py --module sed_public_types
+
+lx/sed.ml: lx/sed_public_types.rendered lx/sed_public_result_types.rendered ../soma/sed_root_runtime.soma ../soma/sed_root_runtime.exp ../soma/sed_root_native.definition ../soma/sed_native_abi.definition ../soma/generate-allocator.py lx/sed_native.mli lx/sed_runtime.mli lx/sed_policy.mli
 	python3 ../soma/generate-allocator.py --module sed_root_runtime
 
 lx/sed_native.ml: ../soma/sed_native.soma ../soma/sed_native.exp ../soma/sed_native_abi.definition ../soma/generate-allocator.py

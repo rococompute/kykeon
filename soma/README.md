@@ -1903,6 +1903,14 @@ OCaml layouts. Runtime composition, generic interfaces and existing proof
 contracts remain unchanged. Their remaining public module/value composition
 still needs migration; see [validation](../docs/VALIDATION-2026-11-26-FINDX-TEXTUTIL-TYPES.md).
 
+`sed_public_types.soma` publishes the policy variants/address aliases and the
+owned storage group through dependency-closed Source selections. The runtime
+keeps its standard polymorphic result type; the separate monomorphic `result`
+artifact is copied after that runtime, matching the original declaration order.
+No schema/interface parsing remains in Sed's renderer. Exception/module scope,
+provider aliases, tuple publication and row widening still need migration;
+[validation](../docs/VALIDATION-2026-11-26-SED-TYPES.md) records exact scope and checks.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

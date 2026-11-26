@@ -1,0 +1,8 @@
+From Soma Require Import Native.
+Import sed_policy sed_native_abi sed_root_native.
+OCaml Native Reexport Source public_address := sed_policy.address As "address" From "Sed_policy.address".
+OCaml Native Reexport Source public_second := sed_policy.second_address As "second_address" From "Sed_policy.second_address".
+OCaml Native Reexport Source public_piece := sed_policy.piece As "piece" From "Sed_policy.piece".
+OCaml Native Reexport Type public_addr As "addr" := (sed_policy.address sed_native_abi.regex).
+OCaml Native Reexport Type public_addr2 As "addr2" := (sed_policy.second_address sed_native_abi.regex).
+OCaml Native Reexport Group public_storage := sed_root_native.cmd Members ["cmd";"instr";"op";"input"].

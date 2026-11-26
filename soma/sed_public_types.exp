@@ -1,0 +1,1 @@
+(** Native rules check complete shapes, nominal owners and dependency-closed selections. *)
