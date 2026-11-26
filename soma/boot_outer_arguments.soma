@@ -19,8 +19,7 @@ Definition register_value {A : Type} (argument : argument A) :=
   term <- call (value A) argument ;;
   call (register A) term.
 
-Definition console_occurrence (raw screen quiet : console) :=
-  [("raw",raw);("screen",screen);("quiet",quiet)].
+Definition console_occurrence := @boot_console_recipe.console_occurrence console.
 
 Definition prepare :=
   raw <- call raw_console tt ;;
@@ -65,4 +64,8 @@ Definition prepare :=
   Native.Return (fun (_ : unit) => create ops raw screen quiet enum).
 
 Definition native := Native.Export prepare.
-Definition main := (console_occurrence, native).
+Definition main := native.
+
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With [Value "create" := native].
+OCaml Native Lexical Scope main Open ["Lx"].

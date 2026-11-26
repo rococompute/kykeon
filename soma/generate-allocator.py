@@ -3397,7 +3397,7 @@ FOREIGN_SOURCES = {
     "boot_outer_logging": ("boot_outer_logging_native.definition",),
     "boot_outer_execution": ("boot_outer_execution_native.definition",),
     "boot_outer_coordinator": ("boot_outer_coordinator_native.definition",),
-    "boot_outer_arguments": ("boot_outer_arguments_native.definition",),
+    "boot_outer_arguments": ("boot_console_recipe.soma", "boot_console_recipe.exp", "boot_outer_arguments_native.definition"),
     "sed_public_types": ("sed_public_types_primitives.definition", "sed_public_result_primitives.definition",
                          "sed_native_abi.definition", "sed_root_native.definition"),
     "textutil_public_types": ("textutil_public_types_primitives.definition", "diff_file.definition", "diff_execute.definition",
@@ -4073,30 +4073,6 @@ def render_pinbox_root(destination, products):
             "  json_call call seen remember files_of checkout_of walk diff\n").encode()
 
 
-def boot_console_literal(runtime, bindings):
-    recipe = re.search(r'^let console_occurrence raw screen quiet =\n  ([^\n]+)$',
-                       runtime, re.MULTILINE)
-    if recipe is None:
-        raise RuntimeError("Missing checked console occurrence")
-    expression = recipe.group(1)
-    tokens = re.findall(r'\("([a-z]+)", (raw|screen|quiet)\)', expression)
-    if (len(tokens) != 3 or len({case for _, case in tokens}) != 3
-            or re.fullmatch(r'[a-z"(), :\[\]]+', expression) is None
-            or re.sub(r'\("[a-z]+", (raw|screen|quiet)\)|::|[()\s]|\[\]', '',
-                      expression)):
-        raise RuntimeError("Unexpected checked console occurrence representation")
-    tags = {}
-    for _, case in tokens:
-        constructor = re.search(
-            rf'^\(\* native boot_outer_arguments_native\.{case}_console \*\)\n'
-            rf'let [^\n]+ =\n  fun [a-z0-9]+ -> (`[A-Z][a-z]*)$',
-            bindings, re.MULTILINE)
-        if constructor is None:
-            raise RuntimeError("Missing checked console constructor: " + case)
-        tags[case] = constructor.group(1)
-    return "[" + "; ".join(f'("{name}", {tags[case]})' for name, case in tokens) + "]"
-
-
 def render_boot_outer(module, products):
     coordinator = (
         "let boot_arguments = Boot_outer_arguments.create ()\n"
@@ -4118,9 +4094,6 @@ def render_boot_outer(module, products):
     )
     # Outer providers are typechecked in their original Mirage functor scope.
     views = {
-        "boot_outer_arguments": ("", "", "create", "native",
-                                 "module Platform = struct\n"
-                                 "end\n"),
         "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
     }
     header, footer, public, entry, adapter = views[module]
@@ -4131,9 +4104,6 @@ def render_boot_outer(module, products):
     products.pop(module + "_bindings.mli", None)
     interface = products.pop(module + ".mli").decode()
     runtime = products.pop(module + ".ml").decode()
-    if module == "boot_outer_arguments":
-        literal = boot_console_literal(runtime, bindings)
-        adapter = adapter.replace("end\n", f"  let console_occurrence = {literal}\nend\n")
     binding_module = module.capitalize() + "_bindings"
     projection = f"  Checked.{entry}\n"
     return (f"(* Generated from checked {module}.soma. *)\n"
@@ -4301,9 +4271,10 @@ def generate(destination, module="allocator"):
                                            ("native_callables.manifest", "soma-native-callables-v1"),
                                            ("native_algebraic.manifest", "soma-native-algebraic-v1"),
                                            ("native_enums.manifest", "soma-native-enums-v1"),
-                                           ("native_record_aliases.manifest", "soma-native-record-aliases-v1")):
+                                           ("native_record_aliases.manifest", "soma-native-record-aliases-v1"),
+                                           ("native_static_data.manifest", "soma-native-static-data-v1")):
                 manifest = native / manifest_name
-                if manifest_name in {"native_algebraic.manifest", "native_enums.manifest", "native_record_aliases.manifest"} and not manifest.is_file():
+                if manifest_name in {"native_algebraic.manifest", "native_enums.manifest", "native_record_aliases.manifest", "native_static_data.manifest"} and not manifest.is_file():
                     continue
                 data = manifest.read_bytes()
                 lines = data.decode().splitlines()
@@ -4315,6 +4286,8 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Native schema source provenance differs: " + symbol)
                     if Path(filename).name != filename or not filename.endswith(".ml"):
                         raise RuntimeError("Invalid generated native schema filename")
+                    if manifest_name == "native_static_data.manifest" and not re.fullmatch(r"soma_data_[0-9a-f]{64}\.ml", filename):
+                        raise RuntimeError("Invalid generated static data filename")
                     contents = (native / filename).read_bytes()
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native schema product provenance differs: " + symbol)
@@ -4705,7 +4678,7 @@ def generate(destination, module="allocator"):
             products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
-        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services"}:
+        if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments"}:
             assembly = compiler_assembly(products, module)
             # The checked lexical scope embeds every declared callable artifact.
             # Authenticate those complete bytes before omitting standalone copies
@@ -4718,7 +4691,7 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Checked lexical callable capture is missing: " + filename)
                     products.pop(filename)
             products[module + ".rendered"] = assembly
-        if module in {"boot_outer_arguments", "boot_outer_coordinator"}:
+        if module == "boot_outer_coordinator":
             products[module + ".rendered"] = render_boot_outer(module, products)
         if module == "kernel_syscall_providers":
             share_syscall_routes(destination, products)
@@ -4752,7 +4725,7 @@ def generate(destination, module="allocator"):
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
-                                 for pattern in ("soma_variant_*.ml", "soma_owned_*.ml", "soma_callable_*.ml", "soma_algebraic_*.ml", "soma_enum_*.ml", "soma_record_*.ml", "*_bindings.ml")
+                                 for pattern in ("soma_data_*.ml", "soma_variant_*.ml", "soma_owned_*.ml", "soma_callable_*.ml", "soma_algebraic_*.ml", "soma_enum_*.ml", "soma_record_*.ml", "*_bindings.ml")
                                  for path in destination.glob(pattern)})
         if native_modules:
             prepare_dune_project(destination.parent / "dune-project")

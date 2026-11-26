@@ -2198,7 +2198,7 @@ dist/agent.hvt test: boot_outer_arguments.ml
 boot_outer_arguments.ml: lx/boot_outer_arguments.rendered
 	cp $< $@
 
-lx/boot_outer_arguments.rendered: ../soma/boot_outer_arguments.soma ../soma/boot_outer_arguments.exp ../soma/boot_outer_arguments_native.definition ../soma/generate-allocator.py
+lx/boot_outer_arguments.rendered: ../soma/boot_console_recipe.soma ../soma/boot_console_recipe.exp ../soma/boot_outer_arguments.soma ../soma/boot_outer_arguments.exp ../soma/boot_outer_arguments_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_outer_arguments
 
 

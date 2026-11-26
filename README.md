@@ -247,3 +247,6 @@ the current Solo5 Mac stack on 2026-11-20. See the
   broker its own Claude or Meta login), `mkrootfs.sh`, `run.sh`.
 - `docs/DESIGN.md`: the design review: options, architecture, terminal,
   async actions, auth, security model, limitations and next steps.
+
+The [boot static-data validation record](docs/VALIDATION-2026-11-26-BOOT-STATIC-DATA.md)
+describes the Source-owned boot argument publication and remaining Python emitters.

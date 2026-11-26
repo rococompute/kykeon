@@ -1,0 +1,6 @@
+(** Pure ordering of the console alternatives; also staged as shared native data. *)
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition console_occurrence {A:Type} (raw screen quiet:A) :=
+  [("raw",raw);("screen",screen);("quiet",quiet)].
