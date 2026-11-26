@@ -82,3 +82,108 @@ Theorem native_catch_boundary_keeps_body_and_handler : forall N H C R
   (body : unit -> @action N H C R) handle,
   @terminal N H C R (Catch body handle) = Some (Catch body handle).
 Proof. reflexivity. Qed.
+
+
+(** Invariants. These describe the actual component filter/stack, independently
+    of native delimiter splitting. They do not assume that a returned component
+    contains no slash, or that native splitting inverts String.concat. *)
+From Stdlib Require Import Bool Lia.
+Definition clean_component part := keep_component part = true /\ part <> "..".
+Definition component_stack parts before :=
+  fold_left (fun before part => if String.eqb part ".." then
+    match before with [] => [] | _ :: tail => tail end else part :: before) parts before.
+Definition normalized_components parts := reverse (component_stack (split_parts parts) []).
+
+Lemma split_components_kept : forall parts,
+  Forall (fun part => keep_component part = true) (split_parts parts).
+Proof.
+  intros. rewrite split_matches_original_filter. apply Forall_forall.
+  intros part Member. now apply filter_In in Member.
+Qed.
+
+Lemma component_stack_preserves_cleanliness : forall parts before,
+  Forall (fun part => keep_component part = true) parts ->
+  Forall clean_component before -> Forall clean_component (component_stack parts before).
+Proof.
+  intros parts. induction parts as [|part rest IH]; intros before Kept Clean; [exact Clean|].
+  inversion Kept as [|? ? Head Tail]; subst. unfold component_stack in *; cbn.
+  destruct (String.eqb part "..") eqn:Parent.
+  - apply IH; [exact Tail|]. destruct before; [constructor|]. now inversion Clean.
+  - apply IH; [exact Tail|]. constructor; [|exact Clean]. split; [exact Head|].
+    now apply String.eqb_neq.
+Qed.
+
+Theorem normalized_components_are_clean : forall parts,
+  Forall (fun part => part <> "" /\ part <> "." /\ part <> "..")
+    (normalized_components parts).
+Proof.
+  intros. unfold normalized_components. rewrite reverse_matches_original.
+  apply Forall_rev. eapply Forall_impl with (P := clean_component).
+  - intros part [Kept Parent]. unfold keep_component in Kept.
+    apply andb_true_iff in Kept. destruct Kept as [Empty Dot].
+    apply negb_true_iff in Empty. apply negb_true_iff in Dot.
+    apply String.eqb_neq in Empty. apply String.eqb_neq in Dot. tauto.
+  - apply component_stack_preserves_cleanliness; [apply split_components_kept|constructor].
+Qed.
+
+Lemma clean_components_kept : forall parts,
+  Forall clean_component parts -> split_parts parts = parts.
+Proof.
+  intros parts Clean. rewrite split_matches_original_filter. induction Clean; [reflexivity|].
+  cbn. destruct H as [Kept _]. now rewrite Kept, IHClean.
+Qed.
+
+Lemma component_stack_clean_identity : forall parts before,
+  Forall clean_component parts -> component_stack parts before = (List.rev parts ++ before)%list.
+Proof.
+  intros parts. induction parts as [|part rest IH]; intros before Clean; cbn; [reflexivity|].
+  inversion Clean as [|? ? [Kept Parent] Tail]; subst.
+  unfold component_stack in *; cbn.
+  apply String.eqb_neq in Parent. rewrite Parent, IH by exact Tail.
+  now rewrite <- app_assoc.
+Qed.
+
+Theorem normalization_preserves_clean_components : forall parts,
+  Forall clean_component parts -> normalized_components parts = parts.
+Proof.
+  intros parts Clean. unfold normalized_components.
+  rewrite clean_components_kept by exact Clean.
+  rewrite component_stack_clean_identity by exact Clean.
+  rewrite app_nil_r, reverse_matches_original. apply rev_involutive.
+Qed.
+
+Theorem component_normalization_is_idempotent : forall parts,
+  normalized_components (normalized_components parts) = normalized_components parts.
+Proof.
+  intros. apply normalization_preserves_clean_components.
+  eapply Forall_impl; [|apply normalized_components_are_clean].
+  intros part [Empty [Dot Parent]]. split; [|exact Parent]. unfold keep_component.
+  apply String.eqb_neq in Empty. apply String.eqb_neq in Dot. now rewrite Empty, Dot.
+Qed.
+
+Lemma component_stack_length_bound : forall parts before,
+  (List.length (component_stack parts before) <= List.length parts + List.length before)%nat.
+Proof.
+  intros parts. induction parts as [|part rest IH]; intros before; [reflexivity|].
+  unfold component_stack in *; cbn.
+  destruct (String.eqb part "..").
+  - destruct before as [|head tail].
+    + specialize (IH []). cbn in *. lia.
+    + specialize (IH tail). cbn in *. lia.
+  - specialize (IH (part :: before)). cbn in *. lia.
+Qed.
+
+Theorem component_normalization_never_grows : forall parts,
+  (List.length (normalized_components parts) <= List.length parts)%nat.
+Proof.
+  intros. unfold normalized_components. rewrite reverse_matches_original, length_rev.
+  pose proof (component_stack_length_bound (split_parts parts) []) as Bound.
+  rewrite Nat.add_0_r in Bound. eapply Nat.le_trans; [exact Bound|].
+  rewrite split_matches_original_filter. apply filter_length_le.
+Qed.
+
+Theorem normalize_uses_clean_components : forall lexical cwd path,
+  normalize lexical cwd path = "/" ++ String.concat "/"
+    (normalized_components (split_on lexical slash
+      (absolute (strings_for_path lexical) cwd path))).
+Proof. reflexivity. Qed.

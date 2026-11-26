@@ -14,22 +14,30 @@ spec = importlib.util.spec_from_file_location("generation", ROOT / "soma/generat
 generation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generation)
 CASES = {
-    "allocator": "invalid_reservation_has_no_plan",
-    "kernel_mapping": "mmap_requires_valid_rounded_length",
-    "boot_policy": "restricted_egress_monotone",
-    "kernel_transport": "denied_datagram_never_reaches_send",
-    "workspace_protocol": "accepted_workspace_path_is_clean",
-    "kernel_network": "tcp_connect_requires_authorization",
-    "kernel_syscall": "unlisted_syscall_is_unknown",
-    "kernel_syscall_dispatch": "unlisted_dispatch_has_no_argument_or_handler_effect",
-    "kernel_signal": "selected_pending_signal_is_deliverable",
+    "allocator": ("invalid_reservation_has_no_plan",),
+    "kernel_mapping": ("mmap_requires_valid_rounded_length",),
+    "boot_policy": ("restricted_egress_monotone",),
+    "kernel_transport": ("denied_datagram_never_reaches_send",),
+    "workspace_protocol": (
+        "accepted_workspace_path_is_clean", "decoded_number_respects_frame_limit",
+        "decoder_start_respects_field_limit", "decoder_runs_count_fields", "nonempty_decoder_run_cannot_cycle",
+        "accepted_entries_have_validated_paths_modes_and_file_sizes", "accepted_entries_have_unique_paths",
+    ),
+    "vfs_path": (
+        "normalized_components_are_clean", "normalization_preserves_clean_components",
+        "component_normalization_is_idempotent", "component_normalization_never_grows",
+    ),
+    "kernel_network": ("tcp_connect_requires_authorization",),
+    "kernel_syscall": ("unlisted_syscall_is_unknown",),
+    "kernel_syscall_dispatch": ("unlisted_dispatch_has_no_argument_or_handler_effect",),
+    "kernel_signal": ("selected_pending_signal_is_deliverable",),
 }
 
 
 def main():
     with tempfile.TemporaryDirectory(prefix="kykeon-invariant-gate-") as temporary:
-        for module, theorem in CASES.items():
-            root = Path(temporary) / module
+        for module, theorem in ((module, theorem) for module, theorems in CASES.items() for theorem in theorems):
+            root = Path(temporary) / (module + "-" + theorem)
             source = root / "soma"
             output = root / "output"
             source.mkdir(parents=True)

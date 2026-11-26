@@ -128,3 +128,209 @@ Proof.
       { apply existsb_exists. exists part. auto. }
       congruence.
 Qed.
+
+
+(** Invariants. Successful reads respect the actual machine-word guards;
+    no law about native byte decoding, string lengths or arithmetic is assumed. *)
+Theorem decoded_number_respects_frame_limit : forall B native text offset value next,
+  @number B native text offset = Number value next ->
+  PrimInt63.ltsb value zero = false /\ PrimInt63.ltsb frame_limit value = false.
+Proof.
+  intros B native text offset value next Accepted. unfold number in Accepted.
+  destruct (PrimInt63.ltsb (length native text) (PrimInt63.add offset four)); [discriminate|].
+  cbn zeta in Accepted.
+  match type of Accepted with context [if ?guard then _ else _] =>
+    destruct guard eqn:Invalid end; [discriminate|].
+  injection Accepted as <- <-. now apply orb_false_iff in Invalid.
+Qed.
+
+Theorem decoder_start_respects_field_limit : forall B native text state,
+  @decode_start B native text = Decode_more state ->
+  PrimInt63.ltsb (remaining state) zero = false /\
+  PrimInt63.ltsb field_limit (remaining state) = false /\
+  input state = text /\ before state = [].
+Proof.
+  intros B native text state Accepted. unfold decode_start in Accepted.
+  destruct (number native text zero) as [count offset|message] eqn:Read; [|discriminate].
+  destruct (PrimInt63.ltsb field_limit count) eqn:Bound; [discriminate|].
+  injection Accepted as <-. cbn.
+  apply decoded_number_respects_frame_limit in Read. tauto.
+Qed.
+
+(** Progress of successful decoder transitions. This accounts for fields and
+    rules out a repeated decoder state, without assuming word subtraction laws
+    or claiming the remaining-counter termination bound. *)
+From Stdlib Require Import Lia.
+Theorem decoder_transition_consumes_one_field : forall B native state next,
+  @decode_step B native state = Decode_more next ->
+  exists field, input next = input state /\ before next = field :: before state.
+Proof.
+  intros B native state next More. unfold decode_step in More.
+  destruct (PrimInt63.eqb (remaining state) zero).
+  - destruct (PrimInt63.eqb (offset state) (length native (input state))); discriminate.
+  - destruct (number native (input state) (offset state)) as [size cursor|message]; [|discriminate].
+    destruct (PrimInt63.ltsb (PrimInt63.sub (length native (input state)) cursor) size); [discriminate|].
+    injection More as <-. eexists. split; reflexivity.
+Qed.
+
+Inductive decoder_run B (native : primitives B) : nat -> decoder -> decoder -> Prop :=
+| Decoder_run_zero : forall state, decoder_run B native 0 state state
+| Decoder_run_step : forall count state next final,
+    decode_step native state = Decode_more next -> decoder_run B native count next final ->
+    decoder_run B native (S count) state final.
+
+Theorem decoder_runs_count_fields : forall B native count state final,
+  decoder_run B native count state final ->
+  input final = input state /\
+  List.length (before final) = (count + List.length (before state))%nat.
+Proof.
+  intros B native count state final Run. induction Run as [state|count state next final Step Run IH].
+  - split; reflexivity.
+  - apply decoder_transition_consumes_one_field in Step.
+    destruct Step as [field [Input Before]]. destruct IH as [Final Count].
+    split; [congruence|]. rewrite Count, Before. cbn. lia.
+Qed.
+
+Theorem nonempty_decoder_run_cannot_cycle : forall B native count state final,
+  decoder_run B native count state final -> count <> 0%nat -> final <> state.
+Proof.
+  intros B native count state final Run Positive Same. subst final.
+  apply decoder_runs_count_fields in Run. destruct Run as [_ Count]. lia.
+Qed.
+
+(** A finite successful entry interpretation. Native decoding may return any
+    fields; paths must pass the same existing path action interpreter. These
+    are observations of callback replies, not axioms about their implementations. *)
+Inductive entries_returns (validate : string -> list string -> Prop)
+    (integer size : string -> PrimInt63.int) (decode : string -> list string -> Prop) :
+    entries_action -> list entry -> Prop :=
+| Entries_returned : forall entries,
+    entries_returns validate integer size decode (Entries_done entries) entries
+| Entries_decoded : forall text fields next entries,
+    decode text fields -> entries_returns validate integer size decode (next fields) entries ->
+    entries_returns validate integer size decode (Entries_decode text next) entries
+| Entries_path : forall path parts next entries,
+    validate path parts -> entries_returns validate integer size decode (next parts) entries ->
+    entries_returns validate integer size decode (Entries_parts path next) entries
+| Entries_sized : forall text next entries,
+    entries_returns validate integer size decode (next (size text)) entries ->
+    entries_returns validate integer size decode (Entries_length text next) entries
+| Entries_parsed : forall text next entries,
+    entries_returns validate integer size decode (next (integer text)) entries ->
+    entries_returns validate integer size decode (Entries_integer text next) entries.
+
+Definition checked_entry split contains size item :=
+  path_returns split contains (parts_start (path item)) (split (path item)) /\
+  valid_mode (mode item) = true /\
+  match data item with None => True | Some bytes => PrimInt63.ltsb file_limit (size bytes) = false end.
+
+Lemma workspace_reverse_matches_rev : forall A (values : list A), reverse values = List.rev values.
+Proof.
+  assert (forall A (values before : list A),
+    reverse_acc values before = (List.rev values ++ before)%list) as Acc.
+  { intros A values. induction values as [|head rest IH]; intros before; cbn; [reflexivity|].
+    rewrite IH. now rewrite <- app_assoc. }
+  intros. unfold reverse. rewrite Acc. apply app_nil_r.
+Qed.
+
+Section EntryInvariants.
+Context (split : string -> list string) (contains : string -> bool)
+  (integer size : string -> PrimInt63.int) (decode : string -> list string -> Prop).
+Local Notation returns := (entries_returns
+  (fun path parts => path_returns split contains (parts_start path) parts) integer size decode).
+Local Notation checked := (checked_entry split contains size).
+
+Lemma entries_walk_preserves_validation : forall fields seen count total before entries,
+  Forall checked before -> returns (entries_walk fields seen count total before) entries ->
+  Forall checked entries.
+Proof.
+  fix IH 1. intros fields seen count total before entries Before Run.
+  destruct fields as [|p [|permissions [|kind [|bytes rest]]]]; cbn [entries_walk] in Run;
+    try solve [inversion Run].
+  - inversion Run; subst. rewrite workspace_reverse_matches_rev. now apply Forall_rev.
+  - inversion Run; subst.
+    match goal with P : path_returns _ _ _ _ |- _ =>
+      pose proof (accepted_workspace_path_is_clean _ _ _ _ P) as Clean;
+      destruct Clean as [_ [_ [Parts _]]]; subst;
+      assert (path_returns split contains (parts_start p) (split p)) as Path by assumption end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:Count; [inversion H|] end.
+    match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:File; [inversion H|] end.
+    match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:Total; [inversion H|] end.
+    match goal with H : returns (Entries_integer _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:Mode; [inversion H|] end.
+    apply negb_false_iff in Mode.
+    destruct (String.eqb kind "file") eqn:FileKind.
+    + match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+      eapply IH; [|eassumption]. constructor; [|exact Before]. unfold checked_entry; cbn. auto.
+    + match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+        destruct guard eqn:Directory; [|inversion H] end.
+      eapply IH; [|eassumption]. constructor; [|exact Before]. unfold checked_entry; cbn. auto.
+Qed.
+
+Theorem accepted_entries_have_validated_paths_modes_and_file_sizes : forall text entries,
+  returns (entries_start text) entries -> Forall checked entries.
+Proof.
+  intros text entries Run. unfold entries_start in Run. inversion Run; subst.
+  match goal with H : returns (match ?fields with _ => _ end) _ |- _ =>
+    destruct fields as [|version fields]; [inversion H|] end.
+  match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+    destruct guard; [|inversion H] end.
+  eapply entries_walk_preserves_validation; [constructor|eassumption].
+Qed.
+Lemma entries_walk_preserves_unique_paths : forall fields seen count total before entries,
+  seen = List.map path before -> NoDup seen ->
+  returns (entries_walk fields seen count total before) entries ->
+  NoDup (List.map path entries).
+Proof.
+  fix IH 1. intros fields seen count total before entries Seen Unique Run.
+  destruct fields as [|p [|permissions [|kind [|bytes rest]]]]; cbn [entries_walk] in Run;
+    try solve [inversion Run].
+  - inversion Run; subst. rewrite workspace_reverse_matches_rev, map_rev.
+    apply NoDup_rev. assumption.
+  - inversion Run; subst.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:Count; [inversion H|] end.
+    apply orb_false_iff in Count. destruct Count as [Absent _].
+    assert (~ In p (List.map path before)) as Fresh.
+    { intros Member. assert (existsb (String.eqb p) (List.map path before) = true) as Found.
+      { apply existsb_exists. exists p. split; [exact Member|apply String.eqb_refl]. }
+      congruence. }
+    match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard; [inversion H|] end.
+    match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard; [inversion H|] end.
+    match goal with H : returns (Entries_integer _ _) _ |- _ => inversion H; subst; clear H end.
+    match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+      destruct guard; [inversion H|] end.
+    destruct (String.eqb kind "file").
+    + match goal with H : returns (Entries_length _ _) _ |- _ => inversion H; subst; clear H end.
+      eapply IH with (seen := p :: List.map path before)
+        (before := Entry p (integer permissions) (Some bytes) :: before);
+        [reflexivity|constructor; assumption|eassumption].
+    + match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+        destruct guard; [|inversion H] end.
+      eapply IH with (seen := p :: List.map path before)
+        (before := Entry p (integer permissions) None :: before);
+        [reflexivity|constructor; assumption|eassumption].
+Qed.
+
+Theorem accepted_entries_have_unique_paths : forall text entries,
+  returns (entries_start text) entries -> NoDup (List.map path entries).
+Proof.
+  intros text entries Run. unfold entries_start in Run. inversion Run; subst.
+  match goal with H : returns (match ?fields with _ => _ end) _ |- _ =>
+    destruct fields as [|version fields]; [inversion H|] end.
+  match goal with H : returns (if ?guard then _ else _) _ |- _ =>
+    destruct guard; [|inversion H] end.
+  eapply entries_walk_preserves_unique_paths with (seen := []) (before := []);
+    [reflexivity|constructor|eassumption].
+Qed.
+End EntryInvariants.

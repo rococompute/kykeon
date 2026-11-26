@@ -43,7 +43,15 @@ INVARIANT_PROPERTIES = {
         "restricted_egress_monotone", "empty_egress_policy_is_unrestricted",
     },
     "kernel_transport": {"datagram_send_requires_authorization", "denied_datagram_never_reaches_send"},
-    "workspace_protocol": {"accepted_workspace_path_is_clean"},
+    "workspace_protocol": {
+        "accepted_workspace_path_is_clean", "decoded_number_respects_frame_limit",
+        "decoder_start_respects_field_limit", "decoder_runs_count_fields", "nonempty_decoder_run_cannot_cycle",
+        "accepted_entries_have_validated_paths_modes_and_file_sizes", "accepted_entries_have_unique_paths",
+    },
+    "vfs_path": {
+        "normalized_components_are_clean", "normalization_preserves_clean_components",
+        "component_normalization_is_idempotent", "component_normalization_never_grows",
+    },
     "kernel_network": {
         "tcp_connect_requires_authorization", "denied_tcp_connect_never_reaches_connection",
         "denied_tcp_connect_only_logs_and_returns_eacces",

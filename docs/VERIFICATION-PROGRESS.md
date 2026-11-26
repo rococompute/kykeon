@@ -149,3 +149,89 @@ not claimed as Linux conformance. A separate behavioral correction and its
 required property are still needed. Signal frame round trips, single-reaping
 and futex wake bounds are also outstanding. Shared checked arithmetic (S5)
 remains the prerequisite for broad ELF and memory-range proofs (A7/A8).
+
+
+## Third pass: workspace entries and VFS components
+
+The remaining generator work through boot-services publication was merged and
+pushed first: Kykeon `76099f9` on `main` and Soma `403c7a84cb` on `gradual`.
+The separate `verification-plan` worktree's untracked planning document still
+matches the preserved plan exactly; that worktree remains untouched.
+
+This pass adds checked general properties for A4/A5 and partial S6 progress:
+
+- Successful wire-number reads satisfy the actual nonnegative/frame-size
+  comparisons. Starting a decoder also enforces the field-count comparison.
+- Each successful decoder transition appends exactly one field and preserves
+  its input. Any finite run counts fields exactly and a nonempty run cannot
+  return to its initial decoder state.
+- In every finite successful workspace entry interpretation, every emitted
+  entry's path has passed the existing path validator, its mode passes the
+  permissions policy, and every file passes the file-size comparison. Emitted
+  paths are unique across the whole result, including mixed files/directories.
+- VFS component normalization removes empty, dot and parent components;
+  preserves already clean components; is idempotent on component lists; and
+  never grows their count. The production `normalize` uses exactly that
+  component pipeline before joining with the leading slash.
+
+The workspace interpretation uses the actual action constructors and stable
+callback replies, with an arbitrary successful decoder relation and the
+existing path action relation. It adds no law or axiom about byte decoding,
+lengths, NUL scans or delimiter splitting. As before, native exceptions and
+failed executions are outside a successful-trace theorem.
+
+Limits of this pass: component-list idempotence is not yet string-level
+normalization idempotence without a proved splitter law. Native components
+might contain a slash; this proof does not rule that out. Decoder field
+accounting excludes cycles but is not yet a machine-word remaining-counter
+termination bound. Overall frame-byte rejection, total workspace size,
+entry-count histories, overflow safety and encoding round trips remain open.
+
+
+The new recursive proof relations exposed an independent Soma fingerprint
+bug: inductive self references encoded absolute dependency traversal depth.
+Adding an unrelated proof relation could therefore alter an existing theorem's
+contract and witness. A small regression reproduces that on the previous
+compiler. Soma `d5eb7950a9` fixes the encoding to use relative block distance,
+with the explicit hash-domain version change to `soma-hash 2`. The original
+hash/cache/assumption-sensitivity suite and the new addition/removal regression
+pass. This changes stored fingerprints once; it does not change checked terms
+or native runtime code. All registered receipts are rechecked, rather than
+rewriting their old hash strings.
+
+Under that same new format, cold before/after checks show all 52 previously
+required contracts and witnesses in workspace protocol and VFS paths are
+unchanged by the proof additions. Twenty new checked theorems/lemmas add ten
+mandatory invariants: 35 are now classified across ten modules. No trusted
+assumption was added; these two modules retain only the existing primitive
+integer type. All production implementation sources, native bindings, frozen
+oracles and runtime assertions remain unchanged.
+
+Validation:
+
+- All 19 theorem-removal checks pass before publication, including each new
+  invariant and the previously covered modules. Dependent lemma references are
+  renamed too, so rejection comes from the named gate, not a broken proof.
+- Native and bytecode each pass 145,368 VFS path cases, including live namespace
+  tables, targets, clock scope, exception identity, Weak windows and exact
+  factory allocation checks.
+- Native and bytecode each pass 315,658 workspace frame/path/entry/wire/limit
+  and ordered-fault comparisons, retaining the existing 16/64 MiB allocation
+  assertions and unchanged frozen references.
+
+- All 368 registered modules were re-extracted and proof/assumption-audited
+  under hash format 2. Isolated output directories publish only after complete
+  byte authentication and agreement on shared products. Five legacy facades
+  needed their authenticated producer outputs seeded into those directories;
+  the source/proof checks themselves were not weakened.
+- All 4,117 runtime product entries (`.ml`, `.mli`, `.assembly`, `.rendered`)
+  match the before-version-transition baselines exactly, and all 368 assumption
+  sets are unchanged. Fifty-five fingerprint manifest entries are refreshed.
+- Full provenance audit passes: 368 receipts, 2,244 source hashes, 5,512 product
+  hashes and 3,041 required contracts; 1,134 production ML/Mli files, 2,649 unique
+  authenticated products and 55 compiler-owned assemblies. It still explicitly
+  reports `soma_only_generation_complete: false`; Python emitters remain.
+
+Logs are in ignored `build/verification-third-*` and sibling
+`.coordination/inductive-hash-*`. No guest image was rebuilt, installed or
+restarted, and no marketplace was changed.
