@@ -664,6 +664,10 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/workspace_root_runtime.mli
 /unikernel/lx/workspace_root_runtime_bindings.ml
 /unikernel/lx/workspace_root_runtime_native_*.manifest
+/unikernel/lx/workspace_public_facade.ml
+/unikernel/lx/workspace_public_facade.mli
+/unikernel/lx/workspace_public_facade_bindings.mli
+/unikernel/lx/soma_published_*.ml
 
 /unikernel/lx/kernel_ready_native.ml
 /unikernel/lx/kernel_ready_native.mli

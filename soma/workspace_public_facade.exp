@@ -1,0 +1,2 @@
+(** This namespace declares publication only; policy proofs remain with their
+    existing workspace owners and required invariants. *)

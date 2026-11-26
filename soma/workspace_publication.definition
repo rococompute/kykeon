@@ -1,0 +1,49 @@
+(** Typed publication of the existing workspace providers. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import workspace_public_primitives workspace_root_native workspace_protocol.
+Local Abbreviation strings := (list string).
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation exchange_ops := (exchange_fields workspace_public_primitives.t stack flow Native.text_buffer).
+Local Abbreviation control_ops := (operations workspace_public_primitives.t mutex).
+OCaml Native Reexport Source public_entry := workspace_protocol.entry As "entry" From "Workspace_protocol.entry".
+OCaml Native Reexport Record public_t := workspace_public_primitives.t As "t".
+OCaml Native External Value limit_value : word := "Workspace_protocol.frame_limit".
+OCaml Native External Value put_value : Native.text_buffer->word->unit := "Workspace_protocol.put_wire_int".
+OCaml Native External Value encode_value : strings->string := "Workspace_protocol.encode_wire".
+OCaml Native External Value decode_value : string->strings := "Workspace_protocol.decode_wire".
+OCaml Native External Value parts_value : string->strings := "Workspace_protocol.parts".
+OCaml Native External Value entries_value : string->list workspace_root_native.wire_entry := "Workspace_protocol.entries".
+OCaml Native External Value guest_value : strings := "Workspace_apply.guest_only".
+OCaml Native External Value snapshot_value : string->promise string := "Workspace_root_runtime.snapshot".
+OCaml Native External Value apply_value : string->string->unit := "Workspace_root_runtime.apply".
+OCaml Native External Value exchange_ops_value : unit->exchange_ops := "Workspace_root_runtime.exchange_operations".
+OCaml Native External Value exchange_value : t->strings->promise strings := "Workspace_root_runtime.exchange".
+OCaml Native External Value assemble_value : (t->strings->promise strings)->(string->string->unit)->(string->promise string)->unit->control_ops := "Workspace_public_runtime.assemble_operations".
+OCaml Native External Value create_value : (unit->control_ops)->create_call := "Workspace_root_runtime.create_for".
+OCaml Native External Value call_value : (unit->control_ops)->t->strings->promise strings := "Workspace_root_runtime.call_for".
+OCaml Native External Value fetch_value : (unit->control_ops)->t->promise unit := "Workspace_root_runtime.fetch_for".
+OCaml Native External Value checkpoint_value : (unit->control_ops)->t->promise unit := "Workspace_root_runtime.checkpoint_for".
+OCaml Native Reexport Binding limit := limit_value.
+OCaml Native Reexport Binding put_int := put_value.
+OCaml Native Reexport Binding encode := encode_value.
+OCaml Native Reexport Binding decode := decode_value.
+OCaml Native Reexport Binding parts := parts_value.
+OCaml Native Reexport Binding entries := entries_value.
+OCaml Native Reexport Binding guest_only := guest_value.
+OCaml Native Reexport Binding snapshot := snapshot_value.
+OCaml Native Reexport Binding apply := apply_value.
+OCaml Native Reexport Binding exchange_operations := exchange_ops_value.
+OCaml Native Reexport Binding exchange := exchange_value.
+OCaml Native Static Initialize control_init : unit->control_ops := assemble_value With [exchange_value;apply_value;snapshot_value].
+OCaml Native Reexport Binding control_operations := control_init.
+OCaml Native Published Value control_shared : unit->control_ops := control_operations.
+OCaml Native Static Initialize create_init : create_call := create_value With [control_shared].
+OCaml Native Reexport Binding create := create_init.
+OCaml Native Static Initialize call_init : t->strings->promise strings := call_value With [control_shared].
+OCaml Native Reexport Binding call := call_init.
+OCaml Native Static Initialize fetch_init : t->promise unit := fetch_value With [control_shared].
+OCaml Native Reexport Binding fetch := fetch_init.
+OCaml Native Static Initialize checkpoint_init : t->promise unit := checkpoint_value With [control_shared].
+OCaml Native Reexport Binding checkpoint := checkpoint_init.

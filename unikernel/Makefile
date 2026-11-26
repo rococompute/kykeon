@@ -200,6 +200,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module workspace_protocol
 	python3 ../soma/generate-allocator.py --module workspace_apply
 	python3 ../soma/generate-allocator.py --module workspace_root_runtime
+	python3 ../soma/generate-allocator.py --module workspace_public_facade
 	python3 ../soma/generate-allocator.py --module shell_transfer
 	python3 ../soma/generate-allocator.py --module tar_fields
 	python3 ../soma/generate-allocator.py --module tar_fields_native
@@ -918,6 +919,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module workspace_protocol
 	python3 ../soma/generate-allocator.py --module workspace_apply
 	python3 ../soma/generate-allocator.py --module workspace_root_runtime
+	python3 ../soma/generate-allocator.py --module workspace_public_facade
 	python3 ../soma/generate-allocator.py --module kernel_runtime
 	python3 ../soma/generate-allocator.py --module elf_segments
 	python3 ../soma/generate-allocator.py --module elf_stack
@@ -2027,8 +2029,11 @@ lx/elf_layout.mli: lx/elf_layout.ml
 lx/workspace_root_runtime.ml: ../soma/workspace_protocol_primitives.definition ../soma/workspace_snapshot_primitives.definition ../soma/workspace_apply_native.definition ../soma/workspace_control_primitives.definition ../soma/workspace_root_runtime.soma ../soma/workspace_root_runtime.exp ../soma/workspace_root_native.definition ../soma/vfs_storage_native.definition ../soma/workspace_public_primitives.definition ../soma/workspace_exchange_native.definition ../soma/generate-allocator.py lx/workspace_protocol.mli lx/workspace_public_runtime.mli lx/workspace_snapshot.mli lx/workspace_apply.mli lx/workspace_exchange.mli lx/workspace_control.mli
 	python3 ../soma/generate-allocator.py --module workspace_root_runtime
 
-lx/workspace_root_runtime.mli lx/workspace.ml: lx/workspace_root_runtime.ml
+lx/workspace_root_runtime.mli: lx/workspace_root_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module workspace_root_runtime
+
+lx/workspace.ml: ../soma/workspace_public_facade.soma ../soma/workspace_public_facade.exp ../soma/workspace_publication.definition ../soma/workspace_public_primitives.definition ../soma/workspace_root_native.definition ../soma/workspace_protocol.soma ../soma/workspace_protocol.exp ../soma/workspace_protocol_primitives.definition ../soma/workspace_exchange_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/workspace_root_runtime.mli lx/workspace_public_runtime.mli lx/workspace_protocol.mli
+	python3 ../soma/generate-allocator.py --module workspace_public_facade
 
 lx/workspace_public_runtime.ml: ../soma/workspace_public_runtime.soma ../soma/workspace_public_runtime.exp ../soma/workspace_public_primitives.definition ../soma/generate-allocator.py lx/workspace_control.mli
 	python3 ../soma/generate-allocator.py --module workspace_public_runtime

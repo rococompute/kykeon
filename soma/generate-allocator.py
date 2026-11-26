@@ -3494,6 +3494,15 @@ DEPENDENCIES = {"sed_public_types": ["shell_words", "sed_policy"],
                 "kernel_clone": ["kernel_policy"], "kernel_lifecycle": ["kernel_policy"], "kernel_descriptor": ["kernel_policy"], "kernel_signal": ["kernel_policy"], "kernel_socket": [], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy", "kernel_space"], "kernel_image": ["kernel_policy"]}
 
 
+MODULES["workspace_public_facade"] = ("workspace_public_facade", set(),
+    {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"})
+DEPENDENCIES["workspace_public_facade"] = ["workspace_protocol"]
+FOREIGN_SOURCES["workspace_public_facade"] = (
+    "workspace_public_primitives.definition", "workspace_exchange_native.definition",
+    "vfs_storage_native.definition", "workspace_root_native.definition",
+    "workspace_protocol_primitives.definition", "workspace_publication.definition")
+
+
 PUBLIC_RECORD_VIEWS = {
     "mem_public": ("allocator", "Allocator_policy", b"range", b"public_memory",
                    b"page round_up round_down lo hi free effects init total_free release "
@@ -3836,54 +3845,6 @@ def render_regex_root(destination, products):
             "let exec = Regex_root_runtime.public_exec_with\n"
             "let matches = Regex_root_runtime.public_matches\n"
             "let all = Regex_root_runtime.public_all\n").encode()
-
-
-def render_workspace_root(destination, products):
-    def checked_product(module, name):
-        receipt = json.loads((ROOT / "build" / f"soma-{module}.json").read_text())
-        for source, expected in receipt["source"].items():
-            if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != expected:
-                raise RuntimeError("Stale Workspace dependency: " + source)
-        path = destination / name
-        if not path.is_file():
-            path = ROOT / "unikernel/lx" / name
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != receipt["products"][name]:
-            raise RuntimeError("Workspace dependency provenance differs: " + name)
-        return data.decode()
-
-    manifest = products["workspace_root_runtime_native_owned.manifest"].decode().splitlines()
-    row = next(shlex.split(line) for line in manifest[1:]
-               if shlex.split(line)[0] == "workspace_public_primitives.t")
-    owner = Path(row[-2]).stem.capitalize()
-    layout = checked_product("workspace_public_runtime", "workspace_public_runtime.mli")
-    workspace = re.search(r"^type t = ({[^}]+})", products[row[-2]].decode(), re.MULTILINE)
-    if workspace is None or f"module Layout = {owner}\n" not in layout:
-        raise RuntimeError("Expected the checked public Workspace layout")
-    protocol = checked_product("workspace_protocol", "workspace_protocol.mli")
-    entry = re.search(r"^type entry = \w+ = ({[^}]+})", protocol, re.MULTILINE)
-    if entry is None:
-        raise RuntimeError("Expected the checked Workspace protocol entry")
-
-    return ("(* Generated from checked Workspace schemas and workspace_root_runtime.soma. *)\n"
-            f"type entry = Workspace_protocol.entry = {entry[1]}\n"
-            f"type t = Workspace_public_runtime.Layout.t = {workspace[1]}\n"
-            "let limit = Workspace_protocol.frame_limit\n"
-            "let put_int = Workspace_protocol.put_wire_int\n"
-            "let encode = Workspace_protocol.encode_wire\n"
-            "let decode = Workspace_protocol.decode_wire\n"
-            "let parts = Workspace_protocol.parts\n"
-            "let entries = Workspace_protocol.entries\n"
-            "let guest_only = Workspace_apply.guest_only\n"
-            "let snapshot = Workspace_root_runtime.snapshot\n"
-            "let apply = Workspace_root_runtime.apply\n"
-            "let exchange_operations = Workspace_root_runtime.exchange_operations\n"
-            "let exchange = Workspace_root_runtime.exchange\n"
-            "let control_operations = Workspace_public_runtime.assemble_operations exchange apply snapshot\n"
-            "let create = Workspace_root_runtime.create_for control_operations\n"
-            "let call = Workspace_root_runtime.call_for control_operations\n"
-            "let fetch = Workspace_root_runtime.fetch_for control_operations\n"
-            "let checkpoint = Workspace_root_runtime.checkpoint_for control_operations\n").encode()
 
 
 def render_search_root(destination, products):
@@ -4277,9 +4238,10 @@ def generate(destination, module="allocator"):
                                            ("native_algebraic.manifest", "soma-native-algebraic-v1"),
                                            ("native_enums.manifest", "soma-native-enums-v1"),
                                            ("native_record_aliases.manifest", "soma-native-record-aliases-v1"),
-                                           ("native_static_data.manifest", "soma-native-static-data-v1")):
+                                           ("native_static_data.manifest", "soma-native-static-data-v1"),
+                                           ("native_binding_initializers.manifest", "soma-native-binding-initializers-v1")):
                 manifest = native / manifest_name
-                if manifest_name in {"native_algebraic.manifest", "native_enums.manifest", "native_record_aliases.manifest", "native_static_data.manifest"} and not manifest.is_file():
+                if manifest_name in {"native_algebraic.manifest", "native_enums.manifest", "native_record_aliases.manifest", "native_static_data.manifest", "native_binding_initializers.manifest"} and not manifest.is_file():
                     continue
                 data = manifest.read_bytes()
                 lines = data.decode().splitlines()
@@ -4293,6 +4255,8 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Invalid generated native schema filename")
                     if manifest_name == "native_static_data.manifest" and not re.fullmatch(r"soma_data_[0-9a-f]{64}\.ml", filename):
                         raise RuntimeError("Invalid generated static data filename")
+                    if manifest_name == "native_binding_initializers.manifest" and not re.fullmatch(r"soma_published_[0-9a-f]{64}\.ml", filename):
+                        raise RuntimeError("Invalid generated initialized binding filename")
                     contents = (native / filename).read_bytes()
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native schema product provenance differs: " + symbol)
@@ -4440,8 +4404,16 @@ def generate(destination, module="allocator"):
             products["guest.ml"] = render_guest_root()
         if module == "search_public_root":
             products["search.ml"] = render_search_root(destination, products)
-        if module == "workspace_root_runtime":
-            products["workspace.ml"] = render_workspace_root(destination, products)
+        if module == "workspace_public_facade":
+            rows = [shlex.split(row) for row in products[module + "_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
+            if ([row[1] for row in rows] != ["workspace_publication"] * 2
+                    or [row[6] for row in rows] != ["entry", "t"]
+                    or len({row[4] for row in rows}) != 1):
+                raise RuntimeError("Unexpected checked Workspace public type namespace")
+            values = checked_namespace_artifact(products, module, "value_reexports", "workspace_publication",
+                ["limit", "put_int", "encode", "decode", "parts", "entries", "guest_only", "snapshot", "apply",
+                 "exchange_operations", "exchange", "control_operations", "create", "call", "fetch", "checkpoint"])
+            products["workspace.ml"] = products[rows[0][4]] + values
         if module == "sed_root_runtime":
             products["sed.ml"] = render_sed_root(destination, products)
         if module == "cmd_root_runtime":
@@ -4730,7 +4702,7 @@ def generate(destination, module="allocator"):
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
-                                 for pattern in ("soma_data_*.ml", "soma_variant_*.ml", "soma_owned_*.ml", "soma_callable_*.ml", "soma_algebraic_*.ml", "soma_enum_*.ml", "soma_record_*.ml", "*_bindings.ml")
+                                 for pattern in ("soma_published_*.ml", "soma_data_*.ml", "soma_variant_*.ml", "soma_owned_*.ml", "soma_callable_*.ml", "soma_algebraic_*.ml", "soma_enum_*.ml", "soma_record_*.ml", "*_bindings.ml")
                                  for path in destination.glob(pattern)})
         if native_modules:
             prepare_dune_project(destination.parent / "dune-project")

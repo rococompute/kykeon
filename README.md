@@ -253,3 +253,6 @@ describes the Source-owned boot argument publication and remaining Python emitte
 
 The [Pinbox binding validation record](docs/VALIDATION-2026-11-26-PINBOX-BINDINGS.md)
 covers its Source-owned aliases and the remaining facade composition work.
+
+The [Workspace publication record](docs/VALIDATION-2026-11-26-WORKSPACE-PUBLICATION.md)
+covers its complete Source-owned facade and exact public allocation checks.
