@@ -139,3 +139,5 @@ Definition entry_mode := mode.
 Definition entry_data := data.
 
 Definition main := (@step,untar,files_of,field,octal,next_block,@run_with,native_with,commands,entry_path,entry_mode,entry_data).
+
+OCaml Native Public Types main With [Type "entry" := entry].

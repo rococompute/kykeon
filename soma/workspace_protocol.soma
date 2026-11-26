@@ -186,3 +186,5 @@ Definition entries text := Native.Export (
 
 Definition main:=(@encode,@put_int,@decode_start,@decode_step,@number,parts_start,entries_start,entries_walk,
  frame_limit,field_limit,entry_limit,file_limit,total_limit,valid_mode,@reverse,invalid_component,native,put_wire_int,encode_wire,decode_wire,parts,entries_with,entries).
+
+OCaml Native Public Types main With [Type "entry" := entry].

@@ -4382,18 +4382,6 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Incomplete compiler-owned public implementation/interface")
                 products[product + ".ml"] = products[module + ".assembly"]
                 products[product + ".mli"] = products[module + ".assembly-interface"]
-        if module in {"workspace_protocol", "pinbox_archive"}:
-            # Native.entry may reserve the short name. Retain the public record labels.
-            data = b"string option" if module == "workspace_protocol" else b"string"
-            shape = (rb"^type (entry[0-9]*) = (\{ path : string; mode : Uint63\.t; data : "
-                     + data + rb" \})")
-            signature = re.search(shape, products[product + ".mli"], re.MULTILINE)
-            if signature is None:
-                raise RuntimeError(f"Missing checked entry representation for {module}")
-            name, record = signature.groups()
-            if name != b"entry":
-                for suffix in (".ml", ".mli"):
-                    products[product + suffix] += b"\ntype entry = " + name + b" = " + record + b"\n"
         # Shared execution code is compiler output, never a handwritten
         # project adapter. Bind it to the same checked product receipt.
         for support in ("soma_effect.ml", "soma_handles.ml", "soma_word64.ml", "float64.ml"):
