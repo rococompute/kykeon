@@ -4062,18 +4062,8 @@ def render_pinbox_root(destination, products):
         raise RuntimeError("Expected the checked Pinbox JSON, inbox and archive types")
     parameter, constructors = json_type.groups()
     constructors = re.sub(r"\bjson\b", "json_value", constructors.replace(parameter, "'a"))
-    bindings = products.pop("pinbox_root_runtime_bindings.ml").decode()
-    products.pop("pinbox_root_runtime_bindings.mli", None)
-    interface = products.pop("pinbox_root_runtime.mli").decode()
-    runtime = products.pop("pinbox_root_runtime.ml").decode()
-    return ("(* Generated from the checked Pinbox root and native provider schemas. *)\n"
-            "exception Failed of string\n"
-            "module Checked : sig\n" + interface + "\nend = struct\n"
-            "  module Pinbox_root_runtime_bindings = struct\n"
-            "    module Soma_handles = struct\n"
-            "      include Soma_handles\n"
-            "      exception Failed = Failed\n"
-            "    end\n" + bindings + "\n  end\n" + runtime + "\nend\n"
+    assembly = compiler_assembly(products, "pinbox_root_runtime").decode()
+    return (assembly +
             "module CP = Pinbox_command\n"
             "module WP = Pinbox_wait\n"
             "let state = CP.state\n"

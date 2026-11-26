@@ -345,3 +345,5 @@ Definition run_for (wait_native : wait_ops) (command_native : command_ops)
 Definition main :=
   (@failf,configuration_failed,parse_for,reply_for,json_for,@ok_or_fail,split_lines,
    command_for,@describe_for,wait_for,sleep_cell,run_for).
+
+OCaml Native Static Assembly main As "Checked" With [Exception "Failed" := failed].
