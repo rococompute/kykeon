@@ -35,3 +35,4 @@ Definition body := Native.Export (
  let assign_builtin := update_arguments assign_builtin in
  Native.Return (channel_effects,(channel_setter,(endpoints,(closed_channel,(starts,(drop,(is_name,(assign_parts,(is_assign,(natural_index,(api,(io_get,(set_var,(unset_var,(make_local,assign_builtin)))))))))))))))).
 Definition main := body.
+OCaml Native Assembly body As "(channel_effects, (channel_setter, ((channel, (read_fd, (write_fd, set_channel))), (closed_channel, (starts_with, (drop, (is_name, (assign_parts, (is_assign, (natural_index, (api_value_native, (io_get, (set_var, (unset_var, (make_local, assign_builtin)))))))))))))))".

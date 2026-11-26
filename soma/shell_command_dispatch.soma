@@ -299,3 +299,4 @@ Definition body := Native.Export (
         end
     end)).
 Definition main := body.
+OCaml Native Assembly body As "command_body".

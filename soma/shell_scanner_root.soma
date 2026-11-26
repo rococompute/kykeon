@@ -29,3 +29,4 @@ Definition body := Native.Export (
  let glob cwd pattern := glob_entry paths (lookup_factory tt) sorted cwd dot pattern in
  Native.Return (scanner,(close_paren,(close_brace,(ansi,(dollar,(tilde,(assignment,(encode,(display,(pattern,glob))))))))))).
 Definition main := body.
+OCaml Native Assembly body As "(scanner_api_native, (close_paren, (close_brace, (ansi_c, (scan_dollar, (tilde_prefix, (in_assignment, (encode, (display, (to_pattern, glob_paths))))))))))".

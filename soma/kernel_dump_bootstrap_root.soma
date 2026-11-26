@@ -10,3 +10,4 @@ Definition body := Native.Export (
  esr <- raw esr ;; far <- raw far ;; pc <- raw pc ;; sp <- raw sp ;;
  Native.Return (target logger read esr far pc sp)).
 Definition main := body.
+OCaml Native Assembly body As "dump".

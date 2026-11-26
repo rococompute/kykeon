@@ -10,6 +10,13 @@ import re
 BEGIN='(* BEGIN SOMA GENERATED KERNEL SYSCALL EFFECTS ASSEMBLY *)'
 END='(* END SOMA GENERATED KERNEL SYSCALL EFFECTS ASSEMBLY *)'
 
+def typed_identity_getter(code,target):
+    # Accept only the compiler's complete, type-preserving borrowed getter.
+    code=' '.join(code.split())
+    match=re.fullmatch(r'let \w+ : \(unit\) -> \((.+)\) = fun a0 -> '
+                      r'\(\(fun \(value : (.+)\) -> value\) '+re.escape(target)+r'\)',code)
+    return match is not None and match[1]==match[2]
+
 def boxed_source(source, component):
     if BEGIN not in source:
         return source
@@ -29,7 +36,7 @@ def boxed_source(source, component):
         marker='(* native kernel_syscall_effects_root_primitives.'+name+' *)'
         if root.count(marker)!=1:raise ValueError('expected unique native getter: '+name)
         code=root.split(marker,1)[1].split('\n\n',1)[0]
-        if not re.search(r'=\s*fun a0 -> '+re.escape(target)+r'\s*$',code):
+        if not (typed_identity_getter(code,target) or re.search(r'=\s*fun a0 -> '+re.escape(target)+r'\s*$',code)):
             raise ValueError('native getter target changed: '+name)
         uses=re.findall(r'Soma_effect.call_callback \(\(Obj.magic '+name+
           r'\), \(Obj.magic \(\)\)\)\), \(fun (\w+) ->',normalized)

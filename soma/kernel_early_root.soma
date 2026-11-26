@@ -29,3 +29,4 @@ Definition body := Native.Export (
  let trace := trace_entry tt in
  Native.Return (image,(signal,(trace,(clocks,(make_object,(owned,initial))))))).
 Definition main := body.
+OCaml Native Assembly body As "(image_memory, (signal_memory, (trace, (((mono_ns, real_s), sleep_ns), (mkobj, (process_owned, { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscalls; action_hook; init_exit; init_exit_u; init_pid }))))))".

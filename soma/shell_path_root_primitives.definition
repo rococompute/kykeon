@@ -54,6 +54,6 @@ OCaml Native External Defaulted Function resolve : string -> string -> vfs_stora
 OCaml Native Callable parent_call := forall(cwd:string), string -> vfs_storage_native.node * string.
 OCaml Native External Defaulted Function parent : string -> string -> vfs_storage_native.node * string := "Vfs.parent" Using parent_call.
 OCaml Native Callable file_call Optional mode := forall(mode:option word), string -> vfs_storage_native.node.
-OCaml Native External Defaulted Function new_file : string -> vfs_storage_native.node := "Vfs.new_file" Using file_call.
+OCaml Native External Eta Function new_file : string -> vfs_storage_native.node := "Vfs.new_file" Using file_call.
 OCaml Native Callable canonical_call := shell_io_native.io -> forall(missing:word), string -> option string.
 OCaml Native Callable relative_call := forall(base:string), string -> string.

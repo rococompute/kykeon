@@ -5,3 +5,4 @@ Definition body := Native.Export(Native.Bind(Native.Call_callback bind_entries t
  Native.Bind(Native.Call_callback command tt)(fun command=>
  Native.Bind(Native.Call_callback script tt)(fun script=>Native.Return(bind command script))))).
 Definition main := body.
+OCaml Native Assembly body As "(command, run_script)".

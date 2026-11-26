@@ -3,3 +3,4 @@ From Soma Require Import Native.
 Import shell_arithmetic_io_root_primitives.
 Definition body := Native.Export(Native.Call_callback prepared tt).
 Definition main := body.
+OCaml Native Assembly body As "arith_io".

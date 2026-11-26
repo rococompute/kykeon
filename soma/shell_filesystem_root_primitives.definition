@@ -70,6 +70,6 @@ OCaml Native External Value absolute_value : absolute_value_type := "abs".
 Local Definition read_path_type : Type := ltac:(let typ := eval unfold patch_signature in patch_signature in argument_type typ 2).
 OCaml Native External Value read_path : read_path_type := "read_path".
 OCaml Native External Value write_path : shell_path_provider_primitives.public_write := "write_path".
-OCaml Native External Defaulted Function patch_write : shell_io_native.io -> string -> string -> promise unit := "write_path" Using shell_path_provider_primitives.public_write.
+OCaml Native External Eta Function patch_write : shell_io_native.io -> string -> string -> promise unit := "write_path" Using shell_path_provider_primitives.public_write.
 OCaml Native External Value borrow_parent : Native.callback unit (string -> string -> vfs_storage_native.node * string) -> unit -> string -> string -> vfs_storage_native.node * string := "Fun.id".
 OCaml Native External Value borrow_patch_write : Native.callback unit (shell_io_native.io -> string -> string -> promise unit) -> unit -> shell_io_native.io -> string -> string -> promise unit := "Fun.id".

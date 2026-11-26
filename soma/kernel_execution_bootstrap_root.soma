@@ -17,3 +17,4 @@ Definition body := Native.Export (
  let execute := exec_entry (PrimInt63.sub 0%uint63 unsupported) in
  Native.Return (builtin,(search,(find,(spawn,execute))))).
 Definition main := body.
+OCaml Native Assembly body As "(builtin_of_node, (exec_search_effects, (find_exec, (spawn_thread_ref, do_execve_ref))))".

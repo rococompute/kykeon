@@ -68,3 +68,4 @@ Definition body := Native.Export (
  let spawn := spawn_entry effects configuration in
  Native.Return (configuration,(effects,(run,spawn)))).
 Definition main := body.
+OCaml Native Assembly body As "(runtime_config, (runtime_effects, (run, spawn_thread)))".

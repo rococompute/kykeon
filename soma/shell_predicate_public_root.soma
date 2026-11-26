@@ -9,3 +9,4 @@ Definition body := Native.Export (
  native <- raw identity_native ;; effects <- raw identity_effects ;;
  Native.Call_callback invoke (reborrow target,(native,effects))).
 Definition main := body.
+OCaml Native Assembly body As "test_eval".

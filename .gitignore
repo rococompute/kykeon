@@ -1101,5 +1101,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_public_ret_root.rendered
 /unikernel/lx/kernel_public_includes_root_*.rendered
 /unikernel/lx/soma_values_*.exports
+/unikernel/lx/*.assembly
 /unikernel/lx/kernel_logger_root.rendered
 /unikernel/lx/kernel_log_source_root.rendered

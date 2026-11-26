@@ -32,3 +32,4 @@ Definition body := Native.Export (
  let '(add,(remove,length)) := maps_entry release in
  Native.Return (io,(intrinsics,(filesystem,(configure,(add,(remove,length))))))).
 Definition main := body.
+OCaml Native Assembly body As "(sysio_effects, (filesystem_native, (filesystem_effects, (filesystem_configure, (add_map, (remove_range, map_len_at))))))".

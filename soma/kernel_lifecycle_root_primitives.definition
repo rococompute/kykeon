@@ -48,9 +48,9 @@ Local Definition counter_type : Type := ltac:(let typ := eval unfold creation_fa
 OCaml Native External Value counter : counter_type := "next_pid".
 Local Definition signals_type : Type := ltac:(let typ := eval unfold creation_factory_type in creation_factory_type in argument_type typ 2).
 OCaml Native Callable signal_constructor Optional random := forall (random : option bool), PrimInt63.int -> Native.table PrimInt63.int string.
-OCaml Native External Defaulted Function signals : signals_type := "Hashtbl.create" Using signal_constructor.
+OCaml Native External Eta Function signals : signals_type := "Hashtbl.create" Using signal_constructor.
 Local Definition descriptors_type : Type := ltac:(let typ := eval unfold creation_factory_type in creation_factory_type in argument_type typ 3).
 OCaml Native Callable descriptor_constructor Optional random := forall (random : option bool), PrimInt63.int -> Native.table PrimInt63.int descriptor.
-OCaml Native External Defaulted Function descriptors : descriptors_type := "Hashtbl.create" Using descriptor_constructor.
+OCaml Native External Eta Function descriptors : descriptors_type := "Hashtbl.create" Using descriptor_constructor.
 OCaml Native External Value thread_equal : thread -> thread -> bool := "Stdlib.(==)".
 OCaml Native External Value process_equal : thread -> thread -> bool := "Stdlib.(==)".

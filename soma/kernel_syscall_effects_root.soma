@@ -155,3 +155,4 @@ Definition body := Native.Export (
  let unsupported_log := log_unsupported logger_unsupported in
  Native.Return (events,(deliver,(sigreturn,(pending,(read_address,(write_address,(network_data,(network,(processes,(signal_calls,(unsupported,(futex,(system,(path_log,unsupported_log))))))))))))))).
 Definition main := body.
+OCaml Native Assembly body As "(events_effects, (deliver, (sigreturn, (deliver_pending, (read_sockaddr, (write_sockaddr, (network_native, (network_effects, (process_call_effects, (signal_call_effects, (nsys, (futex_effects, (system_effects, (syscall_path_log, syscall_unsupported_log))))))))))))))".

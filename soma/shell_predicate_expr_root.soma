@@ -6,3 +6,4 @@ Import shell_predicate_expr_root_primitives.
 Definition body := Native.Export(Native.Bind(Native.Call_callback target tt)(fun target=>
  Native.Bind(Native.Call_callback intrinsic tt)(fun intrinsic=>Native.Return(target intrinsic)))).
 Definition main := body.
+OCaml Native Assembly body As "expr_eval".

@@ -64,3 +64,4 @@ Definition body := Native.Export (
  let builtin parent name argv env := builtin_entry effects parent (borrow_context 0%uint63) name argv env in
  Native.Return (effects,(spawn,(run,builtin)))).
 Definition main := body.
+OCaml Native Assembly body As "(program_effects, (spawn_program, (run_program, run_builtin)))".

@@ -66,3 +66,4 @@ Definition body := Native.Export (
  let launch := launch_entry clone sp_value tls_value in
  Native.Return (effects,(execute,(clone,launch)))).
 Definition main := body.
+OCaml Native Assembly body As "(exec_effects, (do_execve, (clone_effects, do_clone)))".

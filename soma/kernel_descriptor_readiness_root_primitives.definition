@@ -64,9 +64,9 @@ OCaml Native External Value mask : readiness_type -> kernel_objects_native.obj -
 OCaml Native External Value generation : readiness_type -> kernel_objects_native.obj -> word := "Kernel_ready.gen_of".
 OCaml Native External Value event : readiness_type -> kernel_objects_native.epi -> word := "Kernel_ready.epi_events".
 OCaml Native Callable deliverable_call := kernel_proc_layout_native.thread -> bool.
-OCaml Native External Defaulted Function deliverable : kernel_proc_layout_native.thread -> bool := "Kernel_wait_root.signal_reader" Using deliverable_call.
+OCaml Native External Eta Function deliverable : kernel_proc_layout_native.thread -> bool := "Kernel_wait_root.signal_reader" Using deliverable_call.
 OCaml Native Callable condition_wait_call Optional mutex := forall (mutex:option mutex), condition unit -> promise unit.
-OCaml Native External Defaulted Function await_change : condition unit -> promise unit := "Lwt_condition.wait" Using condition_wait_call.
+OCaml Native External Eta Function await_change : condition unit -> promise unit := "Lwt_condition.wait" Using condition_wait_call.
 Local Definition invalid_word_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 2).
 OCaml Native Assertion Factory invalid_word : unit -> invalid_word_type := 87 15.
 Local Definition invalid_unit_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 3).
@@ -74,4 +74,4 @@ OCaml Native Assertion Factory invalid_unit : unit -> invalid_unit_type := 87 40
 Local Definition invalid_argument_type : Type := ltac:(let typ := eval unfold descriptor_entry_signature in descriptor_entry_signature in argument_type typ 1).
 OCaml Native Assertion Function Factory invalid_argument : unit -> invalid_argument_type := 89 66.
 OCaml Native Callable tty_write_call := kernel_objects_native.terminal -> string -> unit.
-OCaml Native External Defaulted Function tty_write : kernel_objects_native.terminal -> string -> unit := "Tty.write" Using tty_write_call.
+OCaml Native External Eta Function tty_write : kernel_objects_native.terminal -> string -> unit := "Tty.write" Using tty_write_call.

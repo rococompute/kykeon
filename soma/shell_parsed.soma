@@ -234,3 +234,4 @@ Definition body := Native.Export (
       with_redirs false None rd stdin out (fun stdin out => k (stdin,out)))
     expand expand_all ((cap_set cap) io) (cap_with_status cap) (cap_allocate cap) (cap_append cap) (cap_contents cap) stdin out script))).
 Definition main := body.
+OCaml Native Assembly body As "run_parsed".

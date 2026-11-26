@@ -63,3 +63,4 @@ Definition body := Native.Export (
  Native.Return (images,(inside_value,((allocate,((frame,(page,release_high)),(ensure,child))),
    (remove_value,(image_effects,(image_operations,(mapping_state,(log_high,mapping_effects))))))))).
 Definition main := body.
+OCaml Native Assembly body As "(fixed_images, (in_resv, ((allocate_memory, ((hvm_frame, (hvm_page, hvm_release)), (ensure_hvm, make_cow_child))), (resv_remove, (image_effects, ((release_all, (leave_fixed, (drop_space, claim_fixed))), (mapping_state, (mapping_high_log, mapping_effects))))))))".

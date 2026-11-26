@@ -7,3 +7,4 @@ Definition body := Native.Export (
  Native.Bind (Native.Call_callback format tt) (fun format =>
  Native.Return (target parse format))))).
 Definition main := body.
+OCaml Native Assembly body As "arithmetic_evaluator".

@@ -27,3 +27,4 @@ Definition body := Native.Export (
  let '(read_path,write_path) := endpoints path_ops in
  Native.Return (absolute,(path_ops,(read_path,write_path)))).
 Definition main := body.
+OCaml Native Assembly body As "(abs, (path_io_native, (read_path, write_path)))".

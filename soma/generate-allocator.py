@@ -4265,21 +4265,12 @@ def render_textutil_root(destination, products):
               "  end in\n  Checked.public_frontend\n").encode()
 
 
-def render_shell_command(products, name="shell_command_dispatch", export="command_body"):
-    """Embed checked output mechanically; branch policy remains in Source."""
-    program = products.pop(name + ".ml").decode()
-    interface = products.pop(name + ".mli").decode()
-    bindings = products.pop(name + "_bindings.ml").decode()
-    products.pop(name + "_bindings.mli", None)
-    def indent(text, spaces):
-        return "".join(" " * spaces + line if line.strip() else line
-                       for line in text.splitlines(keepends=True))
-    return ("let " + export + " =\n"
-            "  let module Checked : sig\n" + indent(interface, 4) +
-            "\n  end = struct\n"
-            "    module " + name[:1].upper() + name[1:] + "_bindings = struct\n" + indent(bindings, 6) +
-            "\n    end\n" + indent(program, 4) +
-            "\n  end in\n  Checked.body\n").encode()
+def compiler_assembly(products, name):
+    """Copy the complete Source-declared assembly emitted by Soma, unchanged."""
+    fragment = products[name + ".assembly"]
+    for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
+        products.pop(name + suffix, None)
+    return fragment
 
 
 def render_shell_static_module(products, name, export=None, *, fields=None, types=()):
@@ -4341,6 +4332,41 @@ def generate(destination, module="allocator"):
             product + ".mli": banner + (native / "prog.mli").read_bytes(),
             product + ".ml": banner + (native / "prog.ml").read_bytes(),
         }
+        assembly_manifest = native / "native_assemblies.manifest"
+        if assembly_manifest.is_file():
+            data = assembly_manifest.read_bytes()
+            rows = data.decode().splitlines()
+            if rows[0] != "soma-native-assemblies-v1":
+                raise RuntimeError("Unknown Source assembly manifest")
+            seen = set()
+            for row in rows[1:]:
+                symbol, source, source_hash, filename, digest, program_hash, interface_hash, bindings_hash, layout_hash, contract = shlex.split(row)
+                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    raise RuntimeError("Source assembly provenance differs: " + symbol)
+                if filename != module + ".assembly" or filename in seen:
+                    raise RuntimeError("Invalid Source assembly filename: " + filename)
+                seen.add(filename)
+                if definitions.get(symbol, {}).get("contract") != contract:
+                    raise RuntimeError("Source assembly owner contract differs: " + symbol +
+                                       " manifest=" + contract + " report=" + str(definitions.get(symbol)))
+                for artifact, expected in [("prog.ml", program_hash), ("prog.mli", interface_hash), (binding_module[:1].lower() + binding_module[1:] + ".ml", bindings_hash)]:
+                    if hashlib.sha256((native / artifact).read_bytes()).hexdigest() != expected:
+                        raise RuntimeError("Source assembly input differs: " + artifact)
+                abi_rows = [shlex.split(line) for line in
+                            (native / "native_abi.manifest").read_text().splitlines()[1:]]
+                # ABI strings use OCaml's escaped newline spelling. Assembly
+                # identities contain checked identifiers and pattern structure only.
+                layouts = [identity.replace("\\n", "\n")
+                           for owner, namespace, captured_source, identity in abi_rows
+                           if owner == symbol and captured_source == source_hash and
+                           identity.startswith("native-local-assembly-v1\\n")]
+                if len(layouts) != 1 or hashlib.sha256(layouts[0].encode()).hexdigest() != layout_hash:
+                    raise RuntimeError("Source assembly layout differs: " + symbol)
+                contents = (native / filename).read_bytes()
+                if hashlib.sha256(contents).hexdigest() != digest:
+                    raise RuntimeError("Source assembly output differs: " + filename)
+                products[filename] = contents
+            products[module + "_native_assemblies.manifest"] = data
         if module == "pinbox_bid_runtime":
             products[product + ".ml"] += b"\nlet diff = diff_using native\n"
             products[product + ".mli"] += (
@@ -4583,9 +4609,9 @@ def generate(destination, module="allocator"):
                     raise RuntimeError(f"Missing extracted {owner} record alias")
                 products[output] = banner + aliases + extracted + b"\n" + view
         if module == 'shell_entry_body_root':
-            products['shell_entry_body_root.rendered'] = render_shell_command(products, 'shell_entry_body_root', 'script_body')
+            products['shell_entry_body_root.rendered'] = compiler_assembly(products, 'shell_entry_body_root')
         if module == 'shell_entry_binding_root':
-            products['shell_entry_binding_root.rendered'] = render_shell_command(products, 'shell_entry_binding_root', '(command, run_script)')
+            products['shell_entry_binding_root.rendered'] = compiler_assembly(products, 'shell_entry_binding_root')
         if module == 'shell_storage_types_root':
             manifest = products[product + '_native_algebraic_reexports.manifest'].decode().splitlines()
             if len(manifest) != 2:
@@ -4689,71 +4715,71 @@ def generate(destination, module="allocator"):
         if module == 'shell_dispatch_parse_root':
             products['shell_dispatch_parse_root.rendered'] = render_shell_static_module(products, 'shell_dispatch_parse_root', 'parse_tokens')
         if module == 'shell_dispatch_lookup_root':
-            products['shell_dispatch_lookup_root.rendered'] = render_shell_command(products, 'shell_dispatch_lookup_root', 'lookup_effects')
+            products['shell_dispatch_lookup_root.rendered'] = compiler_assembly(products, 'shell_dispatch_lookup_root')
         if module == 'shell_dispatch_external_root':
-            products['shell_dispatch_external_root.rendered'] = render_shell_command(products, 'shell_dispatch_external_root', 'external_')
+            products['shell_dispatch_external_root.rendered'] = compiler_assembly(products, 'shell_dispatch_external_root')
         if module == 'shell_entry_public_root':
-            products['shell_entry_public_root.rendered'] = render_shell_command(products, 'shell_entry_public_root', 'run')
+            products['shell_entry_public_root.rendered'] = compiler_assembly(products, 'shell_entry_public_root')
         if module == 'shell_predicate_public_root':
-            products['shell_predicate_public_root.rendered'] = render_shell_command(products, 'shell_predicate_public_root', 'test_eval')
+            products['shell_predicate_public_root.rendered'] = compiler_assembly(products, 'shell_predicate_public_root')
         if module == 'shell_predicate_expr_root':
-            products['shell_predicate_expr_root.rendered'] = render_shell_command(products, 'shell_predicate_expr_root', 'expr_eval')
+            products['shell_predicate_expr_root.rendered'] = compiler_assembly(products, 'shell_predicate_expr_root')
         if module == 'shell_predicate_with_root':
-            products['shell_predicate_with_root.rendered'] = render_shell_command(products, 'shell_predicate_with_root', 'test_eval_with')
+            products['shell_predicate_with_root.rendered'] = compiler_assembly(products, 'shell_predicate_with_root')
         if module == 'kernel_execution_bootstrap_root':
-            products['kernel_execution_bootstrap_root.rendered'] = render_shell_command(products, 'kernel_execution_bootstrap_root', '(builtin_of_node, (exec_search_effects, (find_exec, (spawn_thread_ref, do_execve_ref))))')
+            products['kernel_execution_bootstrap_root.rendered'] = compiler_assembly(products, 'kernel_execution_bootstrap_root')
         if module == 'kernel_dump_bootstrap_root':
-            products['kernel_dump_bootstrap_root.rendered'] = render_shell_command(products, 'kernel_dump_bootstrap_root', 'dump')
+            products['kernel_dump_bootstrap_root.rendered'] = compiler_assembly(products, 'kernel_dump_bootstrap_root')
         if module == 'kernel_startup_bootstrap_root':
-            products['kernel_startup_bootstrap_root.rendered'] = render_shell_command(products, 'kernel_startup_bootstrap_root', 'start_init')
+            products['kernel_startup_bootstrap_root.rendered'] = compiler_assembly(products, 'kernel_startup_bootstrap_root')
         if module == 'shell_arithmetic_tokens_root':
             products['shell_arithmetic_tokens_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_tokens_root', 'arith_tokens')
         if module == 'shell_arithmetic_evaluator_root':
-            products['shell_arithmetic_evaluator_root.rendered'] = render_shell_command(products, 'shell_arithmetic_evaluator_root', 'arithmetic_evaluator')
+            products['shell_arithmetic_evaluator_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_evaluator_root')
         if module == 'shell_arithmetic_public_root':
             products['shell_arithmetic_public_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_public_root', 'arith')
         if module == 'shell_arithmetic_io_root':
-            products['shell_arithmetic_io_root.rendered'] = render_shell_command(products, 'shell_arithmetic_io_root', 'arith_io')
+            products['shell_arithmetic_io_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_io_root')
         if module == 'shell_arithmetic_parameter_root':
             products['shell_arithmetic_parameter_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_parameter_root', 'parameter_value')
         if module == "kernel_early_root":
-            products["kernel_early_root.rendered"] = render_shell_command(products, "kernel_early_root", '(image_memory, (signal_memory, (trace, (((mono_ns, real_s), sleep_ns), (mkobj, (process_owned, { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscalls; action_hook; init_exit; init_exit_u; init_pid }))))))')
+            products["kernel_early_root.rendered"] = compiler_assembly(products, 'kernel_early_root')
         if module == "kernel_filesystem_root":
-            products["kernel_filesystem_root.rendered"] = render_shell_command(products, "kernel_filesystem_root", "(sysio_effects, (filesystem_native, (filesystem_effects, (filesystem_configure, (add_map, (remove_range, map_len_at))))))")
+            products["kernel_filesystem_root.rendered"] = compiler_assembly(products, 'kernel_filesystem_root')
         if module == "shell_path_root":
-            products["shell_path_root.rendered"] = render_shell_command(products, "shell_path_root", "(abs, (path_io_native, (read_path, write_path)))")
+            products["shell_path_root.rendered"] = compiler_assembly(products, 'shell_path_root')
         if module == "shell_filesystem_root":
-            products["shell_filesystem_root.rendered"] = render_shell_command(products, "shell_filesystem_root", '(patch_effects, (apply_patch, (perm_bits, (mode_effects, (apply_mode, (copy_effects, (copy_node, (path_core, (canonical, relative_to)))))))))')
+            products["shell_filesystem_root.rendered"] = compiler_assembly(products, 'shell_filesystem_root')
         if module == "kernel_descriptor_readiness_root":
-            products["kernel_descriptor_readiness_root.rendered"] = render_shell_command(products, "kernel_descriptor_readiness_root", '(reg, (set_reg, (u32, (s32, (process_fields, (get_fd, (close_descriptor_flow, (descriptor_effects_factory, (descriptor_effects, (fd_effects, (alloc_fd, (install_fd, (obj_open, (obj_close, (close_fd, (close_cloexec, (pipe_cap, (shared_maps, (shared_ranges, (shared_lookup, (sysio_mirror_effects, (shared_mirror_write, (readiness_effects, (poll_obj, (ready_mask, (gen_of, (epi_events, (deliverable, (wait_alive, (set_wait_interrupt, (wait_effects, (apply_abi_writes, (ts_ns, (write_ts, (uname_buf, tty_write)))))))))))))))))))))))))))))))))))')
+            products["kernel_descriptor_readiness_root.rendered"] = compiler_assembly(products, 'kernel_descriptor_readiness_root')
         if module == "kernel_syscall_effects_root":
-            products["kernel_syscall_effects_root.rendered"] = render_shell_command(products, "kernel_syscall_effects_root", '(events_effects, (deliver, (sigreturn, (deliver_pending, (read_sockaddr, (write_sockaddr, (network_native, (network_effects, (process_call_effects, (signal_call_effects, (nsys, (futex_effects, (system_effects, (syscall_path_log, syscall_unsupported_log))))))))))))))')
+            products["kernel_syscall_effects_root.rendered"] = compiler_assembly(products, 'kernel_syscall_effects_root')
         if module == "shell_command_runtime_root":
-            products["shell_command_runtime_root.rendered"] = render_shell_command(products, "shell_command_runtime_root", '(consumable, (runtime_input_empty, (runtime_external_native, (runtime_exit_view, (runtime_scope_native, (script_exit, (subshell, (runtime_top_native, (jj_for_git, (grok_wrapper, (lex, (command_name_native, (command_context_native, (clock_texts, (unset_builtin, (trap_builtin, (shift_builtin, (sleep_clock_effects, (lines_literals, (lines_text_effects, (fixed_tools, (source_command, (export_command, (set_command, (environment_command, (printenv_command, directory_command))))))))))))))))))))))))))')
+            products["shell_command_runtime_root.rendered"] = compiler_assembly(products, 'shell_command_runtime_root')
         if module == "shell_scanner_root":
-            products["shell_scanner_root.rendered"] = render_shell_command(products, "shell_scanner_root", '(scanner_api_native, (close_paren, (close_brace, (ansi_c, (scan_dollar, (tilde_prefix, (in_assignment, (encode, (display, (to_pattern, glob_paths))))))))))')
+            products["shell_scanner_root.rendered"] = compiler_assembly(products, 'shell_scanner_root')
         if module == "kernel_lifecycle_root":
-            products["kernel_lifecycle_root.rendered"] = render_shell_command(products, "kernel_lifecycle_root", '(futexes, (lifecycle_effects, (futex_wake, (thread_exit, (release_vfork, (proc_exit, (creation_stack, (creation_factory, (creation_effects, (new_proc, new_thread))))))))))')
+            products["kernel_lifecycle_root.rendered"] = compiler_assembly(products, 'kernel_lifecycle_root')
         if module == "shell_scope_root":
-            products["shell_scope_root.rendered"] = render_shell_command(products, "shell_scope_root", '(scope_canonical, (scope_native, (scope_environment_effects, (scope_path_factory, (scope_path_effects, scope_source_effects)))))')
+            products["shell_scope_root.rendered"] = compiler_assembly(products, 'shell_scope_root')
         if module == "kernel_image_mapping_root":
-            products["kernel_image_mapping_root.rendered"] = render_shell_command(products, "kernel_image_mapping_root", '(fixed_images, (in_resv, ((allocate_memory, ((hvm_frame, (hvm_page, hvm_release)), (ensure_hvm, make_cow_child))), (resv_remove, (image_effects, ((release_all, (leave_fixed, (drop_space, claim_fixed))), (mapping_state, (mapping_high_log, mapping_effects))))))))')
+            products["kernel_image_mapping_root.rendered"] = compiler_assembly(products, 'kernel_image_mapping_root')
         if module == "shell_state_root":
-            products["shell_state_root.rendered"] = render_shell_command(products, "shell_state_root", '(channel_effects, (channel_setter, ((channel, (read_fd, (write_fd, set_channel))), (closed_channel, (starts_with, (drop, (is_name, (assign_parts, (is_assign, (natural_index, (api_value_native, (io_get, (set_var, (unset_var, (make_local, assign_builtin)))))))))))))))')
+            products["shell_state_root.rendered"] = compiler_assembly(products, 'shell_state_root')
         if module == "kernel_io_root":
-            products["kernel_io_root.rendered"] = render_shell_command(products, "kernel_io_root", "(object_io_native, (io_source, (io_effects, (queue_transport_write, (transport_effects, (object_io_effects, (obj_read, (obj_write, sock_send))))))))")
+            products["kernel_io_root.rendered"] = compiler_assembly(products, 'kernel_io_root')
         if module == "kernel_exec_clone_root":
-            products["kernel_exec_clone_root.rendered"] = render_shell_command(products, "kernel_exec_clone_root", "(exec_effects, (do_execve, (clone_effects, do_clone)))")
+            products["kernel_exec_clone_root.rendered"] = compiler_assembly(products, 'kernel_exec_clone_root')
         if module == "kernel_program_root":
-            products["kernel_program_root.rendered"] = render_shell_command(products, "kernel_program_root", "(program_effects, (spawn_program, (run_program, run_builtin)))")
+            products["kernel_program_root.rendered"] = compiler_assembly(products, 'kernel_program_root')
         if module == "kernel_runtime_root":
-            products["kernel_runtime_root.rendered"] = render_shell_command(products, "kernel_runtime_root", "(runtime_config, (runtime_effects, (run, spawn_thread)))")
+            products["kernel_runtime_root.rendered"] = compiler_assembly(products, 'kernel_runtime_root')
         if module == "kernel_routing_root":
-            products["kernel_routing_root.rendered"] = render_shell_command(products, "kernel_routing_root", "(syscall_routes, syscall)")
+            products["kernel_routing_root.rendered"] = compiler_assembly(products, 'kernel_routing_root')
         if module == "shell_parsed":
-            products["shell_parsed.rendered"] = render_shell_command(products, "shell_parsed", "run_parsed")
+            products["shell_parsed.rendered"] = compiler_assembly(products, 'shell_parsed')
         if module == "shell_command_dispatch":
-            products["shell_command_dispatch.rendered"] = render_shell_command(products)
+            products["shell_command_dispatch.rendered"] = compiler_assembly(products, 'shell_command_dispatch')
         if module == "regex_root_runtime":
             products["regex.ml"] = render_regex_root(destination, products)
         if module == "textutil_root_runtime":
