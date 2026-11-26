@@ -84,8 +84,9 @@ required theorems include accepted-reservation bounds in signed integer order
 and regressions for addition/rounding overflow. `mmap` also rejects wrapped
 length rounding with EINVAL before issuing any effects.
 
-The first verification pass classifies 15 general properties across allocator,
-mapping, boot egress, UDP transport and workspace paths. Their receipts include
+Two verification passes classify 25 general properties across allocator,
+mapping, boot egress, UDP transport, workspace paths, TCP connection control,
+syscall selection/dispatch and pending signals. Their receipts include
 `invariants` and `invariant_count`, audited separately from other required
 properties. This classification is incremental; it does not certify all
 modules or all runtime/native behavior. `test-required-invariants.py` verifies

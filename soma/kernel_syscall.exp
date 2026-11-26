@@ -35,3 +35,32 @@ Proof.
   change ((if PrimInt63.ltsb 2%uint63 (arguments 0) then Sys_invalid_sigprocmask else Sys_sigprocmask) = Sys_invalid_sigprocmask).
   now rewrite H.
 Qed.
+
+(** Invariants. Absence is stated using the dispatcher's actual primitive
+    equality predicate; no extra integer equality axiom is trusted. *)
+Lemma lookup_absent_from_tree : forall tree number,
+  Forall (fun entry => PrimInt63.eqb number (fst entry) = false) (tree_entries tree) ->
+  lookup number tree = Entry_kind Sys_unknown.
+Proof.
+  induction tree as [|key entry low IHlow high IHhigh]; intros number Absent; [reflexivity|].
+  cbn [tree_entries] in Absent. apply Forall_app in Absent.
+  destruct Absent as [Low Rest]. inversion Rest as [|head tail Key High]; subst.
+  cbn [fst] in Key. cbn [lookup]. rewrite Key.
+  destruct (PrimInt63.ltsb number key); [apply IHlow|apply IHhigh]; assumption.
+Qed.
+
+Theorem unlisted_syscall_is_unknown : forall high_base arguments number,
+  Forall (fun entry => PrimInt63.eqb number (fst entry) = false) declared_entries ->
+  classify high_base arguments number = Sys_unknown.
+Proof.
+  intros high_base arguments number Absent. unfold classify.
+  rewrite (lookup_absent_from_tree table number); [reflexivity|].
+  now rewrite tree_exactly_declared.
+Qed.
+
+Theorem unknown_syscall_ignores_arguments : forall high_base first second number,
+  Forall (fun entry => PrimInt63.eqb number (fst entry) = false) declared_entries ->
+  classify high_base first number = classify high_base second number.
+Proof.
+  intros. now rewrite !unlisted_syscall_is_unknown by assumption.
+Qed.

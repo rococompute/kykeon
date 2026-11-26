@@ -79,8 +79,9 @@ installed or restarted for this proof pass, and no marketplace was changed.
 - A2: high-region addition/alignment, fixed high-map bounds, `mremap`, `munmap`
   and `brk` rounding/endpoint checks remain. This change addresses length rounding
   at `mmap` entry, not all mapping overflow or state invariants.
-- A3: TCP connection enforcement and a whole-network-effects coverage proof
-  remain. The UDP proof describes the Source action trace, not a verified native
+- A3: TCP authorization and destination preservation are now covered by the
+  second pass below. A whole-network-effects coverage proof remains. The TCP
+  and UDP proofs describe Source action traces, not a verified native
   interpreter, host network or prefix parser. Malformed configured rule parsing
   is also separate from malformed destination address rejection.
 - A4: absolute-path exclusion requires a proved splitter law; NUL absence
@@ -89,5 +90,62 @@ installed or restarted for this proof pass, and no marketplace was changed.
 - S1/S2: extend explicit invariant classification to the remaining modules as
   substantive proofs land. No global empty-set ban was imposed on modules that
   do not yet have these proofs.
-- S4/S5 and A5–A11 remain broad follow-up work. These local proofs do not establish
+- S4/S5 and A5–A11 remain broad follow-up work, with partial A9/A10 coverage
+  added below. These local proofs do not establish
   end-to-end verified unikernels or eliminate native C/OCaml/runtime trust.
+
+## Second pass: TCP, dispatch and pending signals
+
+The generator/type-export work and the first verification pass were merged and
+pushed to the defaults at Kykeon `1f98419` and Soma `5aee055dad`. The separate
+`verification-plan` worktree was checked again: its untracked planning document
+is byte-identical to the preserved copy here and was left untouched.
+
+Fourteen new checked theorems/lemmas add ten required invariants across four
+modules. Receipts now classify 25 required invariants across nine modules.
+No runtime implementation, native binding, frozen reference or assertion was
+changed, and no trusted assumption was added.
+
+| Target | New coverage |
+|---|---|
+| A3 TCP | Every finite `connect_socket` request trace reaching `Network_connect` includes a true authorization reply for the same destination address and port. After a false reply, the only reachable actions are denial logging and completion with `-EACCES`; there are no socket writes or connection requests in that suffix. |
+| A9 selection | For any dispatch tree, if every declared key's primitive equality test is false, lookup is unknown. Applying the exact-table theorem generalizes this to the actual syscall table for all input words and arbitrary argument functions. Unknown selection ignores arguments. |
+| A9 dispatch | Under that same absence premise, actual `dispatch_with` equals the process lookup, `unimplemented` and result callbacks, with no argument reads or file/network/mapping/other handler plan. The native reporting callback is not claimed to be effect-free. |
+| A10 signals | Selection skips any prefix whose deliverability predicates are false. An entirely blocked pending queue produces no action. A selected signal belongs to the pending list, satisfies the current deliverability predicate, and is excluded from the updated queue by the existing removal policy. SIGKILL is deliverable for every mask. |
+| S1/S2 gates | All ten invariants are mandatory and separately classified in receipts. Four added deletion checks extend the existing gate test to all nine classified modules. Renaming a required theorem also updates dependent references, so rejection must come from the publication gate rather than a broken later proof. Previously published products must remain untouched. |
+
+The syscall absence premise deliberately uses `PrimInt63.eqb`, exactly as the
+dispatcher does. It does not assume a new correspondence axiom between that
+primitive and propositional equality. The TCP trace covers the action subset
+reachable from `connect_socket`, through the blocking/nonblocking result;
+connection completion callbacks and detached read pumps are separate executions.
+Neither this trace nor the UDP trace verifies native network effects or the
+host's enforcement.
+
+Validation:
+
+- All 41 runtime product hashes and all 61 existing required proof
+  contracts/witnesses across the four modules are unchanged. Their assumption
+  sets remain exactly the existing primitive integer type. Three dependent
+  syscall provider/root receipts were refreshed with unchanged products,
+  contracts and assumptions.
+- All nine required-invariant deletion checks pass before publication.
+- Native and bytecode each pass 176,545 network comparisons/contracts, 21,128
+  signal traces plus live pending/owner and exception identity checks, 90,785
+  syscall selections/ordered argument cases, and 70,212 actual syscall route,
+  provider/fault/promise cases.
+- The full production provenance audit passes: 365 receipts, 2,208 Source
+  hashes, 5,442 product hashes and 3,031 required local contracts. This still
+  does not establish exclusive Soma generation; the remaining Python emitters
+  are unchanged by this proof pass.
+
+Logs are in ignored `build/verification-second-*.log`. No guest image was
+rebuilt, installed or restarted, and no marketplace was changed.
+
+The signal review confirmed an A10 gap with a checked temporary theorem:
+`signal_deliverable 262144 19 = false`. Unlike SIGKILL, SIGSTOP is not currently
+exempted from masking by this policy. That behavior is unchanged here and is
+not claimed as Linux conformance. A separate behavioral correction and its
+required property are still needed. Signal frame round trips, single-reaping
+and futex wake bounds are also outstanding. Shared checked arithmetic (S5)
+remains the prerequisite for broad ELF and memory-range proofs (A7/A8).

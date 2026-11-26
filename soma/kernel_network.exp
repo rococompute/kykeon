@@ -153,3 +153,158 @@ Theorem native_detach_maps_to_unit_inside_its_callback : forall pending next,
    (fun _ => Native.Return (Native.Continue next))).
 Proof. reflexivity. Qed.
 End NativeExecutorContracts.
+
+(** Invariants. A finite request trace for the complete action subset reachable
+    from connect_socket, through connection_result. Primitive replies are
+    arbitrary. The completion callback and detached read pump execute separately
+    and are not stepped by this relation. *)
+Section ConnectionAuthorization.
+Context {P O K B F N Q S : Type}.
+Local Notation action := (@network_action P O K B F N Q S).
+Inductive connection_trace : action -> list (string * PrimInt63.int * bool) -> action -> Prop :=
+| Connection_trace_here : forall current, connection_trace current [] current
+| Connection_trace_state : forall socket next state checks final,
+    connection_trace (next state) checks final ->
+    connection_trace (Network_state socket next) checks final
+| Connection_trace_stack : forall next network checks final,
+    connection_trace (next network) checks final ->
+    connection_trace (Network_stack next) checks final
+| Connection_trace_allowed : forall ip port next allowed checks final,
+    connection_trace (next allowed) checks final ->
+    connection_trace (Network_allowed ip port next) ((ip,port,allowed)::checks) final
+| Connection_trace_set : forall socket field value next checks final,
+    connection_trace next checks final ->
+    connection_trace (Network_set socket field value next) checks final
+| Connection_trace_peer : forall socket peer next checks final,
+    connection_trace next checks final ->
+    connection_trace (Network_peer socket peer next) checks final
+| Connection_trace_trace : forall next trace checks final,
+    connection_trace (next trace) checks final ->
+    connection_trace (Network_trace next) checks final
+| Connection_trace_log : forall process ip port next checks final,
+    connection_trace next checks final ->
+    connection_trace (Network_log_connect process ip port next) checks final
+| Connection_trace_denied : forall process ip port next checks final,
+    connection_trace next checks final ->
+    connection_trace (Network_denied process ip port next) checks final
+| Connection_trace_connect : forall network ip port handler next promise checks final,
+    connection_trace (next promise) checks final ->
+    connection_trace (Network_connect network ip port handler next) checks final
+| Connection_trace_detach : forall promise next checks final,
+    connection_trace next checks final ->
+    connection_trace (Network_detach promise next) checks final.
+
+Lemma completed_connection_trace : forall result checks final,
+  connection_trace (Network_done result) checks final ->
+  checks = [] /\ final = Network_done result.
+Proof. intros result checks final Trace. inversion Trace; auto. Qed.
+
+Lemma completed_connection_cannot_connect : forall result checks network ip port handler next,
+  ~ connection_trace (Network_done result) checks (Network_connect network ip port handler next).
+Proof.
+  intros result checks network ip port handler next Trace.
+  apply completed_connection_trace in Trace. destruct Trace as [_ Impossible]. discriminate.
+Qed.
+
+Theorem tcp_connect_requires_authorization :
+  forall process flags socket ip port checks network sent_ip sent_port handler next,
+  connection_trace (connect_socket process flags socket ip port) checks
+    (Network_connect network sent_ip sent_port handler next) ->
+  exists later, checks = (ip,port,true)::later /\ sent_ip = ip /\ sent_port = port.
+Proof.
+  intros process flags socket ip port checks network sent_ip sent_port handler next Trace.
+  unfold connect_socket in Trace. inversion Trace; subst.
+  match goal with
+  | H : connection_trace (if eq (socket_type ?state) _ then _ else _) _ _ |- _ =>
+      destruct (eq (socket_type state) 2%uint63) eqn:Kind
+  end.
+  - match goal with H : connection_trace (Network_peer _ _ _) _ _ |- _ => inversion H; subst end.
+    exfalso. eapply completed_connection_cannot_connect; eassumption.
+  - match goal with
+    | H : connection_trace (match socket_flow ?state with _ => _ end) _ _ |- _ =>
+        destruct (socket_flow state) as [flow|] eqn:Flow
+    end.
+    + exfalso. eapply completed_connection_cannot_connect; eassumption.
+    + match goal with
+      | H : connection_trace (if socket_connecting ?state then _ else _) _ _ |- _ =>
+          destruct (socket_connecting state) eqn:Connecting
+      end.
+      * exfalso. eapply completed_connection_cannot_connect; eassumption.
+      * match goal with H : connection_trace (Network_stack _) _ _ |- _ => inversion H; subst end.
+        match goal with
+        | H : connection_trace (match ?stack with _ => _ end) _ _ |- _ => destruct stack as [stack|]
+        end.
+        -- match goal with H : connection_trace (Network_allowed _ _ _) _ _ |- _ => inversion H; subst end.
+           match goal with
+           | H : connection_trace (if ?allowed then _ else _) _ _ |- _ => destruct allowed
+           end.
+           ++ eexists. split; [reflexivity|].
+              repeat match goal with
+              | H : connection_trace (begin_connection _ _ _ _ _ _) _ _ |- _ => unfold begin_connection in H
+              | H : connection_trace (Network_set _ _ _ _) _ _ |- _ => inversion H; subst; clear H
+              | H : connection_trace (Network_peer _ _ _) _ _ |- _ => inversion H; subst; clear H
+              | H : connection_trace (Network_trace _) _ _ |- _ => inversion H; subst; clear H
+              | H : connection_trace (if ?trace then _ else _) _ _ |- _ => destruct trace
+              | H : connection_trace (Network_log_connect _ _ _ _) _ _ |- _ => inversion H; subst; clear H
+              | H : connection_trace (Network_connect _ _ _ _ _) _ _ |- _ => inversion H; subst; clear H
+              | H : connection_trace (connection_result _ _) _ _ |- _ => unfold connection_result in H
+              | H : connection_trace (Network_detach _ _) _ _ |- _ => inversion H; subst; clear H
+              end; try (split; reflexivity).
+              all: exfalso; eapply completed_connection_cannot_connect; eassumption.
+           ++ match goal with H : connection_trace (Network_denied _ _ _ _) _ _ |- _ => inversion H; subst end.
+              exfalso. eapply completed_connection_cannot_connect; eassumption.
+        -- exfalso. eapply completed_connection_cannot_connect; eassumption.
+Qed.
+
+Theorem denied_tcp_connect_never_reaches_connection :
+  forall process flags socket ip port checks network sent_ip sent_port handler next,
+  connection_trace (connect_socket process flags socket ip port) ((ip,port,false)::checks)
+    (Network_connect network sent_ip sent_port handler next) -> False.
+Proof.
+  intros process flags socket ip port checks network sent_ip sent_port handler next Trace.
+  apply tcp_connect_requires_authorization in Trace.
+  destruct Trace as [later [Impossible _]]. discriminate.
+Qed.
+
+Theorem denied_tcp_connect_only_logs_and_returns_eacces :
+  forall process flags socket ip port checks final,
+  connection_trace (connect_socket process flags socket ip port) ((ip,port,false)::checks) final ->
+  checks = [] /\
+    (final = Network_denied process ip port (finish (sub zero 13%uint63)) \/
+     final = finish (sub zero 13%uint63)).
+Proof.
+  intros process flags socket ip port checks final Trace.
+  unfold connect_socket in Trace. inversion Trace; subst.
+  match goal with
+  | H : connection_trace (if eq (socket_type ?state) _ then _ else _) _ _ |- _ =>
+      destruct (eq (socket_type state) 2%uint63)
+  end.
+  - match goal with H : connection_trace (Network_peer _ _ _) _ _ |- _ => inversion H; subst end.
+    match goal with H : connection_trace (finish _) _ _ |- _ =>
+      apply completed_connection_trace in H; destruct H as [Impossible _]; discriminate end.
+  - match goal with
+    | H : connection_trace (match socket_flow ?state with _ => _ end) _ _ |- _ =>
+        destruct (socket_flow state) as [flow|]
+    end.
+    + match goal with H : connection_trace (finish _) _ _ |- _ =>
+        apply completed_connection_trace in H; destruct H as [Impossible _]; discriminate end.
+    + match goal with
+      | H : connection_trace (if socket_connecting ?state then _ else _) _ _ |- _ =>
+          destruct (socket_connecting state)
+      end.
+      * match goal with H : connection_trace (finish _) _ _ |- _ =>
+          apply completed_connection_trace in H; destruct H as [Impossible _]; discriminate end.
+      * match goal with H : connection_trace (Network_stack _) _ _ |- _ => inversion H; subst end.
+        match goal with
+        | H : connection_trace (match ?stack with _ => _ end) _ _ |- _ => destruct stack as [stack|]
+        end.
+        -- match goal with H : connection_trace (Network_allowed _ _ _) _ _ |- _ => inversion H; subst end.
+           match goal with H : connection_trace (Network_denied _ _ _ _) _ _ |- _ => inversion H; subst end.
+           ++ split; [reflexivity|now left].
+           ++ match goal with H : connection_trace (finish _) _ _ |- _ =>
+                apply completed_connection_trace in H; destruct H as [Checks Result] end.
+              split; [assumption|now right].
+        -- match goal with H : connection_trace (finish _) _ _ |- _ =>
+             apply completed_connection_trace in H; destruct H as [Impossible _]; discriminate end.
+Qed.
+End ConnectionAuthorization.

@@ -31,3 +31,56 @@ Theorem binding_preserves_context_write : forall A B register value
   (continue : signal_action A) (next : A -> signal_action B),
   signal_bind (Signal_set register value continue) next = Signal_set register value (signal_bind continue next).
 Proof. reflexivity. Qed.
+
+(** Invariants. Selection over the complete pending list, with the actual
+    primitive mask predicate. This does not verify native frame restoration. *)
+Lemma pending_find_skips_blocked_prefix : forall mask prefix pending,
+  Forall (fun number => signal_deliverable mask number = false) prefix ->
+  List.find (signal_deliverable mask) (prefix ++ pending) =
+    List.find (signal_deliverable mask) pending.
+Proof.
+  intros mask prefix pending Blocked. induction Blocked; [reflexivity|].
+  cbn. now rewrite H, IHBlocked.
+Qed.
+
+Theorem blocked_pending_prefix_is_skipped_for_selection : forall state prefix pending,
+  Forall (fun number => signal_deliverable (current_mask state) number = false) prefix ->
+  deliver_pending state (prefix ++ pending) =
+    match List.find (signal_deliverable (current_mask state)) pending with
+    | None => Signal_done tt
+    | Some number => Signal_pending (remove_pending number (prefix ++ pending))
+        (signal_bind (deliver state number (sub zero 6%uint63) zero) (fun handled =>
+          if handled then Signal_done tt else signal_bind (read_action number) (fun action =>
+            let '(((handler, _), _), _) := action in
+            if default_terminates handler number then Signal_exit number (Signal_done tt) else Signal_done tt)))
+    end.
+Proof.
+  intros. unfold deliver_pending. now rewrite pending_find_skips_blocked_prefix by assumption.
+Qed.
+
+Theorem all_blocked_pending_has_no_effect : forall state pending,
+  Forall (fun number => signal_deliverable (current_mask state) number = false) pending ->
+  deliver_pending state pending = Signal_done tt.
+Proof.
+  intros state pending Blocked.
+  pose proof (pending_find_skips_blocked_prefix (current_mask state) pending [] Blocked) as Find.
+  rewrite app_nil_r in Find. unfold deliver_pending. now rewrite Find.
+Qed.
+
+Theorem selected_pending_signal_is_deliverable : forall state pending remaining next,
+  deliver_pending state pending = Signal_pending remaining next ->
+  exists number, In number pending /\
+    signal_deliverable (current_mask state) number = true /\
+    remaining = remove_pending number pending /\
+    Forall (fun item => eq item number = false) remaining.
+Proof.
+  intros state pending remaining next Selected. unfold deliver_pending in Selected.
+  destruct (List.find (signal_deliverable (current_mask state)) pending) as [number|] eqn:Find;
+    [|discriminate].
+  inversion Selected; subst. apply find_some in Find.
+  exists number. destruct Find as [Member Allowed]. repeat split; auto.
+  apply removed_pending_has_no_selected_number.
+Qed.
+
+Theorem sigkill_cannot_be_masked : forall mask, signal_deliverable mask 9%uint63 = true.
+Proof. intros. unfold signal_deliverable. apply orb_true_iff. right. reflexivity. Qed.

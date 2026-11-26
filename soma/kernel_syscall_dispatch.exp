@@ -12,3 +12,16 @@ Theorem dispatch_compatibility_return_does_not_read_an_argument :
   dispatch_with operations classify high_base high_top th 435%uint63 =
     result operations (PrimInt63.sub 0%uint63 38%uint63).
 Proof. reflexivity. Qed.
+
+(** Invariants. No argument/provider plan is invoked in the unknown branch.
+    The unimplemented callback itself remains a trusted native operation. *)
+Theorem unlisted_dispatch_has_no_argument_or_handler_effect :
+  forall (P T R F I D E W C S Y N M MS : Type)
+    (operations : routes P T R F I D E W C S Y N M MS) high_base high_top th number,
+  List.Forall (fun entry => PrimInt63.eqb number (fst entry) = false) declared_entries ->
+  dispatch_with operations classify high_base high_top th number =
+    result operations (unimplemented operations (process operations th) number).
+Proof.
+  intros. unfold dispatch_with.
+  rewrite unlisted_syscall_is_unknown by assumption. reflexivity.
+Qed.

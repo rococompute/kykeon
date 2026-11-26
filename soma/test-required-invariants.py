@@ -19,6 +19,10 @@ CASES = {
     "boot_policy": "restricted_egress_monotone",
     "kernel_transport": "denied_datagram_never_reaches_send",
     "workspace_protocol": "accepted_workspace_path_is_clean",
+    "kernel_network": "tcp_connect_requires_authorization",
+    "kernel_syscall": "unlisted_syscall_is_unknown",
+    "kernel_syscall_dispatch": "unlisted_dispatch_has_no_argument_or_handler_effect",
+    "kernel_signal": "selected_pending_signal_is_deliverable",
 }
 
 
@@ -38,9 +42,12 @@ def main():
             for name in names:
                 shutil.copyfile(ROOT / "soma" / name, source / name)
             proof = source / (module + ".exp")
-            text, count = re.subn(r"\bTheorem " + theorem + r"\b", "Theorem removed_invariant", proof.read_text())
+            text = proof.read_text()
+            count = len(re.findall(r"\bTheorem " + theorem + r"\b", text))
             assert count == 1, (module, theorem, count)
-            proof.write_text(text)
+            # Keep dependent lemmas valid, isolating the named publication gate
+            # rather than succeeding because a later proof no longer compiles.
+            proof.write_text(re.sub(r"\b" + theorem + r"\b", "removed_invariant", text))
             product = generation.MODULES[module][0]
             for name in (product + ".ml", product + ".mli", "uint63.ml"):
                 (output / name).write_bytes(b"previously checked product\n")

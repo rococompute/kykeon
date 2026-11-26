@@ -44,6 +44,16 @@ INVARIANT_PROPERTIES = {
     },
     "kernel_transport": {"datagram_send_requires_authorization", "denied_datagram_never_reaches_send"},
     "workspace_protocol": {"accepted_workspace_path_is_clean"},
+    "kernel_network": {
+        "tcp_connect_requires_authorization", "denied_tcp_connect_never_reaches_connection",
+        "denied_tcp_connect_only_logs_and_returns_eacces",
+    },
+    "kernel_syscall": {"unlisted_syscall_is_unknown", "unknown_syscall_ignores_arguments"},
+    "kernel_syscall_dispatch": {"unlisted_dispatch_has_no_argument_or_handler_effect"},
+    "kernel_signal": {
+        "blocked_pending_prefix_is_skipped_for_selection", "all_blocked_pending_has_no_effect",
+        "selected_pending_signal_is_deliverable", "sigkill_cannot_be_masked",
+    },
 }
 NATIVE_LAYOUTS = {
     "kernel_image_provider": ("kernel_image_storage_native.fimg", "Layout"),
