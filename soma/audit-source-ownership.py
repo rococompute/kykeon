@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Audit every first-party production ML/Mli, not only tracked root assemblies."""
+"""Audit production byte provenance, independently of generation-language origin.
+
+An authenticated receipt does not establish that Python did not emit OCaml.
+The latter migration is still incomplete; report it explicitly.
+"""
 from __future__ import annotations
 import argparse,hashlib,importlib.util,json,os,subprocess
 from pathlib import Path
@@ -8,7 +12,7 @@ def load(name,path):
  spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 def audit(root=ROOT):
  production=load('production_audit',root/'soma/audit-production.py');details={}
- if production.audit(root,details=details)!=0:raise ValueError('handwritten production OCaml remains')
+ if production.audit(root,details=details)!=0:raise ValueError('unowned production OCaml remains')
  generator=load('source_generation',root/'soma/generate-allocator.py');products={};owners={};sources=set()
  for module in generator.MODULES:
   data=json.loads((root/'build'/('soma-'+module+'.json')).read_text());sources.update(data['source'])
@@ -33,14 +37,14 @@ def audit(root=ROOT):
    if path.suffix not in {'.ml','.mli'}:continue
    rel=path.relative_to(root);digest=hashlib.sha256(path.read_bytes()).hexdigest()
    if rel in details['regions']:
-    classification='authenticated assembly';owned=['embedded checked Source fragments']
+    classification='authenticated mixed-origin assembly';owned=['embedded authenticated generated fragments']
    elif path.parent==root/'unikernel/lx' and name in products:
     if products[name]!=digest:raise ValueError('production product differs: '+str(rel))
-    classification='compiler product';owned=owners[name]
+    classification='authenticated generated product';owned=owners[name]
    elif path.parent==root/'unikernel'and name in outer:
     artifact=outer[name]
     if artifact not in products or products[artifact]!=digest:raise ValueError('outer boot copy differs: '+str(rel))
-    classification='checked boot render copy';owned=owners[artifact]
+    classification='authenticated Python boot assembly copy';owned=owners[artifact]
    elif rel==Path('unikernel/config.ml'):
     expected=subprocess.check_output([generator.compiler(),'mirage-config','.'],cwd=root/'unikernel')
     if path.read_bytes()!=expected:raise ValueError('Mirage configuration differs from compiler render')
@@ -71,8 +75,9 @@ def audit(root=ROOT):
  for path in proof_files:
   if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
- report.update(handwritten_production_lines=0,production_ml_mli_files=len(inventory),unique_compiler_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
- print(f"Complete ownership: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; zero handwritten production OCaml.")
+ assemblies=sorted(name for name in products if name.endswith('.assembly'))
+ report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_local_assemblies=assemblies,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
+ print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(assemblies)} compiler-owned local assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
  return report
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);args=parser.parse_args();report=audit()

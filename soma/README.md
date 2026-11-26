@@ -1,5 +1,23 @@
 # Soma migration
 
+The migration is **not complete** under the requirement that all generated
+Kykeon OCaml originate in Soma. Earlier zero-handwritten-OCaml audit results
+counted authenticated Python-generated wrappers as owned products; those
+receipts establish byte provenance, not the language that owns their logic.
+
+The first replacement covers 32 local Kernel/Shell assemblies. Their `.soma`
+files now declare `OCaml Native Assembly body As "..."`; Soma checks the
+public pattern and emits the complete lexical assembly. Python validates the
+Source, checked contract, ABI/layout and fresh artifact hashes, then copies
+the `.assembly` bytes unchanged. It no longer constructs those wrappers.
+Seven native leaf declarations explicitly request Soma's `External Eta
+Function` capability to preserve the original closed-function identities and
+exact public-call allocation; ordinary defaulted borrowing remains separate.
+Static module wrappers, standalone public facades and several appended type
+or value exports still use Python OCaml generation and remain migration work.
+`audit-source-ownership.py` reports this distinction explicitly. Supporting
+compiler behavior is documented in Soma's `doc/native-local-assemblies.md`.
+
 Kykeon's source is being moved from handwritten OCaml to Soma, producing
 unikernels with explicit, checked properties. This phase changes OCaml
 policy first; the existing C/assembly libraries and machine bindings stay

@@ -167,7 +167,7 @@ def audit(root=ROOT, *, details=None):
   details.update(regions=regions,files=files,receipts=len(generator.MODULES),source_hashes=sources,product_hashes=products,contracts=contracts)
  adapters=sum(path.name.endswith('_adapter.ml')for path in files)
  print(f'{len(generator.MODULES)} receipts, {sources} source hashes, {products} products, {contracts} local contracts')
- print(f'{handwritten} handwritten nonblank production OCaml lines in {len(files)} files; {adapters} handwritten adapters')
+ print(f'{handwritten} unowned nonblank production OCaml lines in {len(files)} tracked files; {adapters} tracked adapters. Receipt coverage does not establish Soma-only generation.')
  return handwritten
 
 if __name__=='__main__':audit()
