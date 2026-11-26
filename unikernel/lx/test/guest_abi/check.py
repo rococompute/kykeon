@@ -44,7 +44,13 @@ def declarations(contents):
     }
 
 
-original, implementation, interface, guest, frozen, *inferred = [Path(path).read_text() for path in sys.argv[1:]]
+arguments=sys.argv[1:]
+publication=None
+if "--publication" in arguments:
+ index=arguments.index("--publication")
+ publication=Path(arguments[index+1])
+ arguments=arguments[:index]+arguments[index+2:]
+original, implementation, interface, guest, frozen, *inferred = [Path(path).read_text() for path in arguments]
 expected = declarations(original)
 assert len(expected) == 27
 for name, text in (("implementation", implementation), ("interface", interface)):
@@ -57,7 +63,12 @@ for text in inferred:
     assert declarations(text) == expected, "inferred Guest primitive interface changed"
 assert "include Guest_abi_bindings.Guest_abi_native\n" in guest
 assert "include Guest_layout.Layout\n" in guest
-assert "Guest_public_runtime.commands" in guest
+if publication is None:
+    assert "Guest_public_runtime.commands" in guest
+else:
+    module=publication.stem[:1].upper()+publication.stem[1:]
+    assert "include "+module+"\n" in guest
+    assert "Guest_public_runtime.commands" in publication.read_text()
 expected_adapters = original[original.index("module Policy"):]
 assert frozen[frozen.index("module Policy"):] == expected_adapters
 print("PASS: all 27 Guest external declarations, both symbol slots, noalloc attributes and the exact frozen storage adapters")

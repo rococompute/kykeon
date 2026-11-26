@@ -1117,3 +1117,8 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/textutil_public_types.rendered
 /unikernel/lx/sed_public_types.rendered
 /unikernel/lx/sed_public_result_types.rendered
+
+# Compiler-owned Guest facade publication namespace.
+/unikernel/lx/guest_public_facade.ml
+/unikernel/lx/guest_public_facade.mli
+/unikernel/lx/guest_public_facade_bindings.mli

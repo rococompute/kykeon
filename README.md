@@ -256,3 +256,6 @@ covers its Source-owned aliases and the remaining facade composition work.
 
 The [Workspace publication record](docs/VALIDATION-2026-11-26-WORKSPACE-PUBLICATION.md)
 covers its complete Source-owned facade and exact public allocation checks.
+
+The [Guest publication validation record](docs/VALIDATION-2026-11-26-GUEST-PUBLICATION.md)
+covers its Source-owned facade, complete ABI compatibility and public allocation.

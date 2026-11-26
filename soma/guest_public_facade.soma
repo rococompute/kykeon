@@ -1,0 +1,11 @@
+(** Publication-only namespace; Guest memory policy remains in its existing owners. *)
+Import guest_publication.
+Definition main :=
+  (public_ctx,layout_members,abi_members,Policy,high_base,high_top,
+   space_key,with_space,current_space,native,storage,length_primitive,
+   space_new,cstring,poke_cstruct,peek_cstruct,xl,tr,
+   run_end,pieces,done_unit,done_text,done_texts,write_length,
+   poke,console_write,peek,poke_sub,memset,memmove,
+   strlen,get_u64,get_u32,get_i32,set_u64,set_u32,
+   poke_ba,peek_ba,cstring_array,set_u16,r_sp,r_pc,
+   r_pstate,r_tpidr,r_esr,r_far).

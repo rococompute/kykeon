@@ -3503,6 +3503,13 @@ FOREIGN_SOURCES["workspace_public_facade"] = (
     "workspace_protocol_primitives.definition", "workspace_publication.definition")
 
 
+MODULES["guest_public_facade"] = ("guest_public_facade", set(),
+    {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"})
+FOREIGN_SOURCES["guest_public_facade"] = (
+    "guest_layout_native.definition", "guest_public_primitives.definition",
+    "guest_publication.definition")
+
+
 PUBLIC_RECORD_VIEWS = {
     "mem_public": ("allocator", "Allocator_policy", b"range", b"public_memory",
                    b"page round_up round_down lo hi free effects init total_free release "
@@ -3715,54 +3722,6 @@ def render_elf_root(destination, products):
             "  end in\n"
             "  let ((((head, parse), map_segments), load), setup_stack) = Checked.public_api in\n"
             "  head, parse, map_segments, load, setup_stack\n").encode()
-
-
-def render_guest_root():
-    # Direct aliases retain the raw C declarations and the checked public stages.
-    runtime = ("r_sp", "r_pc", "r_pstate", "r_tpidr", "r_esr", "r_far")
-    storage = (
-        ("peek", "public_peek"), ("poke_sub", "public_poke_sub"),
-        ("memset", "public_memset"), ("memmove", "public_memmove"),
-        ("strlen", "public_strlen"), ("get_u64", "public_get64"),
-        ("get_u32", "public_get32"), ("get_i32", "public_get_i32"),
-        ("set_u64", "public_set64"), ("set_u32", "public_set32"),
-        ("poke_ba", "public_poke_ba"), ("peek_ba", "public_peek_ba"),
-        ("cstring_array", "public_cstring_array"), ("set_u16", "public_set16"),
-    )
-    storage_aliases = "".join(
-        f"let {public} = Policy.{source} native storage\n" for public, source in storage
-    )
-    return (
-        "(* Generated from guest_public_runtime.soma and the checked Guest ABI. *)\n"
-        "type ctx = int\n"
-        "include Guest_layout.Layout\n"
-        "include Guest_abi_bindings.Guest_abi_native\n"
-        "module Policy = Guest_memory\n"
-        "let high_base = Guest_layout.high_base\n"
-        "let high_top = Guest_layout.high_top\n"
-        "let space_key = Guest_layout.space_key\n"
-        "let with_space value body = Guest_layout.with_space space_key value body\n"
-        "let current_space = Guest_layout.current_space space_key\n"
-        "let native = Guest_public_runtime.commands.address_provider\n"
-        "let storage = Guest_public_runtime.commands.storage_provider\n"
-        "let length_primitive = Guest_public_runtime.commands.strlen_provider\n"
-        "let space_new = Guest_public_runtime.commands.create_space\n"
-        "let cstring = Guest_public_runtime.commands.cstring\n"
-        "let poke_cstruct = Guest_public_runtime.commands.poke_block\n"
-        "let peek_cstruct = Guest_public_runtime.commands.peek_block\n"
-        "let xl = Policy.xl native\n"
-        "let tr = Policy.tr native\n"
-        "let run_end = Policy.run_end native\n"
-        "let pieces = Policy.run_pieces native length_primitive\n"
-        "let done_unit = Policy.done_unit\n"
-        "let done_text = Policy.done_text\n"
-        "let done_texts = Policy.done_texts\n"
-        "let write_length = Guest_public_runtime.commands.length_provider\n"
-        "let poke = Policy.public_poke native storage write_length\n"
-        "let console_write = Policy.public_console native storage write_length\n"
-        + storage_aliases
-        + "".join(f"let {name} = Guest_public_runtime.{name}\n" for name in runtime)
-    ).encode()
 
 
 def render_findx_root(destination, products):
@@ -4400,8 +4359,21 @@ def generate(destination, module="allocator"):
             products["findx.ml"] = render_findx_root(destination, products)
         if module == "elf_root_runtime":
             products["elf.ml"] = render_elf_root(destination, products)
-        if module == "guest_public_runtime":
-            products["guest.ml"] = render_guest_root()
+        if module == "guest_public_facade":
+            types = [shlex.split(row) for row in products[module + "_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
+            declarations = [shlex.split(row) for row in products[module + "_native_module_declarations.manifest"].decode().splitlines()[1:]]
+            if (len(types) != 1 or types[0][0] != "guest_publication.public_ctx" or types[0][6] != "ctx"
+                    or [row[1] for row in declarations] != ["guest_publication.layout_members", "guest_publication.abi_members", "guest_publication.Policy"]
+                    or [row[0] for row in declarations] != ["include", "include", "alias"]
+                    or len({row[5] for row in declarations}) != 1):
+                raise RuntimeError("Unexpected checked Guest public declaration namespace")
+            values = checked_namespace_artifact(products, module, "value_reexports", "guest_publication",
+                ["high_base", "high_top", "space_key", "with_space", "current_space", "native", "storage",
+                 "length_primitive", "space_new", "cstring", "poke_cstruct", "peek_cstruct", "xl", "tr", "run_end",
+                 "pieces", "done_unit", "done_text", "done_texts", "write_length", "poke", "console_write", "peek",
+                 "poke_sub", "memset", "memmove", "strlen", "get_u64", "get_u32", "get_i32", "set_u64", "set_u32",
+                 "poke_ba", "peek_ba", "cstring_array", "set_u16", "r_sp", "r_pc", "r_pstate", "r_tpidr", "r_esr", "r_far"])
+            products["guest.ml"] = products[types[0][4]] + products[declarations[0][5]] + values
         if module == "search_public_root":
             products["search.ml"] = render_search_root(destination, products)
         if module == "workspace_public_facade":

@@ -1,0 +1,47 @@
+(* Generated from guest_public_runtime.soma and the checked Guest ABI. *)
+type ctx = int
+include Guest_layout.Layout
+include Guest_abi_bindings.Guest_abi_native
+module Policy = Guest_memory
+let high_base = Guest_layout.high_base
+let high_top = Guest_layout.high_top
+let space_key = Guest_layout.space_key
+let with_space value body = Guest_layout.with_space space_key value body
+let current_space = Guest_layout.current_space space_key
+let native = Guest_public_runtime.commands.address_provider
+let storage = Guest_public_runtime.commands.storage_provider
+let length_primitive = Guest_public_runtime.commands.strlen_provider
+let space_new = Guest_public_runtime.commands.create_space
+let cstring = Guest_public_runtime.commands.cstring
+let poke_cstruct = Guest_public_runtime.commands.poke_block
+let peek_cstruct = Guest_public_runtime.commands.peek_block
+let xl = Policy.xl native
+let tr = Policy.tr native
+let run_end = Policy.run_end native
+let pieces = Policy.run_pieces native length_primitive
+let done_unit = Policy.done_unit
+let done_text = Policy.done_text
+let done_texts = Policy.done_texts
+let write_length = Guest_public_runtime.commands.length_provider
+let poke = Policy.public_poke native storage write_length
+let console_write = Policy.public_console native storage write_length
+let peek = Policy.public_peek native storage
+let poke_sub = Policy.public_poke_sub native storage
+let memset = Policy.public_memset native storage
+let memmove = Policy.public_memmove native storage
+let strlen = Policy.public_strlen native storage
+let get_u64 = Policy.public_get64 native storage
+let get_u32 = Policy.public_get32 native storage
+let get_i32 = Policy.public_get_i32 native storage
+let set_u64 = Policy.public_set64 native storage
+let set_u32 = Policy.public_set32 native storage
+let poke_ba = Policy.public_poke_ba native storage
+let peek_ba = Policy.public_peek_ba native storage
+let cstring_array = Policy.public_cstring_array native storage
+let set_u16 = Policy.public_set16 native storage
+let r_sp = Guest_public_runtime.r_sp
+let r_pc = Guest_public_runtime.r_pc
+let r_pstate = Guest_public_runtime.r_pstate
+let r_tpidr = Guest_public_runtime.r_tpidr
+let r_esr = Guest_public_runtime.r_esr
+let r_far = Guest_public_runtime.r_far

@@ -399,6 +399,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module blk_public
 	python3 ../soma/generate-allocator.py --module guest_memory
 	python3 ../soma/generate-allocator.py --module guest_public_runtime
+	python3 ../soma/generate-allocator.py --module guest_public_facade
 	python3 ../soma/generate-allocator.py --module kernel_wait
 	python3 ../soma/generate-allocator.py --module kernel_signal_calls
 	python3 ../soma/generate-allocator.py --module elf_segments
@@ -2006,8 +2007,11 @@ lx/tar.mli: lx/tar.ml
 lx/guest_public_runtime.ml: ../soma/guest_public_runtime.soma ../soma/guest_public_runtime.exp ../soma/guest_public_primitives.definition ../soma/guest_layout_native.definition ../soma/generate-allocator.py lx/guest_memory.mli lx/guest_layout.mli lx/guest_abi_bindings.mli
 	python3 ../soma/generate-allocator.py --module guest_public_runtime
 
-lx/guest_public_runtime.mli lx/guest_public_runtime_bindings.ml lx/guest_public_runtime_bindings.mli lx/guest.ml: lx/guest_public_runtime.ml
+lx/guest_public_runtime.mli lx/guest_public_runtime_bindings.ml lx/guest_public_runtime_bindings.mli: lx/guest_public_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module guest_public_runtime
+
+lx/guest.ml: ../soma/guest_public_facade.soma ../soma/guest_public_facade.exp ../soma/guest_publication.definition ../soma/guest_public_primitives.definition ../soma/guest_layout_native.definition ../soma/generate-allocator.py lx/guest_public_runtime.mli lx/guest_layout.mli lx/guest_memory.mli lx/guest_abi_bindings.mli
+	python3 ../soma/generate-allocator.py --module guest_public_facade
 
 lx/textutil_core_native.ml: ../soma/textutil_core_native.soma ../soma/textutil_core_native.exp ../soma/textutil_core_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_core_native
