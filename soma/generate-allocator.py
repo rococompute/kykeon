@@ -3406,7 +3406,7 @@ FOREIGN_SOURCES = {
                            "find_expression_types.definition"),
     "pinbox_public_types": ("pinbox_public_types_primitives.definition", "pinbox_json_primitives.definition",
                             "pinbox_config_native.definition", "pinbox_archive_primitives.definition"),
-    "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition",
+    "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition", "pinbox_public_bindings.definition",
     "pinbox_archive_primitives.definition", "pinbox_config_native.definition", "pinbox_protocol_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition", "pinbox_bid_primitives.definition"),
     'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
                              "shell_path_provider_primitives.definition"),
@@ -4023,21 +4023,31 @@ def checked_public_type_artifact(destination, module, artifact=None):
     return data
 
 
+def checked_namespace_artifact(products, module, kind, namespace, labels):
+    rows = [shlex.split(row) for row in products[module + "_native_" + kind + ".manifest"].decode().splitlines()[1:]]
+    selected = [row for row in rows if row[1] == namespace]
+    if ([row[6] for row in selected] != labels
+            or [row[8] for row in selected] != list(map(str, range(len(labels))))
+            or any(row[0] != namespace + "." + row[6] for row in selected)
+            or len({row[4] for row in selected}) != 1):
+        raise RuntimeError("Unexpected checked native publication scope: " + namespace)
+    return products[selected[0][4]]
+
+
 def render_pinbox_root(destination, products):
     public_types = checked_public_type_artifact(destination, "pinbox_public_types").decode()
     assembly = compiler_assembly(products, "pinbox_root_runtime").decode()
-    return (assembly +
-            "module CP = Pinbox_command\n"
-            "module WP = Pinbox_wait\n"
-            "let state = CP.state\n"
-            "let config_file = Pinbox_config.config_file\n"
-            "let max_body = Pinbox_protocol.max_body\n"
-            "let skipped = Pinbox_walk.skipped\n"
+    declarations = checked_namespace_artifact(products, "pinbox_root_runtime", "module_aliases",
+                                              "pinbox_public_bindings", ["CP", "WP"])
+    aliases = checked_namespace_artifact(products, "pinbox_root_runtime", "value_reexports",
+                                        "pinbox_public_bindings",
+                                        ["state", "config_file", "max_body", "skipped", "member",
+                                         "valid_id", "default_dir", "git_mode", "usage", "seen_file"])
+    return (assembly + declarations.decode() + aliases.decode() +
             "let failf = Checked.failf\n"
             + public_types +
             "let _, (utf8, (parse_native_json, (quote, (obj, text)))) = Pinbox_json_native.commands\n"
             "let parse_json = Checked.parse_for parse_native_json\n"
-            "let member = Pinbox_json.member\n"
             "let configuration_failed = Checked.configuration_failed\n"
             "let read_file = CP.read_file_with CP.lookup Vfs.read_string\n"
             "let resolve = Pinbox_config.resolve_native read_file configuration_failed\n"
@@ -4052,19 +4062,14 @@ def render_pinbox_root(destination, products):
             "let reply_native = Checked.reply_for parse_json text\n"
             "let json_call = Checked.json_for call reply_native\n"
             "let ok_or_fail = Checked.ok_or_fail\n"
-            "let valid_id = Pinbox_config.valid_id\n"
             "let need_id = CP.require_id configuration_failed\n"
-            "let default_dir = CP.default_dir\n"
             "let command_native = Checked.command_for parse_json reply_native.Pinbox_protocol.native_reply_decode\n"
             "  text obj (Checked.split_lines ())\n"
             "let describe out value = Checked.describe_for command_native out value\n"
             "let untar, files_of = Pinbox_archive.commands skipped configuration_failed\n"
-            "let git_mode = Pinbox_config.git_mode\n"
             "let hunks = Pinbox_hunks.hunks Pinbox_hunks_native.native\n"
             "let walk = Pinbox_walk.run_with Pinbox_walk.native_operations configuration_failed\n"
             "let diff = Pinbox_bid_runtime.diff configuration_failed hunks\n"
-            "let usage = CP.usage\n"
-            "let seen_file = CP.seen_file\n"
             "let seen = Pinbox_persistence.seen_with seen_file (Checked.split_lines ()) read_file\n"
             "let remember = Pinbox_persistence.remember_with seen_file CP.remember_write (Checked.split_lines ()) read_file Vfs.write_file\n"
             "let checkout_of = Pinbox_persistence.checkout_with state read_file files_of command_native.CP.trim configuration_failed\n"

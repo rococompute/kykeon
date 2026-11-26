@@ -1,0 +1,27 @@
+(** Direct aliases for the native Pinbox facade; no policy or adapter body. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import pinbox_json_primitives.
+OCaml Native Module Alias CP := "Pinbox_command".
+OCaml Native Module Alias WP := "Pinbox_wait".
+OCaml Native External Value state_input : string := "Pinbox_command.state".
+OCaml Native External Value config_file_input : string := "Pinbox_config.config_file".
+OCaml Native External Value max_body_input : PrimInt63.int := "Pinbox_protocol.max_body".
+OCaml Native External Value skipped_input : list string := "Pinbox_walk.skipped".
+OCaml Native External Value member_input : forall A:Type,string->json A->json A := "Pinbox_json.member".
+OCaml Native External Value valid_id_input : string->bool := "Pinbox_config.valid_id".
+OCaml Native External Value default_dir_input : string->string := "Pinbox_command.default_dir".
+OCaml Native External Value git_mode_input : PrimInt63.int->string := "Pinbox_config.git_mode".
+OCaml Native External Value usage_input : string := "Pinbox_command.usage".
+OCaml Native External Value seen_file_input : string := "Pinbox_command.seen_file".
+OCaml Native Reexport Binding state := state_input.
+OCaml Native Reexport Binding config_file := config_file_input.
+OCaml Native Reexport Binding max_body := max_body_input.
+OCaml Native Reexport Binding skipped := skipped_input.
+OCaml Native Reexport Binding member := member_input.
+OCaml Native Reexport Binding valid_id := valid_id_input.
+OCaml Native Reexport Binding default_dir := default_dir_input.
+OCaml Native Reexport Binding git_mode := git_mode_input.
+OCaml Native Reexport Binding usage := usage_input.
+OCaml Native Reexport Binding seen_file := seen_file_input.
