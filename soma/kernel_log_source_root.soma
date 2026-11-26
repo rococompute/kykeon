@@ -7,3 +7,4 @@ Definition body := Native.Export (
  Native.Bind(Native.Call_callback create tt)(fun create =>
  Native.Call_callback invoke_create (create,(Some "Linux personality","lx")))).
 Definition main := body.
+OCaml Native Static Assembly main As "Checked_kernel_log_source_root" With [Value "src" := body].

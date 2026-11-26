@@ -5,3 +5,4 @@ From Soma Require Import Native.
 Import shell_arithmetic_public_root_primitives.
 Definition body {R:Type} := Native.Export(Native.Call_callback(prepared R)tt).
 Definition main := @body.
+OCaml Native Static Assembly main As "Checked_shell_arithmetic_public_root" With [Value "arith" := body].

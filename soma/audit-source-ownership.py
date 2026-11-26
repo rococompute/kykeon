@@ -5,7 +5,7 @@ An authenticated receipt does not establish that Python did not emit OCaml.
 The latter migration is still incomplete; report it explicitly.
 """
 from __future__ import annotations
-import argparse,hashlib,importlib.util,json,os,subprocess
+import argparse,hashlib,importlib.util,json,os,shlex,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def load(name,path):
@@ -76,8 +76,18 @@ def audit(root=ROOT):
   if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
  assemblies=sorted(name for name in products if name.endswith('.assembly'))
- report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_local_assemblies=assemblies,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
- print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(assemblies)} compiler-owned local assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
+ local=[];static=[]
+ for name in assemblies:
+  kinds=set()
+  for owner in owners[name]:
+   abi=root/'unikernel/lx'/(generator.MODULES[owner][0]+'_native_abi.manifest')
+   for _,_,_,identity in map(shlex.split,abi.read_text().splitlines()[1:]):
+    if identity.startswith('native-local-assembly-v1\\n'):kinds.add('local')
+    if identity.startswith('native-static-assembly-v1\\n'):kinds.add('static')
+  if len(kinds)!=1:raise ValueError('assembly kind is absent or ambiguous: '+name)
+  (local if kinds=={'local'}else static).append(name)
+ report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_assemblies=assemblies,compiler_owned_local_assemblies=local,compiler_owned_static_assemblies=static,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
+ print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(local)} local and {len(static)} static compiler-owned assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
  return report
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);args=parser.parse_args();report=audit()

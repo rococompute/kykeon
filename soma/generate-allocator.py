@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check a Soma policy/.exp, audit assumptions and extract native code.
 
-Generated OCaml is a compiler product. No native C files or libraries change.
-Only replace products after checking the complete source and its proofs.
+Soma supplies checked implementation artifacts. Legacy Python-authored facades
+remain until checked Source exports replace them. Native C libraries do not
+change. Only publish products after checking the complete source and its proofs.
 """
 import argparse
 import fcntl
@@ -4273,23 +4274,6 @@ def compiler_assembly(products, name):
     return fragment
 
 
-def render_shell_static_module(products, name, export=None, *, fields=None, types=()):
-    """Keep generic public exports as nonexpansive aliases of checked fields."""
-    program = products.pop(name + ".ml").decode()
-    interface = products.pop(name + ".mli").decode()
-    bindings = products.pop(name + "_bindings.ml").decode()
-    products.pop(name + "_bindings.mli", None)
-    fields = ((export, "body"),) if fields is None else fields
-    owner = "Checked_" + name
-    binding_module = name[:1].upper() + name[1:] + "_bindings"
-    return ("module " + owner + " : sig\n" + interface +
-            "\nend = struct\n  module " + binding_module + " = struct\n" + bindings +
-            "\n  end\n" + program + "\nend\n" +
-            "".join("type " + public + " = " + owner + "." + typ + "\n"
-                    for public, typ in types) +
-            "".join("let " + public + " = " + owner + "." + field + "\n"
-                    for public, field in fields)).encode()
-
 
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
@@ -4359,7 +4343,7 @@ def generate(destination, module="allocator"):
                 layouts = [identity.replace("\\n", "\n")
                            for owner, namespace, captured_source, identity in abi_rows
                            if owner == symbol and captured_source == source_hash and
-                           identity.startswith("native-local-assembly-v1\\n")]
+                           identity.startswith(("native-local-assembly-v1\\n", "native-static-assembly-v1\\n"))]
                 if len(layouts) != 1 or hashlib.sha256(layouts[0].encode()).hexdigest() != layout_hash:
                     raise RuntimeError("Source assembly layout differs: " + symbol)
                 contents = (native / filename).read_bytes()
@@ -4653,10 +4637,9 @@ def generate(destination, module="allocator"):
             for suffix in ('.ml', '.mli', '_bindings.ml', '_bindings.mli'):
                 products.pop('kernel_module_aliases_root' + suffix, None)
         if module == 'kernel_log_source_root':
-            products[module+'.rendered']=render_shell_static_module(products,module,'src')
+            products[module+'.rendered']=compiler_assembly(products, module)
         if module == 'kernel_logger_root':
-            fragment=render_shell_static_module(products,module,fields=()).decode()
-            products[module+'.rendered']=(fragment+'module Log = (val Checked_kernel_logger_root.body)\n').encode()
+            products[module+'.rendered']=compiler_assembly(products,module)
         if module == 'kernel_public_includes_root':
             rows = [shlex.split(row) for row in products[module + '_native_module_declarations.manifest'].decode().splitlines()[1:]]
             scopes = {}
@@ -4671,9 +4654,9 @@ def generate(destination, module="allocator"):
             for phase,filename in scopes.items(): products[module+'_'+phase+'.rendered'] = products[filename]
             for suffix in ('.ml','.mli','_bindings.ml','_bindings.mli'): products.pop(module+suffix,None)
         if module == 'kernel_public_wait_root':
-            products[module+'.rendered'] = render_shell_static_module(products,module,'wait_until')
+            products[module+'.rendered'] = compiler_assembly(products, module)
         if module == 'kernel_public_filesystem_root':
-            products[module+'.rendered'] = render_shell_static_module(products,module,'filesystem_perform')
+            products[module+'.rendered'] = compiler_assembly(products, module)
         if module in {'kernel_public_ret_root','kernel_public_bind_root'}:
             rows=[shlex.split(row)for row in products[module+'_native_value_reexports.manifest'].decode().splitlines()[1:]]
             if len(rows)!=1: raise RuntimeError('Expected one public Kernel return export')
@@ -4703,17 +4686,17 @@ def generate(destination, module="allocator"):
             for suffix in ('.ml','.mli','_bindings.ml','_bindings.mli'):
                 products.pop(module + suffix,None)
         if module == 'shell_header_types_root':
-            products[module + '.rendered'] = render_shell_static_module(products,module,fields=(),types=(('tok','tok'),('cmd','cmd'),('andor','andor')))
+            products[module + '.rendered'] = compiler_assembly(products, module)
         if module == 'shell_header_factory_root':
-            products[module + '.rendered'] = render_shell_static_module(products,module,fields=(('make_io','make_io'),),types=(('spawn','spawn'),))
+            products[module + '.rendered'] = compiler_assembly(products, module)
         if module == 'shell_output_lines_root':
-            products['shell_output_lines_root.rendered'] = render_shell_static_module(products, 'shell_output_lines_root', fields=(('lines', 'lines'), ('unlines', 'unlines')))
+            products['shell_output_lines_root.rendered'] = compiler_assembly(products, 'shell_output_lines_root')
         if module == 'shell_output_words_root':
-            products['shell_output_words_root.rendered'] = render_shell_static_module(products, 'shell_output_words_root', fields=(('opt_flags', 'opt_flags'), ('has', 'has'), ('echo_escapes', 'echo_escapes'), ('shell_quote', 'shell_quote'), ('backslash_quote', 'backslash_quote')))
+            products['shell_output_words_root.rendered'] = compiler_assembly(products, 'shell_output_words_root')
         if module == 'shell_output_format_root':
-            products['shell_output_format_root.rendered'] = render_shell_static_module(products, 'shell_output_format_root', fields=(('printf_format', 'printf_format'),))
+            products['shell_output_format_root.rendered'] = compiler_assembly(products, 'shell_output_format_root')
         if module == 'shell_dispatch_parse_root':
-            products['shell_dispatch_parse_root.rendered'] = render_shell_static_module(products, 'shell_dispatch_parse_root', 'parse_tokens')
+            products['shell_dispatch_parse_root.rendered'] = compiler_assembly(products, 'shell_dispatch_parse_root')
         if module == 'shell_dispatch_lookup_root':
             products['shell_dispatch_lookup_root.rendered'] = compiler_assembly(products, 'shell_dispatch_lookup_root')
         if module == 'shell_dispatch_external_root':
@@ -4733,15 +4716,15 @@ def generate(destination, module="allocator"):
         if module == 'kernel_startup_bootstrap_root':
             products['kernel_startup_bootstrap_root.rendered'] = compiler_assembly(products, 'kernel_startup_bootstrap_root')
         if module == 'shell_arithmetic_tokens_root':
-            products['shell_arithmetic_tokens_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_tokens_root', 'arith_tokens')
+            products['shell_arithmetic_tokens_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_tokens_root')
         if module == 'shell_arithmetic_evaluator_root':
             products['shell_arithmetic_evaluator_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_evaluator_root')
         if module == 'shell_arithmetic_public_root':
-            products['shell_arithmetic_public_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_public_root', 'arith')
+            products['shell_arithmetic_public_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_public_root')
         if module == 'shell_arithmetic_io_root':
             products['shell_arithmetic_io_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_io_root')
         if module == 'shell_arithmetic_parameter_root':
-            products['shell_arithmetic_parameter_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_parameter_root', 'parameter_value')
+            products['shell_arithmetic_parameter_root.rendered'] = compiler_assembly(products, 'shell_arithmetic_parameter_root')
         if module == "kernel_early_root":
             products["kernel_early_root.rendered"] = compiler_assembly(products, 'kernel_early_root')
         if module == "kernel_filesystem_root":

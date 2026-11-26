@@ -3,3 +3,4 @@ From Soma Require Import Native.
 Import kernel_public_filesystem_root_primitives.
 Definition body {A:Type} := Native.Export(Native.Call_callback(prepared A)tt).
 Definition main := @body.
+OCaml Native Static Assembly main As "Checked_kernel_public_filesystem_root" With [Value "filesystem_perform" := body].

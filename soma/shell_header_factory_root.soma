@@ -4,3 +4,4 @@ Import shell_header_factory_root_primitives.
 Definition spawn := shell_io_native.spawn.
 Definition make_io := Native.Export(Native.Call_callback borrowed_factory tt).
 Definition main := ((fun(value:spawn)=>value),make_io).
+OCaml Native Static Assembly main As "Checked_shell_header_factory_root" With [Type "spawn" := spawn; Value "make_io" := make_io].

@@ -3,3 +3,4 @@ From Soma Require Import Native.
 Import shell_arithmetic_tokens_root_primitives.
 Definition body {Row:Type} := Native.Export(Native.Call_callback(prepared Row)tt).
 Definition main := @body.
+OCaml Native Static Assembly main As "Checked_shell_arithmetic_tokens_root" With [Value "arith_tokens" := body].
