@@ -1,0 +1,6 @@
+From Soma Require Import Native.
+Import pinbox_json pinbox_config pinbox_archive pinbox_json_primitives.
+OCaml Native Reexport Source public_json_value := pinbox_json.json As "json_value" From "Pinbox_json.json".
+OCaml Native Reexport Type public_json As "json" := (pinbox_json_primitives.json pinbox_json_primitives.real).
+OCaml Native Reexport Source public_inbox := pinbox_config.inbox As "inbox" From "Pinbox_config.inbox".
+OCaml Native Reexport Source public_entry := pinbox_archive.entry As "entry" From "Pinbox_archive.entry".

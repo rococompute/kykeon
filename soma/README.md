@@ -45,6 +45,12 @@ prefix without constructing or rebinding exceptions. The remaining Pinbox
 public composition is still Python-emitted. See
 [exception scope validation](../docs/VALIDATION-2026-11-26-PINBOX-EXCEPTION.md).
 
+Pinbox's public JSON variant/alias and inbox/archive records now come from the
+checked `pinbox_public_types` publisher. The generator authenticates/copies its
+type artifact; it no longer parses interfaces or reconstructs those declarations.
+The runtime's original proof context and complete checked assembly are unchanged.
+See [public declaration validation](../docs/VALIDATION-2026-11-26-PINBOX-PUBLIC-TYPES.md).
+
 ## Allocator policy: used by the production image
 
 `allocator.soma` owns alignment, free-range splitting/coalescing, contiguous

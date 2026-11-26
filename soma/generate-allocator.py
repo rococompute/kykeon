@@ -302,6 +302,7 @@ MODULES = {
                                {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "boot_outer_arguments": ("boot_outer_arguments", {"original_console_order"},
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "pinbox_public_types": ("pinbox_public_types", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "pinbox_root_runtime": ("pinbox_root_runtime", {
         "request_borrows_its_native_arguments", "live_clock_calls_the_current_callback",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3376,6 +3377,8 @@ FOREIGN_SOURCES = {
     "boot_outer_execution": ("boot_outer_execution_native.definition",),
     "boot_outer_coordinator": ("boot_outer_coordinator_native.definition",),
     "boot_outer_arguments": ("boot_outer_arguments_native.definition",),
+    "pinbox_public_types": ("pinbox_public_types_primitives.definition", "pinbox_json_primitives.definition",
+                            "pinbox_config_native.definition", "pinbox_archive_primitives.definition"),
     "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition",
     "pinbox_archive_primitives.definition", "pinbox_config_native.definition", "pinbox_protocol_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition", "pinbox_bid_primitives.definition"),
     'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
@@ -3421,7 +3424,7 @@ FOREIGN_SOURCES = {
     'shell_runtime_top': ("shell_io_native.definition", "shell_runtime_top_primitives.definition"),
 "regex_root_runtime": ("regex_root_native.definition", "regex_parser_native.definition"), "vfs_path_runtime": ("vfs_storage_native.definition", "vfs_path_primitives.definition"), "shell_runtime_scope": ("shell_io_native.definition", "shell_runtime_scope_primitives.definition"), "findx_root_runtime": ("find_entry.definition", "find_expression_types.definition", "findx_root_native.definition"), "search_root_runtime": ("search_owned.definition", "search_native.definition", "search_root_primitives.definition"), "kernel_descriptor_native": ("kernel_objects_native.definition", "kernel_descriptor_primitives.definition"), "pinbox_hunks_native": ("pinbox_hunks_primitives.definition",), "kernel_ready_native": ("kernel_objects_native.definition", "tty_screen_storage.definition", "tty_stream_storage.definition", "kernel_ready_primitives.definition"), "workspace_public_runtime": ("workspace_public_primitives.definition",), "elf_layout": ("elf_layout_native.definition",), "textutil_core_native": ("textutil_core_primitives.definition",), "find_expression_native": ("find_expression_runtime.definition",), "guest_public_runtime": ("guest_layout_native.definition", "guest_public_primitives.definition"), "tar_public": ("vfs_storage_native.definition", "tar_public_primitives.definition"), "search_options_runtime": ("search_options_native.definition",), "pinbox_bid": ("pinbox_config_native.definition",), "vfs_projection": ("vfs_storage_native.definition", "vfs_projection_primitives.definition"), "search_select_native": ("search_select_primitives.definition",), "cmd_root_runtime": ("cmd_path_native.definition", "cmd_path_primitives.definition", "cmd_root_native.definition"), "shell_channel_native": ("shell_io_native.definition", "shell_channel_primitives.definition"), "pinbox_archive": ("pinbox_archive_primitives.definition",), "kernel_initial_state": ("kernel_proc_layout_native.definition", "kernel_initial_state_native.definition"), "pinbox_config": ("pinbox_config_native.definition",), "shell_heredoc": ("shell_heredoc_primitives.definition",), "guest_layout": ("guest_layout_native.definition",), "shell_file": ("shell_file_primitives.definition",), "tty_root_runtime": ("tty_screen_storage.definition", "tty_stream_storage.definition", "tty_root_native.definition"), "stubs_public": ("stubs_public_primitives.definition",), "shell_command_envelope_native": ("shell_command_envelope_primitives.definition",), "tar_fields_native": ("tar_fields_primitives.definition",), "search_walk_runtime": ("search_owned.definition", "search_native.definition", "search_walk_runtime_native.definition"), "kernel_proc_layout": ("kernel_proc_layout_native.definition",), "textutil_seq": ("textutil_seq_primitives.definition",), "mem_public": ("mem_public_native.definition",), "kernel_socket_runtime": ("kernel_socket_runtime_native.definition", "kernel_socket_addresses.definition"), "shell_compat_arguments_native": ("shell_compat_arguments_primitives.definition",), "shell_io": ("shell_io_native.definition",), "shell_lexical_native": ("shell_lexical_native_primitives.definition",), "stubs_formatting": ("stubs_formatting_native.definition",), "glob_public": ("glob_public_native.definition",), "shell_links": ("shell_links_primitives.definition",), "kernel_objects": ("kernel_objects_native.definition",), "net_state": ("net_state_native.definition",), "kernel_abi_runtime": ("kernel_abi_native.definition",), "blk_public": ("blk_public_native.definition",), "vfs_storage": ("vfs_storage_native.definition",), "shell_fields_native": ("shell_fields_primitives.definition",), "workspace_protocol": ("workspace_protocol_primitives.definition",), "pinbox_json_native": ("pinbox_json_primitives.definition",), "boot_screen_native": ("boot_screen_primitives.definition",), "textutil_sort_native": ("textutil_sort_types.definition", "textutil_sort_adapter_primitives.definition"), "shell_output_native": ("shell_output_primitives.definition",), "shell_scanner_api": ("shell_scanner_api_primitives.definition",), "kernel_creation": ("kernel_creation_primitives.definition",), "boot_arguments": ("boot_arguments_primitives.definition",), "cmd_getopt_native": ("cmd_getopt_primitives.definition",), "shell_lines": ("shell_lines_primitives.definition",), "guest_abi": ("guest_abi_native.definition",), "sed_native": ("sed_native_abi.definition",), "find_expression": ("find_expression_types.definition",), "find_command": ("find_entry.definition", "find_command_types.definition"), "find_command_native": ("find_entry.definition", "find_command_types.definition", "find_command_storage.definition"), "boot_jj": ("boot_jj_primitives.definition",), "textutil_options": ("textutil_option_arities.definition",), "shell_utilities": ("shell_utilities_primitives.definition",), "kernel_transport": ("kernel_transport_native.definition",), "kernel_system": ("process_wait_protocol.definition", "kernel_system_native.definition"), "pinbox_walk": ("pinbox_walk_primitives.definition",), "shell_paths": ("shell_paths_primitives.definition",), "find_traversal": ("find_entry.definition", "find_traversal_native.definition"), "find_traversal_factory": ("find_entry.definition", "find_traversal_factory_native.definition"), "cmd_helpers": ("cmd_helpers_primitives.definition",), "regex_parser_group": ("regex_parser_group_native.definition",), "regex_parser": ("regex_parser_native.definition",), "textutil_checksum": ("textutil_checksum_primitives.definition",), "textutil_date": ("textutil_date_types.definition",), "textutil_date_native": ("textutil_date_types.definition", "textutil_date_storage.definition"), "pinbox_frontend": ("pinbox_config_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition"), "pinbox_persistence": ("pinbox_config_native.definition", "pinbox_command_native.definition",), "vfs_path": ("vfs_path_native.definition",), "workspace_snapshot": ("workspace_snapshot_primitives.definition",), "workspace_control": ("workspace_control_primitives.definition",), "shell_stat": ("shell_stat_native.definition",), "textutil_mktemp": ("textutil_mktemp_primitives.definition",), "find_xargs": ("find_xargs_primitives.definition",), "shell_ls": ("shell_ls_storage.definition",), "kernel_object_io": ("kernel_object_io_primitives.definition",), "kernel_signal": ("kernel_signal_primitives.definition",), "textutil_transform_command": ("textutil_transform_primitives.definition",), "shell_chmod": ("shell_chmod_primitives.definition",), "cmd_path": ("cmd_path_native.definition",), "cmd_path_factory": ("cmd_path_native.definition", "cmd_path_primitives.definition"), "boot_policy": ("boot_policy_primitives.definition",), "kernel_envelope": ("kernel_envelope_inspect.definition",), "search_match": ("search_match_owned.definition",), "search_match_native": ("search_match_owned.definition", "search_match_storage.definition"), "workspace_apply": ("workspace_apply_native.definition",), "shell_patch": ("shell_patch_primitives.definition",), "workspace_exchange": ("workspace_exchange_native.definition",), "shell_read": ("shell_read_references.definition",), "shell_read_native": ("shell_read_storage.definition",), "shell_predicates": ("shell_predicates_faults.definition",), "shell_predicates_native": ("shell_predicates_faults.definition", "shell_predicates_storage.definition"), "textutil_stream_command": ("textutil_stream_loop.definition",), "textutil_stream_command_native": ("textutil_stream_loop.definition", "textutil_stream_primitives.definition"), "kernel_flow_runtime": ("kernel_flow_primitives.definition",), "shell_launch_native": ("shell_launch_storage.definition",), "boot_setup": ("boot_setup_native.definition",), "textutil_sort_command": ("textutil_sort_types.definition",), "textutil_sort_command_native": ("textutil_sort_types.definition", "textutil_sort_primitives.definition"), "find_action_native": ("find_entry.definition", "find_format_storage.definition", "find_action_storage.definition"), "find_action": ("find_entry.definition", "find_action_loop.definition"), "tty_policy": ("tty_screen_storage.definition", "tty_stream_storage.definition", "tty_policy_storage.definition"), "pinbox_command": ("pinbox_config_native.definition", "pinbox_command_native.definition",), "kernel_mapping": ("kernel_mapping_native.definition",), "blk_policy": ("blk_policy_native.definition",), "kernel_io": ("kernel_io_native.definition",), "shell_path_io": ("shell_path_io_native.definition",), "shell_transfer": ("shell_transfer_native.definition",), "find_format_native": ("find_entry.definition", "find_format_storage.definition"), "find_format": ("find_entry.definition",), "find_predicate_factory": ("find_entry.definition", "find_predicate_types.definition", "find_predicate_native.definition"), "find_predicate": ("find_entry.definition", "find_predicate_types.definition"), "elf_segments": ("elf_segments_native.definition",), "kernel_signal_calls": ("process_wait_protocol.definition",), "textutil_diff": ("diff_execute.definition",), "textutil_diff_format": ("diff_file.definition", "diff_format.definition"), "tty_screen": ("tty_screen_storage.definition",), "tty_stream_native": ("tty_screen_storage.definition", "tty_stream_storage.definition"), "kernel_image": ("kernel_image_native.definition",), "kernel_wait": ("process_wait_protocol.definition", "kernel_wait_native.definition"), "stubs_policy": ("stubs_types.definition",), "stubs_policy_native": ("stubs_types.definition", "stubs_bindings.definition"), "vfs_content": ("vfs_content_native.definition",), "pinbox_protocol": ("pinbox_protocol_native.definition",), "boot_network": ("boot_network_native.definition",), "boot_run": ("boot_run_native.definition",), "search_command": ("search_owned.definition",), "search_command_native": ("search_owned.definition", "search_native.definition"), "shell_simple": ("simple_native.definition",), "kernel_events": ("process_wait_protocol.definition",), "kernel_process_calls": ("process_wait_protocol.definition",), "kernel_filesystem": ("exec_callables.definition",), "textutil_diff_command": ("diff_file.definition", "diff_execute.definition", "diff_native.definition"), "kernel_network": ("network_protocol.definition",), "kernel_exec": ("exec_callables.definition",)}
 
-DEPENDENCIES = {
+DEPENDENCIES = {"pinbox_public_types": ["shell_words", "pinbox_json", "pinbox_config", "pinbox_archive"],
     'kernel_execution_bootstrap_root': ['kernel_exec_provider', 'kernel_runtime_slots'],
     'kernel_dump_bootstrap_root': ['kernel_runtime_logging'],
     'kernel_startup_bootstrap_root': ['kernel_policy', 'kernel_process_calls', 'kernel_process', 'kernel_process_live', 'kernel_runtime_slots'],
@@ -4039,29 +4042,17 @@ def share_syscall_variant(destination, products):
 
 
 def render_pinbox_root(destination, products):
-    def checked_interface(module):
-        receipt = json.loads((ROOT / "build" / f"soma-{module}.json").read_text())
-        for source, expected in receipt["source"].items():
-            if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != expected:
-                raise RuntimeError("Stale Pinbox dependency: " + source)
-        name = module + ".mli"
-        path = destination / name
-        if not path.is_file():
-            path = ROOT / "unikernel/lx" / name
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != receipt["products"][name]:
-            raise RuntimeError("Pinbox dependency provenance differs: " + name)
-        return data.decode()
-
-    json_type = re.search(r"^type ('\w+) json =\n((?:\| [^\n]+\n)+)",
-                          checked_interface("pinbox_json"), re.MULTILINE)
-    inbox = re.search(r"^type inbox = (\{[^}]+\})", checked_interface("pinbox_config"), re.MULTILINE)
-    entry = re.search(r"^type entry = \w+ = (\{[^}]+\})",
-                      checked_interface("pinbox_archive"), re.MULTILINE)
-    if json_type is None or inbox is None or entry is None:
-        raise RuntimeError("Expected the checked Pinbox JSON, inbox and archive types")
-    parameter, constructors = json_type.groups()
-    constructors = re.sub(r"\bjson\b", "json_value", constructors.replace(parameter, "'a"))
+    receipt = json.loads((ROOT / "build/soma-pinbox_public_types.json").read_text())
+    for source, digest in receipt["source"].items():
+        if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != digest:
+            raise RuntimeError("Stale checked Pinbox public type source: " + source)
+    path = destination / "pinbox_public_types.rendered"
+    if not path.is_file():
+        path = ROOT / "unikernel/lx/pinbox_public_types.rendered"
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != receipt["products"][path.name]:
+        raise RuntimeError("Pinbox public type provenance differs")
+    public_types = data.decode()
     assembly = compiler_assembly(products, "pinbox_root_runtime").decode()
     return (assembly +
             "module CP = Pinbox_command\n"
@@ -4071,10 +4062,7 @@ def render_pinbox_root(destination, products):
             "let max_body = Pinbox_protocol.max_body\n"
             "let skipped = Pinbox_walk.skipped\n"
             "let failf = Checked.failf\n"
-            "type 'a json_value = 'a Pinbox_json.json =\n" + constructors +
-            "type json = float json_value\n"
-            f"type inbox = Pinbox_config.inbox = {inbox[1]}\n"
-            f"type entry = Pinbox_archive.entry = {entry[1]}\n"
+            + public_types +
             "let _, (utf8, (parse_native_json, (quote, (obj, text)))) = Pinbox_json_native.commands\n"
             "let parse_json = Checked.parse_for parse_native_json\n"
             "let member = Pinbox_json.member\n"
@@ -4414,6 +4402,29 @@ def generate(destination, module="allocator"):
                             output = product + suffix
                             products[output] = banner + export + products[output][len(banner):]
                 products[product + "_" + manifest_name] = data
+            source_types = native / "native_source_type_reexports.manifest"
+            if source_types.is_file():
+                data = source_types.read_bytes()
+                lines = data.decode().splitlines()
+                if lines[0] != "soma-native-source-type-reexports-v1":
+                    raise RuntimeError("Unknown Source type reexport manifest")
+                entries = set()
+                for line in lines[1:]:
+                    symbol, namespace, source, source_hash, filename, generated_hash, public, target, order = shlex.split(line)
+                    if not symbol.startswith(namespace + ".") or symbol in entries:
+                        raise RuntimeError("Invalid or duplicate Source type reexport")
+                    entries.add(symbol)
+                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                        raise RuntimeError("Source type reexport source provenance differs")
+                    if Path(filename).name != filename or not re.fullmatch(r"soma_source_types_[0-9a-f]{64}\.exports", filename):
+                        raise RuntimeError("Invalid Source type export filename")
+                    if not order.isdecimal():
+                        raise RuntimeError("Invalid Source type export order")
+                    contents = (native / filename).read_bytes()
+                    if hashlib.sha256(contents).hexdigest() != generated_hash:
+                        raise RuntimeError("Source type export product provenance differs")
+                    products[filename] = contents
+                products[product + "_native_source_type_reexports.manifest"] = data
             type_manifest = native / "native_algebraic_reexports.manifest"
             if type_manifest.is_file():
                 data = type_manifest.read_bytes()
@@ -4776,6 +4787,14 @@ def generate(destination, module="allocator"):
             share_syscall_routes(destination, products)
         if module == "kernel_syscall_dispatch":
             share_syscall_variant(destination, products)
+        if module == "pinbox_public_types":
+            rows = [shlex.split(line) for line in products["pinbox_public_types_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
+            files = {row[4] for row in rows if row[1] == "pinbox_public_types_primitives"}
+            if len(files) != 1 or [row[6] for row in rows] != ["json_value", "json", "inbox", "entry"]:
+                raise RuntimeError("Missing checked Pinbox public type declarations")
+            products["pinbox_public_types.rendered"] = products[files.pop()]
+            for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
+                products.pop("pinbox_public_types" + suffix, None)
         if module == "pinbox_root_runtime":
             products["pinbox.ml"] = render_pinbox_root(destination, products)
         for name, data in products.items():

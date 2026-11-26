@@ -1105,3 +1105,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/*.assembly-interface
 /unikernel/lx/kernel_logger_root.rendered
 /unikernel/lx/kernel_log_source_root.rendered
+
+/unikernel/lx/pinbox_public_types.rendered
+/unikernel/lx/soma_source_types_*.exports
