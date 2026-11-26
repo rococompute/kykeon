@@ -229,6 +229,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module textutil_diff
 	python3 ../soma/generate-allocator.py --module textutil_diff_format
 	python3 ../soma/generate-allocator.py --module textutil_timestamp
+	python3 ../soma/generate-allocator.py --module textutil_public_types
 	python3 ../soma/generate-allocator.py --module textutil_root_runtime
 	python3 ../soma/generate-allocator.py --module boot_setup
 	python3 ../soma/generate-allocator.py --module boot_run
@@ -260,6 +261,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module search_public_root
 	python3 ../soma/generate-allocator.py --module find_command
 	python3 ../soma/generate-allocator.py --module find_command_native
+	python3 ../soma/generate-allocator.py --module findx_public_types
 	python3 ../soma/generate-allocator.py --module findx_root_runtime
 	python3 ../soma/generate-allocator.py --module textutil_transform_command
 	python3 ../soma/generate-allocator.py --module cmd_getopt
@@ -945,6 +947,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module textutil_diff
 	python3 ../soma/generate-allocator.py --module textutil_diff_format
 	python3 ../soma/generate-allocator.py --module textutil_timestamp
+	python3 ../soma/generate-allocator.py --module textutil_public_types
 	python3 ../soma/generate-allocator.py --module textutil_root_runtime
 	python3 ../soma/generate-allocator.py --module kernel_policy
 	python3 ../soma/generate-allocator.py --module kernel_syscall
@@ -995,6 +998,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module search_output_runtime
 	python3 ../soma/generate-allocator.py --module find_command
 	python3 ../soma/generate-allocator.py --module find_command_native
+	python3 ../soma/generate-allocator.py --module findx_public_types
 	python3 ../soma/generate-allocator.py --module findx_root_runtime
 	python3 ../soma/generate-allocator.py --module textutil_transform_command
 	python3 ../soma/generate-allocator.py --module cmd_getopt
@@ -1067,7 +1071,10 @@ lx/find_expression_native.ml: ../soma/find_expression_native.soma ../soma/find_e
 lx/find_expression_native.mli: lx/find_expression_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_expression_native
 
-lx/findx.ml: ../soma/findx_root_runtime.soma ../soma/findx_root_runtime.exp ../soma/find_entry.definition ../soma/findx_root_native.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/shell_words.soma ../soma/shell_words.exp lx/find_expression.mli lx/find_action_native.ml ../soma/generate-allocator.py
+lx/findx_public_types.rendered: ../soma/findx_public_types.soma ../soma/findx_public_types.exp ../soma/findx_public_types_primitives.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/find_entry.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module findx_public_types
+
+lx/findx.ml: lx/findx_public_types.rendered ../soma/findx_root_runtime.soma ../soma/findx_root_runtime.exp ../soma/find_entry.definition ../soma/findx_root_native.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/shell_words.soma ../soma/shell_words.exp lx/find_expression.mli lx/find_action_native.ml ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module findx_root_runtime
 
 lx/tty_screen.ml: ../soma/tty_screen.soma ../soma/tty_screen.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/tty_screen_storage.definition
@@ -2228,7 +2235,10 @@ unikernel.ml: lx/boot_outer_coordinator.rendered
 lx/boot_outer_coordinator.rendered: ../soma/boot_outer_coordinator.soma ../soma/boot_outer_coordinator.exp ../soma/boot_outer_coordinator_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_outer_coordinator
 
-lx/textutil.ml: ../soma/textutil_root_runtime.soma ../soma/textutil_root_runtime.exp ../soma/textutil_root_native.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_root_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/textutil_frontend.mli lx/textutil_frontend_catalog.mli lx/textutil_options.mli lx/textutil_sort_native.mli lx/textutil_diff_format.mli lx/textutil_diff.mli
+lx/textutil_public_types.rendered: ../soma/textutil_public_types.soma ../soma/textutil_public_types.exp ../soma/textutil_public_types_primitives.definition ../soma/diff_file.definition ../soma/diff_execute.definition ../soma/textutil_sort_types.definition ../soma/textutil_sort_adapter_primitives.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/textutil_diff.soma ../soma/textutil_diff.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module textutil_public_types
+
+lx/textutil.ml: lx/textutil_public_types.rendered ../soma/textutil_root_runtime.soma ../soma/textutil_root_runtime.exp ../soma/textutil_root_native.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_root_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/textutil_frontend.mli lx/textutil_frontend_catalog.mli lx/textutil_options.mli lx/textutil_sort_native.mli lx/textutil_diff_format.mli lx/textutil_diff.mli
 	python3 ../soma/generate-allocator.py --module textutil_root_runtime
 
 lx/shell_external_provider.ml: ../soma/shell_external_provider.soma ../soma/shell_external_provider.exp ../soma/shell_io_native.definition ../soma/shell_external_provider_primitives.definition ../soma/generate-allocator.py lx/shell_runtime.mli

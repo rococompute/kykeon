@@ -1108,3 +1108,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/pinbox_public_types.rendered
 /unikernel/lx/soma_source_types_*.exports
+
+/unikernel/lx/findx_public_types.rendered
+/unikernel/lx/textutil_public_types.rendered

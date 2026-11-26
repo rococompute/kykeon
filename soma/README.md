@@ -1894,6 +1894,15 @@ required proof contracts and assumptions match the former recipes. The argument
 registration/literal table, services tuple projection and coordinator prelude
 still use Python assembly and remain migration work.
 
+`findx_public_types.soma` and `textutil_public_types.soma` publish the complete
+Findx entry/expression/expr and Textutil key/file/edit type declarations from
+their original checked schemas. Owned-record equations preserve mutable flags
+and canonical owners; closed aliases can use earlier public type names. The
+facade renderers authenticate and copy complete artifacts instead of parsing
+OCaml layouts. Runtime composition, generic interfaces and existing proof
+contracts remain unchanged. Their remaining public module/value composition
+still needs migration; see [validation](../docs/VALIDATION-2026-11-26-FINDX-TEXTUTIL-TYPES.md).
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

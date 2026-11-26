@@ -1,0 +1,5 @@
+From Soma Require Import Native.
+Import textutil_sort_adapter_primitives diff_file textutil_diff.
+OCaml Native Reexport Record public_key := textutil_sort_adapter_primitives.key As "key".
+OCaml Native Reexport Record public_dfile := diff_file.file As "dfile".
+OCaml Native Reexport Source public_edit := textutil_diff.edit As "edit" From "Textutil_diff.edit".

@@ -1,0 +1,5 @@
+From Soma Require Import Native Handles.
+Import find_entry find_expression.
+OCaml Native Reexport Record public_entry := find_entry.entry As "entry".
+OCaml Native Reexport Source public_expression := find_expression.expr As "expression" From "Find_expression.expr".
+OCaml Native Reexport Type public_expr As "expr" := (find_expression.expr (find_entry.entry -> Handles.promise bool)).
