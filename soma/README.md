@@ -39,6 +39,12 @@ no longer reconstructs or appends those declarations. See
 [public type validation](../docs/VALIDATION-2026-11-26-PUBLIC-TYPES.md).
 The remaining Python root/boot renderers still need migration.
 
+Pinbox's public `Failed` slot and the surrounding checked-module/binding scope
+are now declared by a Source static assembly. Python copies the authenticated
+prefix without constructing or rebinding exceptions. The remaining Pinbox
+public composition is still Python-emitted. See
+[exception scope validation](../docs/VALIDATION-2026-11-26-PINBOX-EXCEPTION.md).
+
 ## Allocator policy: used by the production image
 
 `allocator.soma` owns alignment, free-range splitting/coalescing, contiguous
