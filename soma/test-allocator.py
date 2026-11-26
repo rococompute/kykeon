@@ -4,6 +4,7 @@
 Only fake Guest operations run on the host. No VM, broker, model or C code runs.
 """
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,13 +17,24 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-mem-test-") as temporary:
         work = Path(temporary)
         subprocess.run(["python3", str(ROOT / "soma/generate-allocator.py"), "--output", str(work)], check=True)
-        for source in [ROOT / "unikernel/lx/mem.ml", *(ROOT / "soma/tests").glob("*.ml")]:
+        for source in (ROOT / "soma/tests").glob("*.ml"):
             shutil.copyfile(source, work / source.name)
-        command = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--",
-                   "ocamlopt", "-w", "-a", "uint63.ml", "allocator_policy.mli", "allocator_policy.ml",
-                   "guest.ml", "ocaml_mem_reference.ml", "mem.ml", "allocator_test.ml", "-o", "allocator-test"]
-        subprocess.run(command, cwd=work, check=True)
-        subprocess.run([str(work / "allocator-test")], cwd=work, check=True)
+        # Mem now uses its generated Native runtime. Include those checked
+        # dependencies so the original public-API/history tests still run.
+        for module in ("mem_runtime", "mem_public"):
+            receipt = json.loads((ROOT / "build" / ("soma-" + module + ".json")).read_text())
+            for name in receipt["products"]:
+                if name.endswith((".ml", ".mli")) and name != "uint63.ml":
+                    shutil.copyfile(ROOT / "unikernel/lx" / name, work / name)
+        toolchain = ["opam", "exec", "--switch=" + os.environ.get("KYKEON_SWITCH", "kykeon"), "--", "ocamlfind"]
+        files = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))
+        order = subprocess.check_output(toolchain + ["ocamldep", "-package", "lwt.unix", "-sort", *files],
+                                        cwd=work, text=True).split()
+        for compiler in ("ocamlopt", "ocamlc"):
+            command = toolchain + [compiler, "-thread", "-package", "lwt.unix", "-linkpkg", "-w", "-a",
+                                   *order, "-o", "allocator-test"]
+            subprocess.run(command, cwd=work, check=True)
+            subprocess.run([str(work / "allocator-test")], cwd=work, check=True)
 
         # A false proof must fail checking, and admitted/gradual evidence must
         # fail the assumption audit. Previously published products survive.

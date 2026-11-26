@@ -30,3 +30,62 @@ Theorem native_send_invokes_provider_before_continuing : forall A (ops : effects
   @advance ops A after (Transport_send source ip port payload next) =
   after next (send ops source ip port payload).
 Proof. reflexivity. Qed.
+
+(** Invariants. A request trace follows arbitrary primitive replies; the list
+    records every egress decision made before reaching the final request.
+    Queue completion callbacks are separate executions, not synchronous steps. *)
+From Stdlib Require Import List.
+Import ListNotations.
+Inductive transport_trace {A : Type} : transport_action A ->
+  list (string * PrimInt63.int * bool) -> transport_action A -> Prop :=
+| Trace_here : forall action, transport_trace action [] action
+| Trace_allowed : forall ip port next allowed checks final,
+    transport_trace (next allowed) checks final ->
+    transport_trace (Transport_allowed ip port next) ((ip,port,allowed)::checks) final
+| Trace_random : forall next byte checks final,
+    transport_trace (next byte) checks final ->
+    transport_trace (Transport_random_byte next) checks final
+| Trace_port : forall next port checks final,
+    transport_trace (next port) checks final ->
+    transport_trace (Transport_get_port next) checks final
+| Trace_set : forall field value next checks final,
+    transport_trace next checks final -> transport_trace (Transport_set field value next) checks final
+| Trace_listen : forall port next checks final,
+    transport_trace next checks final -> transport_trace (Transport_listen port next) checks final
+| Trace_send : forall source ip port data next checks final,
+    transport_trace next checks final -> transport_trace (Transport_send source ip port data next) checks final
+| Trace_queue : forall data complete next checks final,
+    transport_trace next checks final -> transport_trace (Transport_queue_write data complete next) checks final
+| Trace_enqueue : forall ip port data next checks final,
+    transport_trace next checks final -> transport_trace (Transport_enqueue ip port data next) checks final
+| Trace_notify : forall next checks final,
+    transport_trace next checks final -> transport_trace (Transport_notify next) checks final.
+
+Lemma completed_transport_trace : forall A (value : A) checks final,
+  transport_trace (Transport_done value) checks final -> checks = [] /\ final = Transport_done value.
+Proof. intros A value checks final H. inversion H; auto. Qed.
+
+Theorem datagram_send_requires_authorization : forall ip port data length checks source sent_ip sent_port payload next,
+  transport_trace (datagram_send ip port data length) checks
+    (Transport_send source sent_ip sent_port payload next) ->
+  exists later, checks = (ip,port,true)::later.
+Proof.
+  intros ip port data length checks source sent_ip sent_port payload next H.
+  unfold datagram_send in H. inversion H; subst.
+  match goal with
+  | H : transport_trace (if ?allowed then _ else _) _ _ |- _ =>
+      destruct allowed; [eexists; reflexivity|]
+  end.
+  match goal with H : transport_trace (Transport_done _) _ _ |- _ =>
+    apply completed_transport_trace in H; destruct H as [_ Impossible]; discriminate
+  end.
+Qed.
+
+Theorem denied_datagram_never_reaches_send : forall ip port data length checks source sent_ip sent_port payload next,
+  transport_trace (datagram_send ip port data length) ((ip,port,false)::checks)
+    (Transport_send source sent_ip sent_port payload next) -> False.
+Proof.
+  intros ip port data length checks source sent_ip sent_port payload next H.
+  apply datagram_send_requires_authorization in H.
+  destruct H as [later Impossible]. discriminate.
+Qed.

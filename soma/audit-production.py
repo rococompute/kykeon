@@ -23,7 +23,12 @@ def audit(root=ROOT, *, details=None):
  generator=load('kykeon_generation',root/'soma/generate-allocator.py')
  sources=products=contracts=0
  for module,(_,required,trusted)in generator.MODULES.items():
+  invariants=generator.INVARIANT_PROPERTIES.get(module,set())
+  required=required|invariants
   receipt=json.loads((root/'build'/('soma-'+module+'.json')).read_text())
+  if invariants and (receipt.get('invariant_count')!=len(invariants)or
+    receipt.get('invariants')!={name:receipt['properties'].get(name)for name in invariants}):
+   raise ValueError('registered invariant audit differs: '+module)
   if set(receipt['properties'])!=required or set(receipt['assumptions'])-trusted:
    raise ValueError('registered proof/assumption audit differs: '+module)
   for section,base in [('source',root/'soma'),('products',root/'unikernel/lx')]:

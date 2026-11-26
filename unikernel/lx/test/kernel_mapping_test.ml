@@ -54,10 +54,20 @@ let capture ?failure:at mode free reserves allocation request args factory runne
   after_read:=(fun ()->p.maps<-(0xdead,0xbeef)::p.maps;p.fmaps<-(0xabcd,17)::p.fmaps;p.brk<-p.brk+17);
   let result=try Ok(Lwt_main.run(runner p request args))with Fault->Error "fault"in
   result,List.rev !events,snapshot p,!reserve_replies
+(* The frozen implementation accepts signed overflow in page rounding.
+   That behavior is deliberately corrected: assert EINVAL and zero effects
+   for those requests, while retaining every original differential case. *)
+let overflow_rejections = ref 0
 let checked=ref 0
 let check ?failure ?(factory=make) mode free reserves allocation request args =
   let capture=capture ?failure mode free reserves allocation request args factory in
-  let expected=capture R.syscall and actual=capture syscall in
+  let expected =
+    if request = Mmap && List.nth args 1 > 0 &&
+       M.map_up (List.nth args 1) < List.nth args 1 then begin
+      incr overflow_rejections;
+      capture (fun _ _ _ -> Lwt.return (-22))
+    end else capture R.syscall
+  and actual=capture syscall in
   incr checked;
   if expected<>actual then begin
     Printf.eprintf "Mapping mismatch #%d mode=%d free=%b args=%s\n" !checked mode free (String.concat ","(List.map string_of_int args));
@@ -95,7 +105,8 @@ let () =
     check ~factory (Random.State.int rng 3)(Random.State.bool rng)[Random.State.bool rng;Random.State.bool rng]
       (if Random.State.bool rng then Some(word())else None)request words
   done;
-  Printf.printf "PASS: %d mapping result/ordered-effect/final-state comparisons match original OCaml, including shared reuse, high reservations, remap decisions, signed wraparound and post-read state changes.\n" !checked
+  Printf.printf "PASS: %d overflowing mmap requests rejected with EINVAL and no effects.\n" !overflow_rejections;
+  Printf.printf "PASS: %d mapping result/ordered-effect/final-state comparisons match original OCaml outside the explicitly checked overflow correction, including shared reuse, high reservations, remap decisions, signed wraparound and post-read state changes.\n" !checked
 
 let () =
  let source = effects (make 0) in

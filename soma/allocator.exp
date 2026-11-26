@@ -13,7 +13,7 @@ Theorem reserve_only_zeroes_dirty : forall lo hi addr size xs out zeros,
   Forall (fun r => dirty r = true) zeros.
 Proof.
   intros lo hi addr size xs out zeros H. unfold reserve_at in H.
-  destruct (within lo hi (round_down addr) (round_up (add addr size))); [|discriminate].
+  destruct (reservation_valid lo hi addr size); [|discriminate].
   destruct (cut (round_down addr) (round_up (add addr size)) xs) as [remaining taken].
   injection H as <- <-. apply zero_plan_only_dirty.
 Qed.
@@ -21,7 +21,10 @@ Qed.
 Theorem outside_reservation_rejected : forall lo hi addr size xs,
   within lo hi (round_down addr) (round_up (add addr size)) = false ->
   reserve_at lo hi addr size xs = None.
-Proof. intros lo hi addr size xs H. unfold reserve_at. now rewrite H. Qed.
+Proof.
+  intros lo hi addr size xs H. unfold reserve_at, reservation_valid.
+  rewrite H, andb_false_r. reflexivity.
+Qed.
 
 Theorem coalescing_preserves_memory_class : forall a b,
   coalesces a b = true -> dirty a = dirty b.
@@ -75,7 +78,7 @@ Theorem native_zero_has_dirty_source : forall lo hi addr size xs out zeros piece
 Proof.
   intros lo hi addr size xs out zeros piece Reserved Member.
   unfold reserve_at in Reserved.
-  destruct (within lo hi (round_down addr) (round_up (add addr size))); [|discriminate].
+  destruct (reservation_valid lo hi addr size); [|discriminate].
   unfold cut in Reserved.
   destruct (fold_left (cut_one (round_down addr) (round_up (add addr size))) xs ([], []))
     as [remaining taken] eqn:E.
@@ -88,3 +91,66 @@ Proof.
   - exists original. split; [exact Source|]. split; [|exact Clip].
     rewrite Clip in Dirty. exact Dirty.
 Qed.
+
+(** Invariants: acceptance implies ordered, enclosed machine-word endpoints.
+    These are unconditional in the free list, not assumptions about callers. *)
+Theorem reservation_checks_request : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) ->
+  reservation_valid lo hi addr size = true.
+Proof.
+  intros lo hi addr size xs out zeros H. unfold reserve_at in H.
+  destruct (reservation_valid lo hi addr size); [reflexivity|discriminate].
+Qed.
+
+Theorem reservation_inside_bounds : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) ->
+  le lo (round_down addr) = true /\
+  le (round_down addr) (round_up (add addr size)) = true /\
+  le (round_up (add addr size)) hi = true.
+Proof.
+  intros lo hi addr size xs out zeros H.
+  apply reservation_checks_request in H. unfold reservation_valid in H.
+  apply andb_true_iff in H. destruct H as [_ H]. unfold within in H.
+  repeat rewrite andb_true_iff in H. tauto.
+Qed.
+
+Theorem reservation_nonnegative_size : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) -> le 0%uint63 size = true.
+Proof.
+  intros lo hi addr size xs out zeros H.
+  apply reservation_checks_request in H. unfold reservation_valid in H.
+  repeat rewrite andb_true_iff in H. tauto.
+Qed.
+
+Theorem reservation_arithmetic_monotone : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) ->
+  le addr (add addr size) = true /\
+  le (add addr size) (round_up (add addr size)) = true.
+Proof.
+  intros lo hi addr size xs out zeros H.
+  apply reservation_checks_request in H. unfold reservation_valid in H.
+  repeat rewrite andb_true_iff in H. tauto.
+Qed.
+
+Theorem reservation_signed_bounds : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) ->
+  (Sint63Axioms.to_Z lo <= Sint63Axioms.to_Z (round_down addr) /\
+   Sint63Axioms.to_Z (round_down addr) <= Sint63Axioms.to_Z (round_up (add addr size)) /\
+   Sint63Axioms.to_Z (round_up (add addr size)) <= Sint63Axioms.to_Z hi)%Z.
+Proof.
+  intros lo hi addr size xs out zeros H.
+  apply reservation_inside_bounds in H. destruct H as [Lower [Ordered Upper]].
+  split; [now apply Sint63Axioms.leb_spec|].
+  split; now apply Sint63Axioms.leb_spec.
+Qed.
+
+Theorem invalid_reservation_has_no_plan : forall lo hi addr size xs,
+  reservation_valid lo hi addr size = false -> reserve_at lo hi addr size xs = None.
+Proof. intros lo hi addr size xs H. unfold reserve_at. now rewrite H. Qed.
+
+Theorem wrapped_reservation_rejected : forall xs,
+  reserve_at 4096%uint63 1073741824%uint63 8192%uint63 4611686018427387903%uint63 xs = None.
+Proof. reflexivity. Qed.
+Theorem rounding_overflow_rejected : forall xs,
+  reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+Proof. reflexivity. Qed.

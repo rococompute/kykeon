@@ -74,11 +74,18 @@ Definition cut lo hi xs :=
   (RangeSort.sort out, taken).
 Definition reverse {A} (xs : list A) := rev_append xs [].
 Definition zero_plan (taken : list range) := reverse (filter dirty taken).
-Definition within lo hi addr stop := negb (lt addr lo || lt hi stop).
+(** Check endpoint order as well as enclosure. All comparisons are signed;
+    a wrapped addition or page rounding must never reach [cut]. *)
+Definition within lo hi addr stop := le lo addr && le addr stop && le stop hi.
+Definition reservation_valid lo hi addr size :=
+  le 0%uint63 size && le addr (add addr size) &&
+  le (add addr size) (round_up (add addr size)) &&
+  within lo hi (round_down addr) (round_up (add addr size)).
 Definition reserve_at lo hi addr size xs :=
   let stop := round_up (add addr size) in
+  let valid := reservation_valid lo hi addr size in
   let addr := round_down addr in
-  if within lo hi addr stop then
+  if valid then
     let '(out, taken) := cut addr stop xs in Some (out, zero_plan taken)
   else None.
 

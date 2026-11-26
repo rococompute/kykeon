@@ -57,3 +57,46 @@ Theorem original_wait_guard_retained : forall text,
  exists next, wait_step text 600%uint63 = Driver_contains text next /\
   next false = Driver_sleep_then 100%uint63 (Driver_wait text 599%uint63).
 Proof. intro text. eexists. split; reflexivity. Qed.
+
+(** Invariants. No geometric law is assumed for the native prefix predicate:
+    this characterizes exactly the decisions made with its actual replies. *)
+Theorem restricted_egress_exactly_matching_rule : forall P A
+  (network : egress_intrinsics P A) rules address port,
+  egress_allowed network false rules address port = true <->
+  exists parsed rule, parse_address network address = Some parsed /\
+    In rule rules /\ prefix_contains network parsed (fst rule) = true /\
+    (match snd rule with None => true | Some required => PrimInt63.eqb required port end) = true.
+Proof.
+  intros P A network rules address port. unfold egress_allowed.
+  destruct (parse_address network address) as [parsed|] eqn:Parsed.
+  - rewrite existsb_exists. split.
+    + intros [rule [Member Match]]. apply andb_true_iff in Match.
+      exists parsed, rule. intuition.
+    + intros [actual [rule [Same [Member Match]]]].
+      injection Same as <-. exists rule. split; [exact Member|].
+      now apply andb_true_iff.
+  - split; [discriminate|]. intros [parsed [rule [Impossible _]]]. discriminate.
+Qed.
+
+Theorem malformed_egress_address_denied : forall P A
+  (network : egress_intrinsics P A) rules address port,
+  parse_address network address = None -> egress_allowed network false rules address port = false.
+Proof. intros. unfold egress_allowed. now rewrite H. Qed.
+
+Theorem restricted_egress_monotone : forall P A
+  (network : egress_intrinsics P A) before after address port,
+  (forall rule, In rule before -> In rule after) ->
+  egress_allowed network false before address port = true ->
+  egress_allowed network false after address port = true.
+Proof.
+  intros P A network before after address port Included Allowed.
+  apply restricted_egress_exactly_matching_rule in Allowed.
+  apply restricted_egress_exactly_matching_rule.
+  destruct Allowed as [parsed [rule [Parsed [Member Match]]]].
+  exists parsed, rule. repeat split; auto; tauto.
+Qed.
+
+Theorem empty_egress_policy_is_unrestricted : forall B P A
+  (native : strings B) (network : egress_intrinsics P A) address port,
+  egress_policy_with native network [] address port = true.
+Proof. reflexivity. Qed.

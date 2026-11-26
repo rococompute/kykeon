@@ -1004,6 +1004,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 
 test-soma:
 	python3 ../soma/test-allocator.py
+	python3 ../soma/test-required-invariants.py
 
 clean:
 	rm -rf _build dist/agent.hvt dune.build mirage

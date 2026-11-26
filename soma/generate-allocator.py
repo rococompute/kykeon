@@ -25,7 +25,25 @@ TRUSTED_ASSUMPTIONS = {
 REQUIRED_PROPERTIES = {
     "zero_plan_only_dirty", "reserve_only_zeroes_dirty", "outside_reservation_rejected",
     "coalescing_preserves_memory_class", "cut_keeps_ranges_sorted", "nonpositive_release_unchanged",
-    "native_zero_has_dirty_source",
+    "native_zero_has_dirty_source", "reservation_checks_request", "reservation_inside_bounds",
+    "reservation_nonnegative_size", "reservation_arithmetic_monotone", "reservation_signed_bounds",
+    "invalid_reservation_has_no_plan", "wrapped_reservation_rejected", "rounding_overflow_rejected",
+}
+# Explicit classification keeps quantified invariants distinct from trace
+# equations and concrete regressions. Adopt this per module as proofs land;
+# legacy modules are not silently reclassified as fully verified.
+INVARIANT_PROPERTIES = {
+    "allocator": {
+        "reservation_checks_request", "reservation_inside_bounds", "reservation_nonnegative_size",
+        "reservation_arithmetic_monotone", "reservation_signed_bounds", "invalid_reservation_has_no_plan",
+    },
+    "kernel_mapping": {"wrapped_mmap_has_no_effect", "mmap_requires_valid_rounded_length"},
+    "boot_policy": {
+        "restricted_egress_exactly_matching_rule", "malformed_egress_address_denied",
+        "restricted_egress_monotone", "empty_egress_policy_is_unrestricted",
+    },
+    "kernel_transport": {"datagram_send_requires_authorization", "denied_datagram_never_reaches_send"},
+    "workspace_protocol": {"accepted_workspace_path_is_clean"},
 }
 NATIVE_LAYOUTS = {
     "kernel_image_provider": ("kernel_image_storage_native.fimg", "Layout"),
@@ -2440,6 +2458,8 @@ MODULES = {
         'nonwait_selection_keeps_original',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "boot_policy": ("boot_policy", {
+        "restricted_egress_exactly_matching_rule", "malformed_egress_address_denied",
+        "restricted_egress_monotone", "empty_egress_policy_is_unrestricted",
         "completed_words_do_not_read_buffer", "words_more_advances", "escape_more_advances",
         "completed_escape_reads_contents", "empty_base_preserves_extra", "enter_key_is_carriage_return",
         "default_environment_has_ten_bindings", "unrestricted_egress_skips_address", "empty_rules_have_no_conversions",
@@ -3079,6 +3099,7 @@ MODULES = {
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_mapping": ("kernel_mapping", {
         "native_mapping_binds_original_file_read", "native_mapping_finished_returns_status",
+        "wrapped_mmap_has_no_effect", "mmap_requires_valid_rounded_length", "maximal_mmap_rejected",
         "invalid_mmap_has_no_effect", "zero_break_has_no_effect", "missing_high_unmap_rejected",
         "unknown_high_advice_has_no_effect", "missing_remap_has_no_effect", "fixed_mapping_reserves_first",
         "page_up_crosses_boundary", "page_down_truncates_boundary", "empty_file_discard_zero_plan",
@@ -3090,6 +3111,7 @@ MODULES = {
         "zero_gather_count_still_writes",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_transport": ("kernel_transport", {
+        "datagram_send_requires_authorization", "denied_datagram_never_reaches_send",
         "bound_udp_has_no_binding_effect", "unbound_udp_requests_low_random_first",
         "successful_write_completion_has_no_effect", "failed_write_records_error_before_eof",
         "unavailable_datagram_network_rejected", "missing_datagram_destination_rejected", "pending_stream_error_cleared_first",
@@ -4277,6 +4299,10 @@ def compiler_assembly(products, name):
 
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
+    invariants = INVARIANT_PROPERTIES.get(module, set())
+    if module in INVARIANT_PROPERTIES and not invariants:
+        raise RuntimeError("Invariant classification must not be empty: " + module)
+    required = required | invariants
     layout = NATIVE_LAYOUTS.get(module)
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
@@ -4790,6 +4816,9 @@ def generate(destination, module="allocator"):
             "properties": {name: definitions[module + "." + name] for name in sorted(required)},
             "assumptions": sorted(assumptions),
         }
+        if invariants:
+            manifest["invariants"] = {name: definitions[module + "." + name] for name in sorted(invariants)}
+            manifest["invariant_count"] = len(invariants)
         replace_if_changed(ROOT / f"build/soma-{module}.json", (json.dumps(manifest, indent=2) + "\n").encode())
     print(f"Soma {module}: proofs checked, assumptions audited and native policy extracted.")
 

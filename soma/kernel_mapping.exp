@@ -39,3 +39,28 @@ Theorem native_mapping_finished_returns_status :
  forall Node (ops : @effects Node) self value,
  perform_step ops self (Mapping_done value) = Native.Promise_return value.
 Proof. reflexivity. Qed.
+
+(** Invariants: invalid page rounding cannot allocate, reserve or mutate maps. *)
+Theorem wrapped_mmap_has_no_effect : forall Node high_base high_top address length protection flags fd offset,
+  le length (map_up length) = false ->
+  @mmap Node high_base high_top address length protection flags fd offset = Mapping_done (sub zero 22%uint63).
+Proof.
+  intros Node high_base high_top address length protection flags fd offset H.
+  unfold mmap. destruct (le length zero); [reflexivity|]. now rewrite H.
+Qed.
+
+Theorem mmap_requires_valid_rounded_length : forall Node high_base high_top address length protection flags fd offset,
+  @mmap Node high_base high_top address length protection flags fd offset <> Mapping_done (sub zero 22%uint63) ->
+  le length zero = false /\ le length (map_up length) = true.
+Proof.
+  intros Node high_base high_top address length protection flags fd offset H.
+  unfold mmap in H.
+  destruct (le length zero) eqn:Positive; [exfalso; apply H; reflexivity|].
+  destruct (le length (map_up length)) eqn:Rounded; [now split|].
+  exfalso. apply H. reflexivity.
+Qed.
+
+Theorem maximal_mmap_rejected : forall Node high_base high_top address protection flags fd offset,
+  @mmap Node high_base high_top address 4611686018427387903%uint63 protection flags fd offset =
+  Mapping_done (sub zero 22%uint63).
+Proof. intros. apply wrapped_mmap_has_no_effect. reflexivity. Qed.

@@ -92,6 +92,8 @@ Definition low_mapping {Node} address length rounded flags fd offset (fixed anon
 Definition mmap {Node} high_base high_top address length protection flags fd offset : mapping_action Node :=
   if le length zero then Mapping_done (sub zero 22%uint63) else
   let rounded := map_up length in
+  (* Reject page rounding that wraps before constructing any native request. *)
+  if negb (le length rounded) then Mapping_done (sub zero 22%uint63) else
   let fixed := negb (eq (PrimInt63.land flags 16%uint63) zero) || negb (eq (PrimInt63.land flags 1048576%uint63) zero) in
   let anonymous := negb (eq (PrimInt63.land flags 32%uint63) zero) in
   let high_ok := anonymous && negb (eq (PrimInt63.land flags 3%uint63) one) in

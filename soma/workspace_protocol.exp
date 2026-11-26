@@ -80,3 +80,51 @@ Proof. reflexivity. Qed.
 Theorem incomplete_entry_is_rejected : forall path seen count total before,
  entries_walk [path]seen count total before=Entries_failed "malformed workspace".
 Proof. reflexivity. Qed.
+
+(** Invariants. Interpret path validation with the same split/NUL replies
+    supplied by the runtime. No claim about the splitter's implementation is
+    assumed: every component it returns must pass validation. *)
+From Stdlib Require Import Bool.
+Inductive path_returns (split : string -> list string) (contains : string -> bool) :
+  path_action -> list string -> Prop :=
+| Path_returned : forall parts, path_returns split contains (Path_done parts) parts
+| Path_split_returned : forall path next parts,
+    path_returns split contains (next (split path)) parts ->
+    path_returns split contains (Path_split path next) parts
+| Path_nul_returned : forall path next parts,
+    path_returns split contains (next (contains path)) parts ->
+    path_returns split contains (Path_contains_nul path next) parts.
+
+Lemma invalid_component_false : forall part,
+  invalid_component part = false -> part <> "" /\ part <> "." /\ part <> "..".
+Proof.
+  intros part H. unfold invalid_component in H.
+  repeat rewrite orb_false_iff in H.
+  destruct H as [[Empty Dot] Dotdot].
+  apply String.eqb_neq in Empty. apply String.eqb_neq in Dot.
+  apply String.eqb_neq in Dotdot. tauto.
+Qed.
+
+Theorem accepted_workspace_path_is_clean : forall split contains path parts,
+  path_returns split contains (parts_start path) parts ->
+  path <> "" /\ contains path = false /\ parts = split path /\
+  Forall (fun part => part <> "" /\ part <> "." /\ part <> "..") parts.
+Proof.
+  intros split contains path parts H. unfold parts_start in H.
+  inversion H; subst.
+  match goal with H : path_returns _ _ (if ?guard then _ else _) _ |- _ =>
+    destruct guard eqn:Empty end.
+  - match goal with H : path_returns _ _ (Path_failed _) _ |- _ => inversion H end.
+  - match goal with H : path_returns _ _ (Path_contains_nul _ _) _ |- _ => inversion H; subst end.
+    match goal with H : path_returns _ _ (if ?guard then _ else _) _ |- _ =>
+      destruct guard eqn:Invalid end.
+    + match goal with H : path_returns _ _ (Path_failed _) _ |- _ => inversion H end.
+    + match goal with H : path_returns _ _ (Path_done _) _ |- _ => inversion H; subst end.
+      apply String.eqb_neq in Empty. apply orb_false_iff in Invalid.
+      destruct Invalid as [NoNul Components]. repeat split; auto.
+      apply Forall_forall. intros part Member. apply invalid_component_false.
+      destruct (invalid_component part) eqn:Bad; [|reflexivity].
+      assert (existsb invalid_component (split path) = true) as Found.
+      { apply existsb_exists. exists part. auto. }
+      congruence.
+Qed.
