@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render authenticated script body, mutual binding and public run declarations."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -26,21 +27,9 @@ def audited_fragment(root=ROOT):
    raise ValueError('unexpected script entry export: '+part)
   fragments.append(fragment)
  return '\n'.join(fragments)
-def rendered(shell,fragment):
- if shell.count(BEGIN)!=1 or shell.count(END)!=1:raise ValueError('expected one script entry region')
- first=shell.index(BEGIN)+len(BEGIN);last=shell.index(END)
- if first>=last or shell[last+len(END):].strip():raise ValueError('script entry must remain the final ordered group')
- return (shell[:first]+'\n'+fragment+shell[last:]).rstrip('\n')+'\n'
+def rendered(shell, fragment):
+    return unit_layout.checked_fragments(shell, fragment)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/shell.ml';before=path.read_text();after=rendered(before,audited_fragment())
- if before!=after:
-  if not args.write:raise ValueError('script entry assembly stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.shell-entry-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Shell entry assembly matches authenticated Soma output.')
+    unit_layout.main(['shell'])
+    return 0
 if __name__=='__main__':main()

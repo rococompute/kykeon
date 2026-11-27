@@ -6,6 +6,7 @@ A separate imported module changes native literal pools; runtime reconstruction
 changes static list cells. Copy the compiler's complete declarations verbatim.
 """
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -153,47 +154,19 @@ def audited_declarations(root: Path = ROOT) -> dict[str, str]:
     except (OSError, KeyError, TypeError, ValueError, IndexError) as error:
         raise CatalogError("missing or malformed catalog extraction audit: " + str(error)) from error
 
-def rendered(shell: str, values: dict[str, str]) -> str:
-    for name in NAMES:
-        begin, end = BEGIN.format(name=name), END.format(name=name)
-        if shell.count(begin) != 1 or shell.count(end) != 1:
-            raise CatalogError("expected exactly one generated region for " + name)
-        first = shell.index(begin) + len(begin)
-        last = shell.index(end)
-        if first >= last:
-            raise CatalogError("reversed generated region for " + name)
-        shell = shell[:first] + "\n" + values[name] + shell[last:]
-    # Public definitions must live only in the authenticated generated regions.
-    for name in NAMES:
-        if len(re.findall(r'^let ' + name + r'\b', shell, re.M)) != 1:
-            raise CatalogError("duplicate public catalog definition: " + name)
-    return shell
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="render the audited initializers; default only checks")
-    args = parser.parse_args()
-    path = ROOT / "unikernel/lx/shell.ml"
+def rendered(shell, values):
     try:
-        before = path.read_bytes().decode("utf-8")
-        after = rendered(before, audited_declarations())
-        if before != after:
-            if not args.write:
-                raise CatalogError("Shell catalog regions are stale; regenerate then render with --write")
-            # Preserve every byte outside the two regions and publish atomically.
-            descriptor, temporary = tempfile.mkstemp(prefix=".shell-catalog-", dir=path.parent)
-            try:
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as output:
-                    output.write(after)
-                os.chmod(temporary, path.stat().st_mode)
-                os.replace(temporary, path)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
-        print("Shell catalogs match audited static Soma initializer expressions.")
-        return 0
-    except (CatalogError, OSError) as error:
-        parser.exit(1, "shell catalog: " + str(error) + "\n")
+        unit_layout.checked_fragments(shell, values)
+        for name in NAMES:
+            if len(re.findall(r'^let ' + name + r'\b', shell, re.M)) != 1:
+                raise ValueError('duplicate public catalog definition: ' + name)
+        return shell
+    except ValueError as error:
+        raise CatalogError(str(error)) from error
+
+def main():
+    unit_layout.main(['shell'])
+    return 0
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -173,8 +173,8 @@ def audit(root=ROOT, *, details=None):
  lifecycle=load('kykeon_kernel_lifecycle_render',root/'soma/render-kernel-lifecycle.py')
  if lifecycle.rendered(kernel,lifecycle.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel lifecycle/creation assembly differs from authenticated Source')
- regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{logger.BEGIN:logger.END,**public_bindings.PAIRS,routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS,**modules.PAIRS,storage_types.PARTS['image'][2]:storage_types.PARTS['image'][3]}}
+ units=load('kykeon_unit_layout',root/'soma/unit_layout.py').checked(root)
+ unit_paths={Path(unit['output']) for unit in units.values()}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0
@@ -183,18 +183,11 @@ def audit(root=ROOT, *, details=None):
   # product byte authentication above. Region parsing is for mixed files only.
   if path.parent==Path('unikernel/lx') and path.name in whole_products:
    continue
-  end=None
-  for line in(root/path).read_text().splitlines():
-   if line in regions.get(path,{}):
-    if end is not None:raise ValueError('nested generated regions')
-    end=regions[path][line];continue
-   if end is not None:
-    if line==end:end=None
-    continue
-   if line.strip():handwritten+=1
-  if end is not None:raise ValueError('unterminated generated region')
+  if path in unit_paths:
+   continue
+  handwritten+=sum(bool(line.strip()) for line in (root/path).read_text().splitlines())
  if details is not None:
-  details.update(regions=regions,files=files,receipts=len(generator.MODULES),source_hashes=sources,product_hashes=products,contracts=contracts)
+  details.update(units=units,files=files,receipts=len(generator.MODULES),source_hashes=sources,product_hashes=products,contracts=contracts)
  adapters=sum(path.name.endswith('_adapter.ml')for path in files)
  print(f'{len(generator.MODULES)} receipts, {sources} source hashes, {products} products, {contracts} local contracts')
  print(f'{handwritten} unowned nonblank production OCaml lines in {len(files)} tracked files; {adapters} tracked adapters. Receipt coverage does not establish Soma-only generation.')

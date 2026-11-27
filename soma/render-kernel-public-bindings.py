@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render authenticated Kernel layout includes and public generic helpers."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -38,26 +39,9 @@ def audited_fragments(root=ROOT):
    raise ValueError('unexpected checked generic public helper: '+part)
   fragments[part]=fragment
  return fragments
-def rendered(kernel,fragments):
- for part in PARTS:
-  begin,end=REGIONS[part]
-  if kernel.count(begin)!=1 or kernel.count(end)!=1:raise ValueError('expected one public Kernel region: '+part)
-  a=kernel.index(begin)+len(begin);b=kernel.index(end)
-  if a>=b:raise ValueError('reversed public Kernel region: '+part)
-  kernel=kernel[:a]+'\n'+fragments[part]+kernel[b:]
- positions=[kernel.index(REGIONS[part][0])for part in PARTS]
- if positions!=sorted(positions):raise ValueError('public Kernel publication order changed')
- return kernel
+def rendered(kernel, fragments):
+    return unit_layout.checked_fragments(kernel, fragments)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/kernel.ml';before=path.read_text();after=rendered(before,audited_fragments())
- if before!=after:
-  if not args.write:raise ValueError('public Kernel bindings stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.kernel-public-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Public Kernel layouts and generic helpers match audited Soma output.')
+    unit_layout.main(['kernel'])
+    return 0
 if __name__=='__main__':main()

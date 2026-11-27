@@ -5,6 +5,7 @@ Only the authenticated compiler output is inserted. This preserves native
 literal pooling and local primitive names without another policy authority.
 """
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -29,28 +30,11 @@ def audited_fragment(root=ROOT):
         raise ValueError('unexpected checked syscall effects export shape')
     return fragment
 
-def rendered(shell,fragment):
-    if shell.count(BEGIN)!=1 or shell.count(END)!=1:
-        raise ValueError('expected one complete syscall effects region')
-    start=shell.index(BEGIN)+len(BEGIN)
-    end=shell.index(END)
-    if start>=end:raise ValueError('reversed syscall effects region')
-    return shell[:start]+'\n'+fragment+shell[end:]
+def rendered(shell, fragment):
+    return unit_layout.checked_fragments(shell, fragment)
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--write',action='store_true')
-    args=parser.parse_args()
-    path=ROOT/'unikernel/lx/kernel.ml'
-    before=path.read_text();after=rendered(before,audited_fragment())
-    if before!=after:
-        if not args.write:raise ValueError('syscall effects assembly is stale; regenerate and render --write')
-        descriptor,temporary=tempfile.mkstemp(prefix='.kernel-syscall-effects-',dir=path.parent)
-        try:
-            with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-            os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-        finally:
-            if os.path.exists(temporary):os.unlink(temporary)
-    print('Kernel syscall effects assembly matches audited Soma output.')
+    unit_layout.main(['kernel'])
+    return 0
 
 if __name__=='__main__':main()

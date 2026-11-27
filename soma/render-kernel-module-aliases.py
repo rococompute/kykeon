@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish authenticated native module equations at their existing Kernel phases."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -29,26 +30,9 @@ def audited_fragments(root=ROOT):
    raise ValueError('unexpected native module export shape: '+phase)
   fragments[phase]=fragment
  return fragments
-def rendered(kernel,fragments):
- for phase in PHASES:
-  begin,end=REGIONS[phase]
-  if kernel.count(begin)!=1 or kernel.count(end)!=1:raise ValueError('expected one module phase region: '+phase)
-  start=kernel.index(begin)+len(begin);stop=kernel.index(end)
-  if start>=stop:raise ValueError('reversed native module phase: '+phase)
-  kernel=kernel[:start]+'\n'+fragments[phase]+kernel[stop:]
- positions=[kernel.index(REGIONS[phase][0])for phase in PHASES]
- if positions!=sorted(positions):raise ValueError('native namespace phase order changed')
- return kernel
+def rendered(kernel, fragments):
+    return unit_layout.checked_fragments(kernel, fragments)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/kernel.ml';before=path.read_text();after=rendered(before,audited_fragments())
- if before!=after:
-  if not args.write:raise ValueError('Kernel module aliases stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.kernel-modules-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Kernel module aliases match authenticated Soma exports.')
+    unit_layout.main(['kernel'])
+    return 0
 if __name__=='__main__':main()

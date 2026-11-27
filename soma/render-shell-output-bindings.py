@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render authenticated output/quoting exports at their original Shell phases."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -30,26 +31,9 @@ def audited_fragments(root=ROOT):
    raise ValueError('unexpected output binding exports: '+part)
   fragments[part]=fragment
  return fragments
-def rendered(shell,fragments):
- for part in PARTS:
-  begin,end=REGIONS[part]
-  if shell.count(begin)!=1 or shell.count(end)!=1:raise ValueError('expected one output binding region: '+part)
-  a=shell.index(begin)+len(begin);b=shell.index(end)
-  if a>=b:raise ValueError('reversed output binding region: '+part)
-  shell=shell[:a]+'\n'+fragments[part]+shell[b:]
- positions=[shell.index(REGIONS[part][0])for part in PARTS]
- if positions!=sorted(positions):raise ValueError('output binding phases reordered')
- return shell
+def rendered(shell, fragments):
+    return unit_layout.checked_fragments(shell, fragments)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/shell.ml';before=path.read_text();after=rendered(before,audited_fragments())
- if before!=after:
-  if not args.write:raise ValueError('output bindings stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.shell-output-bindings-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Shell output bindings match audited Soma output.')
+    unit_layout.main(['shell'])
+    return 0
 if __name__=='__main__':main()

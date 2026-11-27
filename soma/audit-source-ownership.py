@@ -32,7 +32,7 @@ def audit(root=ROOT):
    path=Path(directory)/name
    if path.suffix not in {'.ml','.mli'}:continue
    rel=path.relative_to(root);digest=hashlib.sha256(path.read_bytes()).hexdigest()
-   if rel in details['regions']:
+   if str(rel) in {u['output'] for u in details['units'].values()}:
     classification='authenticated mixed-origin assembly';owned=['embedded authenticated generated fragments']
    elif path.parent==root/'unikernel/lx' and name in products:
     if products[name]!=digest:raise ValueError('production product differs: '+str(rel))
@@ -50,25 +50,12 @@ def audit(root=ROOT):
    else:raise ValueError('unowned production OCaml: '+str(rel))
    inventory.append({'file':str(rel),'sha256':digest,'kind':classification,'owners':owned})
  if not inventory:raise ValueError('empty production inventory')
- # Each embedded region must be a whole authenticated product, independently
- # of the renderer's implementation. Retain only the delimiters already in
- # the tracked unit; no constructed declaration/snippet is accepted here.
+ # Complete marker-free units are authenticated against declarative whole products.
  embedded=[]
- artifact_bytes={}
- for name,sha in products.items():
-  if sha not in artifact_bytes:artifact_bytes[sha]=(name,(root/'unikernel/lx'/name).read_bytes())
- artifact_bytes=dict(artifact_bytes.values())
- for relative,pairs in details['regions'].items():
-  text=(root/relative).read_bytes()
-  for begin,end in pairs.items():
-   start_marker,end_marker=begin.encode(),end.encode()
-   if text.count(start_marker)!=1 or text.count(end_marker)!=1:raise ValueError('ambiguous embedded product region')
-   first=text.index(start_marker)+len(start_marker);last=text.index(end_marker)
-   if first>=last or text[first:first+1]!=b'\n':raise ValueError('invalid embedded product boundary')
-   body=text[first+1:last];sha=hashlib.sha256(body).hexdigest()
-   try:candidates=generator.artifact_origin.whole_composition(body,artifact_bytes)
-   except ValueError as error:raise ValueError('embedded region lacks whole compiler products: '+begin)from error
-   embedded.append({'file':str(relative),'begin':begin,'sha256':sha,'products':candidates})
+ for name,unit in details['units'].items():
+  embedded.append({'file':unit['output'],'unit':name,
+   'sha256':hashlib.sha256((root/unit['output']).read_bytes()).hexdigest(),
+   'products':[p['product'] for p in unit['parts'] if 'product' in p]})
  # Also reject tracked first-party OCaml introduced outside the production
  # tree. The two explicit test roots contain frozen oracles and host fixtures.
  tracked=subprocess.check_output(['git','ls-files','-z','--','*.ml','*.mli'],cwd=root).decode().split('\0')
@@ -97,7 +84,7 @@ def audit(root=ROOT):
  soma_only=origin_report is not None and not legacy_banners
  if soma_only:
   for item in inventory:
-   if item['kind']=='authenticated mixed-origin assembly':item['kind']='whole compiler-artifact composition with retained delimiters'
+   if item['kind']=='authenticated mixed-origin assembly':item['kind']='whole compiler-artifact unit composition'
    elif item['kind']=='authenticated generated product':item['kind']='whole compiler-artifact product'
    elif item['kind']=='authenticated Python boot assembly copy':item['kind']='whole compiler-artifact boot composition copy'
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}

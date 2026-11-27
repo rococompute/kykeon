@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Embed only authenticated compiler type equations and nominal witnesses."""
 from __future__ import annotations
+import unit_layout
 import argparse,hashlib,json,os,re,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -25,25 +26,9 @@ def audited_fragments(root=ROOT,parts=None):
   if re.search(r'(?m)^(let |exception |module )',fragment):raise ValueError('storage export introduced a non-type API')
   fragments[part]=fragment
  return fragments
-def rendered(part,text,fragment):
- _,_,begin,end=PARTS[part]
- if text.count(begin)!=1 or text.count(end)!=1:raise ValueError('expected one storage type region: '+part)
- first=text.index(begin)+len(begin);last=text.index(end)
- if first>=last:raise ValueError('reversed storage region: '+part)
- return text[:first]+'\n'+fragment+text[last:]
+def rendered(part, text, fragment):
+    return unit_layout.checked_fragments(text, fragment)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');parser.add_argument('--part',choices=tuple(PARTS));args=parser.parse_args()
- selected={args.part}if args.part else set(PARTS);fragments=audited_fragments(parts=selected)
- for part,(_,filename,_,_)in PARTS.items():
-  if part not in selected:continue
-  path=ROOT/filename;before=path.read_text();after=rendered(part,before,fragments[part])
-  if before!=after:
-   if not args.write:raise ValueError('storage type export stale: '+part)
-   descriptor,temporary=tempfile.mkstemp(prefix='.storage-types-',dir=path.parent)
-   try:
-    with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-    os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-   finally:
-    if os.path.exists(temporary):os.unlink(temporary)
- print('Public storage types match authenticated nominal Source exports.')
+    unit_layout.main(['kernel', 'shell'])
+    return 0
 if __name__=='__main__':main()

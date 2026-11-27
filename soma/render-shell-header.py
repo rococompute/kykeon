@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render the authenticated public Shell namespace, types, layout and factory."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -33,21 +34,9 @@ def audited_fragment(root=ROOT):
    if not fragment.startswith('module Checked_'+name+' : sig\n')or fragment.encode()!=(root/'unikernel/lx'/(name+'.assembly')).read_bytes():raise ValueError('Shell public exports differ from the compiler artifact')
   fragments.append(fragment)
  return '\n'.join(fragments)
-def rendered(shell,fragment):
- if shell.count(BEGIN)!=1 or shell.count(END)!=1:raise ValueError('expected one Shell header region')
- a=shell.index(BEGIN)+len(BEGIN);b=shell.index(END)
- if a>=b:raise ValueError('reversed public Shell header')
- return shell[:a]+'\n'+fragment+shell[b:]
+def rendered(shell, fragment):
+    return unit_layout.checked_fragments(shell, fragment)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/shell.ml';before=path.read_text();after=rendered(before,audited_fragment())
- if before!=after:
-  if not args.write:raise ValueError('Shell header stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.shell-header-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Public Shell header matches audited Soma output.')
+    unit_layout.main(['shell'])
+    return 0
 if __name__=='__main__':main()

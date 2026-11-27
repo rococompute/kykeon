@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render only authenticated compiler output for the public predicate bindings."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -28,26 +29,9 @@ def audited_fragments(root=ROOT):
    raise ValueError('unexpected predicate export shape: '+part)
   fragments[part]=fragment
  return fragments
-def rendered(shell,fragments):
- for part in PARTS:
-  begin,end=REGIONS[part]
-  if shell.count(begin)!=1 or shell.count(end)!=1:raise ValueError('expected one predicate region: '+part)
-  first=shell.index(begin)+len(begin);last=shell.index(end)
-  if first>=last:raise ValueError('reversed predicate region: '+part)
-  shell=shell[:first]+'\n'+fragments[part]+shell[last:]
- positions=[shell.index(REGIONS[part][0])for part in PARTS]
- if positions!=sorted(positions):raise ValueError('predicate setup order changed')
- return shell
+def rendered(shell, fragments):
+    return unit_layout.checked_fragments(shell, fragments)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/shell.ml';before=path.read_text();after=rendered(before,audited_fragments())
- if before!=after:
-  if not args.write:raise ValueError('predicate bindings stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.shell-predicates-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Shell predicate bindings match audited Soma output.')
+    unit_layout.main(['shell'])
+    return 0
 if __name__=='__main__':main()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Authenticate and insert the Kernel's three execution/bootstrap phases."""
 from __future__ import annotations
+import unit_layout
 import argparse
 import hashlib
 import json
@@ -24,27 +25,9 @@ def audited_fragments(root=ROOT):
   if not fragment.startswith('let '+export+' =\n')or not fragment.endswith('  Checked.body\n'):raise ValueError('unexpected bootstrap export shape: '+part)
   fragments[part]=fragment
  return fragments
-def rendered(kernel,fragments):
- for part in EXPORTS:
-  begin,end=REGIONS[part]
-  if kernel.count(begin)!=1 or kernel.count(end)!=1:raise ValueError('expected one complete bootstrap phase: '+part)
-  start=kernel.index(begin)+len(begin);stop=kernel.index(end)
-  if start>=stop:raise ValueError('reversed bootstrap phase: '+part)
-  kernel=kernel[:start]+'\n'+fragments[part]+kernel[stop:]
- # The logger precedes the runtime, and startup publishes only after it exists.
- positions=[kernel.index(REGIONS['execution'][0]),kernel.index('(* BEGIN SOMA GENERATED KERNEL PROGRAM ASSEMBLY *)'),kernel.index(REGIONS['dump'][0]),kernel.index('(* BEGIN SOMA GENERATED KERNEL RUNTIME ASSEMBLY *)'),kernel.index(REGIONS['startup'][0])]
- if positions!=sorted(positions):raise ValueError('execution/bootstrap phases moved across runtime preparation')
- return kernel
+def rendered(kernel, fragments):
+    return unit_layout.checked_fragments(kernel, fragments)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/kernel.ml';before=path.read_text();after=rendered(before,audited_fragments())
- if before!=after:
-  if not args.write:raise ValueError('bootstrap assembly stale; regenerate and render --write')
-  descriptor,temporary=tempfile.mkstemp(prefix='.kernel-bootstrap-',dir=path.parent)
-  try:
-   with os.fdopen(descriptor,'w',encoding='utf-8',newline='')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Kernel execution/bootstrap phases match audited Soma output.')
+    unit_layout.main(['kernel'])
+    return 0
 if __name__=='__main__':main()

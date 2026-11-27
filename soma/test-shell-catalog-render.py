@@ -133,16 +133,20 @@ class RendererTests(unittest.TestCase):
                 with self.assertRaises(renderer.CatalogError):
                     renderer.audited_declarations(root)
 
-    def test_requires_unique_ordered_regions_and_unique_public_definitions(self):
+    def test_requires_complete_ordered_artifacts_and_unique_public_definitions(self):
         shell = (ROOT / "unikernel/lx/shell.ml").read_text()
         values = renderer.audited_declarations()
         for name in renderer.NAMES:
-            begin, end = renderer.BEGIN.format(name=name), renderer.END.format(name=name)
-            for bad in [shell.replace(begin, ''), shell.replace(end, ''), shell + begin,
-                        shell.replace(begin, 'TEMP').replace(end, begin).replace('TEMP', end),
+            declaration = values[name]
+            for bad in [shell.replace(declaration, '', 1), shell + declaration,
+                        shell.replace(declaration, declaration[:-2], 1),
                         shell + '\nlet ' + name + ' = []\n']:
                 with self.subTest(name=name), self.assertRaises(renderer.CatalogError):
                     renderer.rendered(bad, values)
+        first, second = (values[name] for name in renderer.NAMES)
+        changed = shell.replace(first, 'SWAP_CATALOG').replace(second, first).replace('SWAP_CATALOG', second)
+        with self.assertRaises(renderer.CatalogError):
+            renderer.rendered(changed, values)
 
 if __name__ == '__main__':
     unittest.main()

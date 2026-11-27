@@ -1,3 +1,4 @@
+import unit_layout
 #!/usr/bin/env python3
 """Embed only the authenticated checked source and packed logger initializer."""
 import argparse,hashlib,json,os,tempfile
@@ -19,21 +20,9 @@ def audited_fragment(root=ROOT):
   fragments.append(fragment)
  return '\n'.join(fragments)
 
-def rendered(kernel,fragment):
- if kernel.count(BEGIN)!=1 or kernel.count(END)!=1:raise ValueError('expected one logger region')
- a=kernel.index(BEGIN)+len(BEGIN);b=kernel.index(END)
- if a>=b:raise ValueError('reversed logger region')
- return kernel[:a]+'\n'+fragment+kernel[b:]
+def rendered(kernel, fragment):
+    return unit_layout.checked_fragments(kernel, fragment)
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--write',action='store_true');args=parser.parse_args()
- path=ROOT/'unikernel/lx/kernel.ml';before=path.read_text();after=rendered(before,audited_fragment())
- if before!=after:
-  if not args.write:raise ValueError('logger initializer stale; regenerate and render --write')
-  fd,temporary=tempfile.mkstemp(prefix='.kernel-logger-',dir=path.parent)
-  try:
-   with os.fdopen(fd,'w')as stream:stream.write(after)
-   os.chmod(temporary,path.stat().st_mode);os.replace(temporary,path)
-  finally:
-   if os.path.exists(temporary):os.unlink(temporary)
- print('Kernel source and logger match authenticated Soma output.')
+    unit_layout.main(['kernel'])
+    return 0
 if __name__=='__main__':main()
