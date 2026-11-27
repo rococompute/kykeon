@@ -4172,10 +4172,11 @@ def generate(destination, module="allocator"):
                 output = product + suffix
                 products[output] += b"\nmodule Policy = Shell_glob\n"
         if module == "tar_public":
-            # The three historical names directly export the checked tuple.
-            products[product + ".ml"] += b"\nlet octal, cstr, pax = fields\n"
-            products[product + ".mli"] += (b"\nval octal : string -> int\nval cstr : string -> string\n"
-                                          b"val pax : string -> (string * string) list\n")
+            if module + ".assembly-interface" not in products:
+                raise RuntimeError("Missing checked Tar public assembly")
+            exports = re.findall(rb"^val (\w+) :", products[product + ".mli"], re.MULTILINE)
+            if any(exports.count(name) != 1 for name in (b"octal", b"cstr", b"pax")):
+                raise RuntimeError("Checked Tar public exports differ")
         if module in PUBLIC_RECORD_VIEWS:
             schema, owner, declaration, record, exports, aliases = PUBLIC_RECORD_VIEWS[module]
             checked_public_type_artifact(destination, schema, owner.lower() + ".mli")

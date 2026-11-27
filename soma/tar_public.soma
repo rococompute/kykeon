@@ -1,6 +1,6 @@
 (** Populate the VFS from a ustar/pax tar image on the block device.
     Regular file contents stay on the disk and retain their byte ranges. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import vfs_storage_native tar_public_primitives.
@@ -76,3 +76,5 @@ Definition load (device : block_device) : Native.entry (promise word) :=
 
 Definition fields := Native.Export (Native.Call_callback field_entries tt).
 Definition main := (fields,load).
+
+OCaml Native Public Projection main From fields As "(octal, cstr, pax)".
