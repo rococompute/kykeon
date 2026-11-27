@@ -4151,22 +4151,33 @@ def generate(destination, module="allocator"):
                 raise RuntimeError("Unexpected terminal value/projection publications")
             products["tty.ml"]=products[aliases[0][4]]+products[types[0][4]]+products[ordered[0][4]]
         if module == "net_state":
-            schema = products[product + "_native_algebraic.manifest"].decode().splitlines()
-            if len(schema) != 2:
+            path = native / "native_canonical_includes.manifest"
+            if not path.is_file():
+                raise RuntimeError("Missing checked Net canonical include")
+            data = path.read_bytes()
+            lines = data.decode().splitlines()
+            if len(lines) != 2 or lines[0] != "soma-native-canonical-includes-v1":
+                raise RuntimeError("Unexpected checked Net canonical include inventory")
+            owner, source, source_hash, symbol, member, target, schema_hash, ml, mli, identity_hash = shlex.split(lines[1])
+            if (owner, source, symbol, member) != ("net_state.main", "net_state.soma", "net_state_native.t", "t"):
+                raise RuntimeError("Unexpected checked Net canonical include owner")
+            if hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                raise RuntimeError("Net canonical include Source differs")
+            schemas = products[product + "_native_algebraic.manifest"].decode().splitlines()
+            if len(schemas) != 2:
                 raise RuntimeError("Missing checked Net storage group")
-            symbol, _, _, filename, _ = shlex.split(schema[1])
-            if symbol != "net_state_native.flow":
-                raise RuntimeError("Unexpected checked Net storage group")
-            owner = Path(filename).stem.capitalize()
-            for suffix, statement in ((".ml", f"include {owner}"),
-                                      (".mli", f"include module type of struct include {owner} end")):
-                output = product + suffix
-                extracted = products[output][len(banner):]
-                alias = rb"^type t =\s+" + re.escape(owner.encode()) + rb"\.t\n"
-                extracted, count = re.subn(alias, b"", extracted, flags=re.MULTILINE)
-                if count != 1:
-                    raise RuntimeError("Missing extracted Net type alias")
-                products[output] = banner + (statement + "\n").encode() + extracted
+            schema_symbol, _, _, filename, digest = shlex.split(schemas[1])
+            if schema_symbol != "net_state_native.flow" or target != Path(filename).stem.capitalize() or schema_hash != digest:
+                raise RuntimeError("Net canonical include schema differs")
+            if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+                raise RuntimeError("Net canonical include complete products differ")
+            abi = (native / "native_abi.manifest").read_bytes()
+            identities = [row[3].replace("\\n", "\n") for line in abi.decode().splitlines()[1:]
+                          if (row := shlex.split(line))[:3] == [owner, module, source_hash]
+                          and row[3].startswith("native-canonical-include-v1\\n")]
+            if len(identities) != 1 or hashlib.sha256(identities[0].encode()).hexdigest() != identity_hash:
+                raise RuntimeError("Net canonical include ABI identity differs")
+            products[product + "_native_canonical_includes.manifest"] = data
         if module == "glob_public":
             for suffix in (".ml", ".mli"):
                 output = product + suffix

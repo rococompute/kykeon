@@ -1,4 +1,4 @@
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 Import net_state_native.
 
 Definition allow_destination (_ : string) (_ : PrimInt63.int) : bool := true.
@@ -10,3 +10,5 @@ Definition allowed :=
   Native.Export (Native.New_reference allow_destination).
 
 Definition main := (stack, allowed).
+
+OCaml Native Canonical Include main From net_state_native.t.
