@@ -277,3 +277,6 @@ ELF facade source ownership and compatibility checks:
 
 Textutil facade source ownership and compatibility checks:
 [Textutil publication validation](docs/VALIDATION-2026-11-26-TEXTUTIL-PUBLICATION.md).
+
+Cmd facade source ownership and compatibility checks:
+[Cmd publication validation](docs/VALIDATION-2026-11-26-CMD-PUBLICATION.md).

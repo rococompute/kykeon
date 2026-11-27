@@ -1,0 +1,35 @@
+(* Generated from checked Cmd schemas and cmd_root_runtime.soma. *)
+type ctx = Soma_owned_17f272454d68e7475d049baa719aa8288d3e269b94df68cce4d6548f39beb9c7.t = {
+  cwd : string;
+  env : (string * string) list;
+  out : string -> unit Soma_handles.promise;
+  err : string -> unit Soma_handles.promise;
+  stdin : (unit, string Soma_handles.promise) Soma_effect.callback;
+  piped : bool;
+  run : Soma_callable_41089b1113b8fe64adb22ffb66c92158ff209754396aebc35f62c4a0eababd6b.t;
+}
+type arg = Cmd_getopt.arg =
+| No
+| Req
+| Opt
+let lines = Cmd_helpers.lines Cmd_helpers.native_strings
+let unlines = Cmd_helpers.unlines Cmd_helpers.native_strings
+let starts_with = Cmd_helpers.starts_with Cmd_helpers.native_strings
+let ends_with = Cmd_helpers.ends_with Cmd_helpers.native_strings
+let drop = Cmd_helpers.drop Cmd_helpers.native_strings
+let join = Cmd_helpers.join Cmd_helpers.native_strings
+let no_input = Cmd_helpers.native_no_input
+let has = Cmd_helpers.native_has
+let value = Cmd_helpers.native_value
+let values = Cmd_helpers.native_values
+let getenv = Cmd_root_runtime.getenv
+let abs = Cmd_root_runtime.abs
+let read_path = Cmd_root_runtime.read_path
+let write_path = Cmd_root_runtime.write_path
+let int_value = Cmd_root_runtime.int_value
+let usage = Cmd_root_runtime.usage
+let strerror = Cmd_path.strerror string_of_int
+let builtin_image = Cmd_path.builtin_image
+let sorted_entries = Cmd_helpers.sorted_entries
+let is_binary = Cmd_helpers.is_binary
+let getopt = snd Cmd_getopt_native.native_commands

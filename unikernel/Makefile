@@ -270,6 +270,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module textutil_transform_command
 	python3 ../soma/generate-allocator.py --module cmd_getopt
 	python3 ../soma/generate-allocator.py --module cmd_root_runtime
+	python3 ../soma/generate-allocator.py --module cmd_public_facade
 	python3 ../soma/generate-allocator.py --module shell_script
 	python3 ../soma/generate-allocator.py --module shell_script_fields
 	python3 ../soma/generate-allocator.py --module shell_script_substitution
@@ -1013,6 +1014,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module cmd_getopt
 	python3 ../soma/generate-allocator.py --module cmd_getopt_native
 	python3 ../soma/generate-allocator.py --module cmd_root_runtime
+	python3 ../soma/generate-allocator.py --module cmd_public_facade
 	python3 ../soma/generate-allocator.py --module kernel_program
 	python3 ../soma/generate-allocator.py --prepare-build
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
@@ -1445,8 +1447,11 @@ lx/cmd_path_factory.mli: lx/cmd_path_factory.ml
 lx/cmd_root_runtime.ml: ../soma/cmd_root_runtime.soma ../soma/cmd_root_runtime.exp ../soma/cmd_root_native.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/generate-allocator.py lx/cmd_getopt.mli | lx/cmd_helpers.ml lx/cmd_path.ml lx/cmd_path_factory.ml lx/cmd_getopt_native.ml
 	python3 ../soma/generate-allocator.py --module cmd_root_runtime
 
-lx/cmd_root_runtime.mli lx/cmd.ml: lx/cmd_root_runtime.ml
+lx/cmd_root_runtime.mli: lx/cmd_root_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module cmd_root_runtime
+
+lx/cmd.ml: ../soma/cmd_public_facade.soma ../soma/cmd_public_facade.exp ../soma/cmd_publication.definition ../soma/cmd_root_native.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_getopt_primitives.definition ../soma/cmd_getopt.soma ../soma/cmd_getopt.exp ../soma/generate-allocator.py lx/cmd_root_runtime.mli lx/cmd_getopt_native.mli lx/cmd_getopt.mli
+	python3 ../soma/generate-allocator.py --module cmd_public_facade
 
 lx/cmd_helpers.ml: ../soma/cmd_helpers_primitives.definition ../soma/cmd_helpers.soma ../soma/cmd_helpers.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/command_lines.soma ../soma/command_lines.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module cmd_helpers

@@ -1,0 +1,60 @@
+(** Typed public Cmd facade; runtime policy remains with its existing owners. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import cmd_root_native cmd_path_native cmd_getopt_primitives cmd_getopt.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation native_strings := cmd_root_native.strings.
+OCaml Native Reexport Record public_ctx := cmd_root_native.ctx As "ctx".
+OCaml Native Reexport Source public_arg := cmd_getopt.arg As "arg" From "Cmd_getopt.arg".
+OCaml Native External Value strings_value : native_strings := "Cmd_helpers.native_strings".
+OCaml Native External Value lines_target : native_strings -> string -> list string := "Cmd_helpers.lines".
+OCaml Native Static Initialize lines_init : string -> list string := lines_target With [strings_value].
+OCaml Native Reexport Binding lines := lines_init.
+OCaml Native External Value unlines_target : native_strings -> list string -> string := "Cmd_helpers.unlines".
+OCaml Native Static Initialize unlines_init : list string -> string := unlines_target With [strings_value].
+OCaml Native Reexport Binding unlines := unlines_init.
+OCaml Native External Value starts_target : native_strings -> string -> string -> bool := "Cmd_helpers.starts_with".
+OCaml Native Static Initialize starts_init : string -> string -> bool := starts_target With [strings_value].
+OCaml Native Reexport Binding starts_with := starts_init.
+OCaml Native External Value ends_target : native_strings -> string -> string -> bool := "Cmd_helpers.ends_with".
+OCaml Native Static Initialize ends_init : string -> string -> bool := ends_target With [strings_value].
+OCaml Native Reexport Binding ends_with := ends_init.
+OCaml Native External Value drop_target : native_strings -> word -> string -> string := "Cmd_helpers.drop".
+OCaml Native Static Initialize drop_init : word -> string -> string := drop_target With [strings_value].
+OCaml Native Reexport Binding drop := drop_init.
+OCaml Native External Value join_target : native_strings -> string -> string -> string := "Cmd_helpers.join".
+OCaml Native Static Initialize join_init : string -> string -> string := join_target With [strings_value].
+OCaml Native Reexport Binding join := join_init.
+OCaml Native External Value input_value : unit -> promise string := "Cmd_helpers.native_no_input".
+OCaml Native Reexport Binding no_input := input_value.
+OCaml Native External Value has_value : forall A B:Type,list (A * B) -> A -> bool := "Cmd_helpers.native_has".
+OCaml Native Reexport Binding has := has_value.
+OCaml Native External Value value_value : forall A B:Type,list (A * option B) -> A -> option B := "Cmd_helpers.native_value".
+OCaml Native Reexport Binding value := value_value.
+OCaml Native External Value values_value : forall A B:Type,list (A * option B) -> A -> list B := "Cmd_helpers.native_values".
+OCaml Native Reexport Binding values := values_value.
+OCaml Native External Value getenv_value : cmd_root_native.ctx -> string -> option string := "Cmd_root_runtime.getenv".
+OCaml Native Reexport Binding getenv := getenv_value.
+OCaml Native External Value abs_value : cmd_root_native.ctx -> string -> string := "Cmd_root_runtime.abs".
+OCaml Native Reexport Binding abs := abs_value.
+OCaml Native External Value read_value : cmd_root_native.ctx -> string -> promise (Native.result string string) := "Cmd_root_runtime.read_path".
+OCaml Native Reexport Binding read_path := read_value.
+OCaml Native External Value write_value : cmd_root_native.public_write := "Cmd_root_runtime.write_path".
+OCaml Native Reexport Binding write_path := write_value.
+OCaml Native External Value int_value_value : forall A:Type,cmd_root_native.int_value_callable A := "Cmd_root_runtime.int_value".
+OCaml Native Reexport Binding int_value := int_value_value.
+OCaml Native External Value usage_value : forall A:Type,cmd_root_native.ctx -> string -> string -> A -> promise A := "Cmd_root_runtime.usage".
+OCaml Native Reexport Binding usage := usage_value.
+OCaml Native External Value decimal_value : word -> string := "Stdlib.string_of_int".
+OCaml Native External Value strerror_target : (word -> string) -> word -> string := "Cmd_path.strerror".
+OCaml Native Static Initialize strerror_init : word -> string := strerror_target With [decimal_value].
+OCaml Native Reexport Binding strerror := strerror_init.
+OCaml Native External Value builtin_value : string -> string := "Cmd_path.builtin_image".
+OCaml Native Reexport Binding builtin_image := builtin_value.
+OCaml Native External Value entries_value : cmd_path_native.node -> list (string * cmd_path_native.node) := "Cmd_helpers.sorted_entries".
+OCaml Native Reexport Binding sorted_entries := entries_value.
+OCaml Native External Value binary_value : string -> bool := "Cmd_helpers.is_binary".
+OCaml Native Reexport Binding is_binary := binary_value.
+OCaml Native External Value commands_value : (cmd_getopt_primitives.strings * cmd_getopt_primitives.getopt_call) := "Cmd_getopt_native.native_commands".
+OCaml Native Reexport Projection public_getopt := commands_value As "(_, getopt)".
