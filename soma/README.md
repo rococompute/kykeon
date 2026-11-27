@@ -1,9 +1,20 @@
 # Soma migration
 
-The migration is **not complete** under the requirement that all generated
-Kykeon OCaml originate in Soma. Earlier zero-handwritten-OCaml audit results
-counted authenticated Python-generated wrappers as owned products; those
-receipts establish byte provenance, not the language that owns their logic.
+Current production declarations originate in whole Soma compiler artifacts;
+the strict Source/whole-product audit passes with no tracked production adapters.
+Python still assembles several units from those artifacts. This remaining build
+orchestration is distinct from the Python OCaml synthesis described in the older
+migration milestones below.
+
+Guest now uses [`guest.build.toml`](guest.build.toml): Soma's native
+`soma project build` checks/extracts its dependency and assembles the complete
+`guest.ml` from ordered type, module and value artifacts. Python copies this
+single product, retaining its existing proof/assumption/provenance gate. The
+native recipe produces byte-identical Guest code. See
+[native build validation](../docs/VALIDATION-2026-11-27-NATIVE-PROJECT-BUILD.md).
+
+The following milestones describe intermediate migration states; the strict
+audit, rather than an earlier milestone's remaining-work list, is authoritative.
 
 The first replacement covers 32 local Kernel/Shell assemblies. Their `.soma`
 files now declare `OCaml Native Assembly body As "..."`; Soma checks the

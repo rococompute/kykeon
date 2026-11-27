@@ -1,0 +1,17 @@
+# Order is semantic: type identity, module declarations, then value initialization.
+# These selectors consume complete compiler artifacts, never OCaml fragments.
+[build]
+directory = "native"
+targets = ["guest"]
+
+[build.extract.guest_source]
+file = "guest_public_facade.soma"
+bindings = "Guest_public_facade_bindings"
+
+[build.unit.guest]
+output = "guest.ml"
+parts = [
+  { extract = "guest_source", kind = "source-types", namespace = "guest_publication" },
+  { extract = "guest_source", kind = "modules", namespace = "guest_publication" },
+  { extract = "guest_source", kind = "values", namespace = "guest_publication" },
+]
