@@ -264,6 +264,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module search_root_runtime
 	python3 ../soma/generate-allocator.py --module search_output_runtime
 	python3 ../soma/generate-allocator.py --module search_public_root
+	python3 ../soma/generate-allocator.py --module search_public_facade
 	python3 ../soma/generate-allocator.py --module find_command
 	python3 ../soma/generate-allocator.py --module find_command_native
 	python3 ../soma/generate-allocator.py --module findx_public_types
@@ -2169,8 +2170,9 @@ lx/shell_scope_provider.mli: lx/shell_scope_provider.ml
 
 lx/search_public_root.ml: ../soma/search_public_root.soma ../soma/search_public_root.exp ../soma/search_owned.definition ../soma/search_native.definition ../soma/search_match_owned.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_root_native.definition ../soma/search_public_primitives.definition ../soma/generate-allocator.py lx/search_output_runtime.mli lx/search_select.mli lx/search_root_runtime.mli
 	python3 ../soma/generate-allocator.py --module search_public_root
+	python3 ../soma/generate-allocator.py --module search_public_facade
 
-lx/search_public_root.mli lx/search.ml: lx/search_public_root.ml
+lx/search_public_root.mli: lx/search_public_root.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module search_public_root
 
 lx/kernel_network_storage.ml: ../soma/kernel_network_storage.soma ../soma/kernel_network_storage.exp ../soma/kernel_objects_native.definition ../soma/kernel_network_storage_primitives.definition ../soma/generate-allocator.py lx/kernel_network.mli lx/kernel_objects.mli
@@ -2608,3 +2610,6 @@ dist/agent.hvt test: lx/kernel_memory_root.ml lx/kernel_memory_root.mli
 # Public VFS declarations are one whole compiler publication, separate from its engine.
 lx/vfs.ml: lx/vfs_root_runtime.ml lx/vfs_root_runtime.mli ../soma/vfs_storage.soma ../soma/vfs_storage.exp ../soma/vfs_creation.soma ../soma/vfs_creation.exp ../soma/vfs_projection.soma ../soma/vfs_projection.exp ../soma/vfs_content.soma ../soma/vfs_content.exp ../soma/vfs_path.soma ../soma/vfs_path.exp ../soma/vfs_path_runtime.soma ../soma/vfs_path_runtime.exp ../soma/vfs_root_runtime.soma ../soma/vfs_root_runtime.exp ../soma/vfs_public_facade.soma ../soma/vfs_public_facade.exp ../soma/vfs_publication.definition ../soma/vfs_storage_native.definition ../soma/vfs_root_native.definition ../soma/vfs_projection_primitives.definition ../soma/vfs_content_native.definition ../soma/vfs_path_native.definition ../soma/vfs_path_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module vfs_public_facade
+
+lx/search.ml: lx/search_public_root.ml lx/search_public_root.mli lx/search_select.mli ../soma/shell_words.soma ../soma/shell_words.exp ../soma/search_select.soma ../soma/search_select.exp ../soma/search_public_root.soma ../soma/search_public_root.exp ../soma/search_public_facade.soma ../soma/search_public_facade.exp ../soma/search_publication.definition ../soma/search_select_primitives.definition ../soma/search_owned.definition ../soma/search_native.definition ../soma/search_match_owned.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_root_native.definition ../soma/search_public_primitives.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module search_public_facade

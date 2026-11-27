@@ -1,0 +1,2 @@
+(** Complete native type layouts, function labels and tuple shapes are checked
+    by Soma's publication declarations; no runtime decision is introduced here. *)

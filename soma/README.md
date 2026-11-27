@@ -1978,8 +1978,7 @@ native publications. The generic parser helper stays private and its two
 applications stay outside the sealed module, preserving the original API,
 exception slots, initialization allocation and runtime behavior. Python only
 authenticates and concatenates whole artifacts; `render_findx_root` is removed.
-See [validation](../docs/VALIDATION-2026-11-26-FINDX-PUBLICATION.md). Search
-and inline Python emitters remain; Soma-only generation is still incomplete.
+See [validation](../docs/VALIDATION-2026-11-26-FINDX-PUBLICATION.md). Inline Python emitters remain; Soma-only generation is still incomplete.
 
 
 Vfs's complete public facade is now a checked native publication: complete
@@ -1987,5 +1986,13 @@ live-state and endpoint-record destructuring preserve the original initializatio
 labels, owner lifetimes and allocations without extra retained record bindings.
 Python authenticates and concatenates whole compiler artifacts, preserving the
 storage Source/interface/schema checks. `render_vfs_root` is removed; see
-[validation](../docs/VALIDATION-2026-11-26-VFS-PUBLICATION.md). Search and inline
-Python emitters still need migration.
+[validation](../docs/VALIDATION-2026-11-26-VFS-PUBLICATION.md). Inline Python emitters still need migration.
+
+
+Search's complete facade now comes from native module/type/value publications
+and a direct projection of its original public tuple. All 20 original value
+objects and complete APIs are preserved; `render_search_root` is removed.
+[Validation](../docs/VALIDATION-2026-11-26-SEARCH-PUBLICATION.md) and the
+[remaining Python emission inventory](../docs/PYTHON-OCAML-REMAINING.md) record
+what remains. Named facade renderers are gone; inline emitters and dormant
+bootstrap paths still prevent Soma-only generation.

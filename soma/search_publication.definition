@@ -1,0 +1,26 @@
+(** Public Search aliases and the original full tuple projection. *)
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String.
+Import search_owned search_native search_match_owned search_select search_select_primitives search_public_root.
+OCaml Native Module Alias W := "Search_walk".
+OCaml Native Module Alias Command := "Search_command_native".
+OCaml Native Reexport Record public_matcher := search_match_owned.matcher As "matcher".
+OCaml Native Reexport Type public_opts As "opts" := search_owned.opts.
+OCaml Native Reexport Type public_state As "state" := search_owned.state.
+OCaml Native Reexport Source public_rule := search_select.rule As "rule" From "Search_select.rule".
+OCaml Native Record Alias parsed_rule := search_select.rule As "Search_select.rule".
+OCaml Native External Value grep_value : list(list string * search_native.argument) := "Search_options_runtime.grep".
+OCaml Native Reexport Binding grep_spec := grep_value.
+OCaml Native External Value rg_value : list(list string * search_native.argument) := "Search_options_runtime.rg".
+OCaml Native Reexport Binding rg_spec := rg_value.
+OCaml Native External Value types_value : list(string * list string) := "Search_options.rg_types".
+OCaml Native Reexport Binding rg_types := types_value.
+OCaml Native External Value parse_value : string -> string -> list parsed_rule := "Search_select.parse_ignore".
+OCaml Native Reexport Binding parse_ignore := parse_value.
+OCaml Native External Value verdict_value : search_select_primitives.verdict_call := "Search_select_native.ignore_verdict".
+OCaml Native Reexport Binding ignore_verdict := verdict_value.
+Local Definition public_api_type : Type := ltac:(let typ := type of search_public_root.public_api in
+ lazymatch typ with Native.entry ?result => exact result end).
+OCaml Native External Value public_api_value : public_api_type := "Search_public_root.public_api".
+OCaml Native Reexport Projection members := public_api_value As
+ "((build, (word_ok, (spans, (expand_replacement, replace_line)))), ((primitives, native), ((search_text_with, search_text), ((search_file_with, search_file), ((grep_with, rg_with), (grep, rg))))))".

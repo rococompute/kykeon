@@ -1,0 +1,20 @@
+(* Generated from checked Search schemas and search_public_root.soma. *)
+module W = Search_walk
+module Command = Search_command_native
+type matcher = Soma_owned_f6a306cb406f366db1f26476ce2da8670ac6adce723d5e5da8f76d5e62b1916a.t = {
+  test : string -> bool;
+  groups : string -> Re.Group.t list;
+}
+type opts = Search_command.opts
+type state = Search_command.state
+type rule = Search_select.rule = { pat : string; neg : bool; dir_only : bool; anchored : bool;
+              base : string }
+let grep_spec = Search_options_runtime.grep
+let rg_spec = Search_options_runtime.rg
+let rg_types = Search_options.rg_types
+let parse_ignore = Search_select.parse_ignore
+let ignore_verdict = Search_select_native.ignore_verdict
+let ((build, (word_ok, (spans, (expand_replacement, replace_line)))),
+     ((primitives, native), ((search_text_with, search_text),
+      ((search_file_with, search_file), ((grep_with, rg_with), (grep, rg)))))) =
+  Search_public_root.public_api
