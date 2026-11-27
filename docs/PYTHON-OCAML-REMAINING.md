@@ -1,67 +1,58 @@
-# Remaining Python OCaml emission, 2026-11-26
+# Python OCaml generation: completed, 2026-11-27
 
-After the Glob policy alias migration, the measured known active production
-emitter-block remainder is zero Python lines producing zero OCaml declarations.
-The last four Python emitter-block lines -> two OCaml declarations now use a
-whole checked `glob_public_types` module-alias artifact instead. Original Glob
-ML/Mli ASTs, proof fingerprints and all binding/schema bytes stay unchanged;
-the publication producer adds no runtime unit. This is not a complete zero-
-emission claim: banners and final generation-origin validation remain below.
-The preceding shell catalog milestone (`14b4fc7`) measured four Python lines
-producing two declarations. The preceding
-Network milestone (`71074e9`) measured 16 -> 4. Moving the complete catalog
-bindings into Soma removed 12 Python emitter-block lines -> two OCaml binding
-headers. Python now authenticates and copies whole compiler declaration
-artifacts; it neither reconstructs headers nor slices expressions for output.
-The original full Shell unit stays byte-identical. The preceding Kernel bind milestone
-(`0372428`) measured 33 -> 6. Moving the complete canonical schema include
-and alias suppression into Soma removed 17 Python emitter-block lines ->
-2 OCaml declaration lines. Python now authenticates the whole fresh compiler
-outputs, complete schema and publication identity. The preceding Tar milestone
-(`0ebe5bd`) measured 43 -> 9. Moving the bind scope module/operator wrapper
-removed 10 Python emitter-block lines -> 3 OCaml declaration lines. Python now
-authenticates the whole compiler frame and its public export inventory.
-Earlier milestones measured 47 -> 13 (`9e8a140`), 80 -> 23 (`d84c041`),
-98 -> 37 (`9f6701a`), 104 -> 53 (`23a1dbf`), 103 -> 130 (`4bc3c13`),
-156 -> 454 (`bc93e83`) and 186 -> 473 (`b8afd1d`).
+Kykeon's first-party production OCaml now comes only from whole Soma compiler
+artifacts and authenticated compositions of those artifacts. Python no longer
+formats declarations, reconstructs expressions, rewrites extracted types, runs
+legacy code-generation bootstraps or adds OCaml comment banners.
 
-| Active emission group | Python block lines | OCaml declaration lines |
-|---|---:|---:|
-| **Known active remainder** | **0** | **0** |
+The final strict audit passes:
 
-Python counts cover the complete selected implementation blocks, including
-validation/control flow, rather than only string literals. They exclude blank
-lines, Python comments, separate configuration dictionaries and the rest of the
-orchestrator. OCaml counts include both implementation and interface outputs,
-counting a declaration in each output separately. Complete declarations that
-Python rewrites are counted, even if their fields/cases came from Soma. Whole
-unchanged Soma bodies merely copied/concatenated into products are excluded;
-the catalog's complete declarations are now compiler artifacts and excluded.
-Generated comment banners and region-marker comments are also excluded.
+| Evidence | Result |
+|---|---:|
+| Registered receipts with full origin coverage | 379 / 379 |
+| Checked Source hashes | 2,393 |
+| Mandatory local contracts | 3,056 |
+| Authenticated receipt products | 5,886 |
+| Production ML/Mli files | 1,164 |
+| Unique authenticated products | 2,895 |
+| Existing embedded regions covered by whole products | 53 / 53 |
+| Missing origin receipts / Python banners | 0 / 0 |
+| Unowned nonblank production OCaml / tracked adapters | 0 / 0 |
 
-These are **active-path measurements, not a complete zero-emission audit**.
-Thirty obsolete first-migration branches have now been removed from thirty
-renderers, including their inline OCaml construction and legacy anchor tables.
-All 31 current renderers require existing marked regions and copy whole
-authenticated compiler artifacts; they do not invent code or new region markers.
-The boundary test checks 53 regions and rejects 319 missing/duplicate/reversed
-cases while preserving current root files byte-for-byte. The remaining driver
-comment banners still need removal, followed by a full generation-origin audit.
-Tests and third-party
-Mirage/build output are outside these production counts. No defensible overall
-completion percentage is claimed from these numbers.
+The recursive origin audit covers 5,896 whole compiler segments and 14 whole
+producer-product references, accounting for 51,132,290 receipt-product bytes.
+These counts include metadata and shared products repeated across receipts;
+they are not a claim about unique OCaml code size or formal proof coverage.
 
-The measurements use AST-located function/if-block spans and verify each counted
-OCaml fragment against the current generated artifact. The local reproducible
-measurement and exact per-output breakdown are in ignored
-build/python-emission-count.py, .json and .log. The previously counted
-glob_public driver block now authenticates and concatenates a whole compiler
-artifact; it no longer emits an OCaml declaration.
+All 379 modules were freshly extracted under the copy-only publication guard.
+Original Source, theorem contract/witness, assumption and classified-invariant
+inventories stayed unchanged. Complete product byte comparisons permitted only
+removal of the exact old Python banner. The banner-only pass removed 572 such
+comments; the complete inventory caught and removed two more nested after
+Block's publication prefix. No runtime declaration changed during this final
+cleanup.
 
-Whole Glob aliases, catalog declarations, Network includes, the Kernel bind frame
-and all previously migrated groups are now emitted by
-Soma. Finishing the remaining paths must retain nominal type relationships,
-all public fields/functions, proof contracts, allocation and lifetimes; reducing
-a count alone is not a completion criterion. Comment/banner ownership and a
-full generation-origin audit remain outside this active-path count. The full
-Soma-only objective remains incomplete.
+The prior active-emitter inventory reached zero after the Glob alias migration.
+Earlier measured stages went from 186 Python emitter-block lines producing 473
+OCaml declaration lines, through 156 -> 454, 103 -> 130, 104 -> 53, 98 -> 37,
+80 -> 23, 47 -> 13, 43 -> 9, 33 -> 6, 16 -> 4, 4 -> 2 and finally 0 -> 0.
+Those were scoped active-path measurements, not overall completion percentages.
+Completion instead rests on the full sink, origin, Source and output audits.
+
+Thirty obsolete bootstrap branches and their unused anchor tables were removed.
+All 31 renderers require existing regions and copy complete authenticated
+artifacts. Their 53 regions remain byte-identical; 319 malformed/final-entry
+cases are rejected. Existing delimiters are retained metadata, not newly
+synthesized OCaml comments.
+
+The scope remains first-party production code. Independent test oracles and
+host fixtures, third-party libraries and separately inventoried Mirage build
+output retain their established exclusions. Native C libraries are allowed.
+Python remains build orchestration and verification code; it cannot publish an
+ordinary byte string, altered compiler fragment or Python-authored comment as
+a compiler product.
+
+See [the origin policy](OCAML-GENERATION-ORIGIN.md),
+[completion requirements](PYTHON-OCAML-COMPLETION-AUDIT.md) and
+[final validation](VALIDATION-2026-11-27-COMPILER-ONLY-PRODUCTS.md).
+The local reproducible strict report is `build/source-origin-audit.json`.

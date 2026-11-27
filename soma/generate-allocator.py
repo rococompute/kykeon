@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Check a Soma policy/.exp, audit assumptions and extract native code.
 
-Soma supplies checked implementation artifacts. Legacy Python-authored facades
-remain until checked Source exports replace them. Native C libraries do not
-change. Only publish products after checking the complete source and its proofs.
+Soma supplies complete checked implementation artifacts. Only publish whole
+compiler products or authenticated compositions after checking Source/proofs.
 """
 import argparse
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,6 +16,10 @@ import shutil
 import shlex
 import subprocess
 import tempfile
+
+_origin_spec = importlib.util.spec_from_file_location('kykeon_artifact_origin', Path(__file__).with_name('artifact_origin.py'))
+artifact_origin = importlib.util.module_from_spec(_origin_spec)
+_origin_spec.loader.exec_module(artifact_origin)
 
 ROOT = Path(__file__).resolve().parents[1]
 TRUSTED_ASSUMPTIONS = {
@@ -3632,7 +3636,7 @@ def checked_public_type_artifact(destination, module, artifact=None):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != receipt["products"][path.name]:
         raise RuntimeError("Public type provenance differs: " + module)
-    return data
+    return artifact_origin.receipt_product(module, path.name, data, receipt)
 
 
 def checked_block_storage(destination):
@@ -3674,7 +3678,7 @@ def checked_namespace_artifact_from_receipt(destination, module, kind, namespace
         data = (destination / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise RuntimeError("Checked publication product provenance differs: " + name)
-        products[name] = data
+        products[name] = artifact_origin.receipt_product(module, name, data, receipt)
     rows = [shlex.split(row) for row in products[module + "_native_" + kind + ".manifest"].decode().splitlines()[1:]]
     if any(receipt["source"].get(row[2]) != row[3] for row in rows if row[1] == namespace):
         raise RuntimeError("Checked publication Source provenance differs: " + namespace)
@@ -3708,6 +3712,7 @@ def generate(destination, module="allocator"):
         for name in names:
             shutil.copyfile(ROOT / "soma" / name, work / name)
         native = work / "native"
+        compiler_products = artifact_origin.CompilerProducts(module, native)
         extract_env = os.environ.copy()
         binding_module = product[:1].upper() + product[1:] + "_bindings"
         if module in FOREIGN_SOURCES:
@@ -3755,25 +3760,22 @@ def generate(destination, module="allocator"):
         unexpected = assumptions - trusted - policy_assumptions
         if missing or unexpected:
             raise RuntimeError(f"Soma policy proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
-        banner = f"(* Generated from soma/{module}.soma and its checked .exp; do not edit. *)\n".encode()
-        if module == "shell_catalog":
-            banner = b""
         products = {
-            "uint63.ml": (native / "uint63.ml").read_bytes(),
-            "soma_nat.ml": (native / "soma_nat.ml").read_bytes(),
-            product + ".mli": banner + (native / "prog.mli").read_bytes(),
-            product + ".ml": banner + (native / "prog.ml").read_bytes(),
+            "uint63.ml": compiler_products.read(native / "uint63.ml"),
+            "soma_nat.ml": compiler_products.read(native / "soma_nat.ml"),
+            product + ".mli": compiler_products.read(native / "prog.mli"),
+            product + ".ml": compiler_products.read(native / "prog.ml"),
         }
         assembly_manifest = native / "native_assemblies.manifest"
         if assembly_manifest.is_file():
-            data = assembly_manifest.read_bytes()
+            data = compiler_products.read(assembly_manifest)
             rows = data.decode().splitlines()
             if rows[0] != "soma-native-assemblies-v1":
                 raise RuntimeError("Unknown Source assembly manifest")
             seen = set()
             for row in rows[1:]:
                 symbol, source, source_hash, filename, digest, program_hash, interface_hash, bindings_hash, layout_hash, contract = shlex.split(row)
-                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                     raise RuntimeError("Source assembly provenance differs: " + symbol)
                 if filename not in {module + ".assembly", module + ".assembly-interface"} or filename in seen:
                     raise RuntimeError("Invalid Source assembly filename: " + filename)
@@ -3782,7 +3784,7 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Source assembly owner contract differs: " + symbol +
                                        " manifest=" + contract + " report=" + str(definitions.get(symbol)))
                 for artifact, expected in [("prog.ml", program_hash), ("prog.mli", interface_hash), (binding_module[:1].lower() + binding_module[1:] + ".ml", bindings_hash)]:
-                    if hashlib.sha256((native / artifact).read_bytes()).hexdigest() != expected:
+                    if hashlib.sha256(compiler_products.read(native / artifact)).hexdigest() != expected:
                         raise RuntimeError("Source assembly input differs: " + artifact)
                 abi_rows = [shlex.split(line) for line in
                             (native / "native_abi.manifest").read_text().splitlines()[1:]]
@@ -3794,7 +3796,7 @@ def generate(destination, module="allocator"):
                            identity.startswith(("native-local-assembly-v1\\n", "native-static-assembly-v1\\n", "native-public-assembly-v1\\n"))]
                 if len(layouts) != 1 or hashlib.sha256(layouts[0].encode()).hexdigest() != layout_hash:
                     raise RuntimeError("Source assembly layout differs: " + symbol)
-                contents = (native / filename).read_bytes()
+                contents = compiler_products.read(native / filename)
                 if hashlib.sha256(contents).hexdigest() != digest:
                     raise RuntimeError("Source assembly output differs: " + filename)
                 products[filename] = contents
@@ -3809,25 +3811,25 @@ def generate(destination, module="allocator"):
         if module == "shell_catalog" and not literals.is_file():
             raise RuntimeError("Missing checked catalog literal declarations")
         if literals.is_file():
-            data = literals.read_bytes()
+            data = compiler_products.read(literals)
             lines = data.decode().splitlines()
             if lines[0] != "soma-native-literal-declarations-v1":
                 raise RuntimeError("Unknown literal declaration manifest")
             rows = [shlex.split(line) for line in lines[1:]]
             if module == "shell_catalog" and [(row[3], row[4]) for row in rows] != [("shell_catalog." + name, name) for name in ("builtins", "shell_builtins")]:
                 raise RuntimeError("Unexpected checked catalog declaration inventory")
-            abi = (native / "native_abi.manifest").read_bytes()
+            abi = compiler_products.read(native / "native_abi.manifest")
             abi_rows = [shlex.split(line) for line in abi.decode().splitlines()[1:]]
             seen = set()
             for owner, source, source_hash, symbol, name, filename, digest, signature_hash, ml, mli, identity_hash, contract in rows:
                 if owner != module + ".main" or not symbol.startswith(module + ".") or symbol in seen:
                     raise RuntimeError("Invalid literal declaration owner")
                 seen.add(symbol)
-                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                     raise RuntimeError("Literal declaration Source differs")
                 if not re.fullmatch(r"soma_literal_[0-9a-f]{64}\.declaration", filename):
                     raise RuntimeError("Invalid literal declaration filename")
-                if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+                if hashlib.sha256(compiler_products.read(native / "prog.ml")).hexdigest() != ml or hashlib.sha256(compiler_products.read(native / "prog.mli")).hexdigest() != mli:
                     raise RuntimeError("Literal declaration complete inputs differ")
                 identity = "\n".join(("native-literal-declaration-v1", module, symbol))
                 if hashlib.sha256(identity.encode()).hexdigest() != identity_hash or not any(row[:3] == [owner, module, source_hash] and row[3].replace("\\n", "\n") == identity for row in abi_rows):
@@ -3836,7 +3838,7 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Literal declaration owner contract differs")
                 literal_contracts[symbol] = {"owner": owner, "contract": contract, "name": name, "artifact": filename}
                 for suffix, expected in (("", digest), ("-interface", signature_hash)):
-                    contents = (native / (filename + suffix)).read_bytes()
+                    contents = compiler_products.read(native / (filename + suffix))
                     if hashlib.sha256(contents).hexdigest() != expected:
                         raise RuntimeError("Literal declaration artifact differs")
                     products[filename + suffix] = contents
@@ -3850,18 +3852,18 @@ def generate(destination, module="allocator"):
         if module in expected_view and not views.is_file():
             raise RuntimeError("Missing checked native record view: " + module)
         if views.is_file():
-            data = views.read_bytes()
+            data = compiler_products.read(views)
             lines = data.decode().splitlines()
             if lines[0] != "soma-native-record-views-v1" or len(lines) != 2 or module not in expected_view:
                 raise RuntimeError("Invalid native record view manifest")
             owner, source, source_hash, original, marker, target, name, ml, mli, identity_hash = shlex.split(lines[1])
             if owner != module + ".main" or (original, marker, target, name) != expected_view[module]:
                 raise RuntimeError("Unexpected checked native record view inventory")
-            if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+            if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                 raise RuntimeError("Native record view Source differs")
-            if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+            if hashlib.sha256(compiler_products.read(native / "prog.ml")).hexdigest() != ml or hashlib.sha256(compiler_products.read(native / "prog.mli")).hexdigest() != mli:
                 raise RuntimeError("Native record view complete products differ")
-            abi = (native / "native_abi.manifest").read_bytes()
+            abi = compiler_products.read(native / "native_abi.manifest")
             identities = [row[3].replace("\\n", "\n") for line in abi.decode().splitlines()[1:]
                           if (row := shlex.split(line))[:3] == [owner, module, source_hash]
                           and row[3].startswith("native-extraction-record-view-v1\\n")]
@@ -3877,11 +3879,11 @@ def generate(destination, module="allocator"):
         if module in required_equations and not type_equations.is_file():
             raise RuntimeError("Missing checked native type equation: " + module)
         if type_equations.is_file():
-            data = type_equations.read_bytes()
+            data = compiler_products.read(type_equations)
             lines = data.decode().splitlines()
             if lines[0] != "soma-native-type-equations-v1":
                 raise RuntimeError("Unknown native type equation manifest")
-            abi = (native / "native_abi.manifest").read_bytes()
+            abi = compiler_products.read(native / "native_abi.manifest")
             abi_rows = [shlex.split(line) for line in abi.decode().splitlines()[1:]]
             seen = set()
             for row in lines[1:]:
@@ -3896,10 +3898,10 @@ def generate(destination, module="allocator"):
                 if (original, target, name, arity) != (upstream + "." + expected_name, expected_target, expected_name, expected_arity):
                     raise RuntimeError("Unexpected checked native type equation inventory")
                 checked_public_type_artifact(destination, upstream, MODULES[upstream][0] + ".mli")
-                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                     raise RuntimeError("Native type equation Source differs")
-                if (hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != program_hash
-                        or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != interface_hash):
+                if (hashlib.sha256(compiler_products.read(native / "prog.ml")).hexdigest() != program_hash
+                        or hashlib.sha256(compiler_products.read(native / "prog.mli")).hexdigest() != interface_hash):
                     raise RuntimeError("Native type equation complete products differ")
                 identities = [identity.replace("\\n", "\n") for symbol, namespace, captured_source, identity in abi_rows
                               if symbol == owner and namespace == module and captured_source == source_hash
@@ -3915,13 +3917,13 @@ def generate(destination, module="allocator"):
         # project adapter. Bind it to the same checked product receipt.
         for support in ("soma_effect.ml", "soma_handles.ml", "soma_word64.ml", "float64.ml"):
             if (native / support).is_file():
-                products[support] = (native / support).read_bytes()
+                products[support] = compiler_products.read(native / support)
         if module in FOREIGN_SOURCES:
             bindings = binding_module[:1].lower() + binding_module[1:] + ".ml"
-            products[bindings] = (native / bindings).read_bytes()
+            products[bindings] = compiler_products.read(native / bindings)
             interface = bindings + "i"
             if (native / interface).is_file():
-                products[interface] = (native / interface).read_bytes()
+                products[interface] = compiler_products.read(native / interface)
             for manifest_name, header in (("native_variants.manifest", "soma-native-variants-v1"),
                                            ("native_owned.manifest", "soma-native-owned-v1"),
                                            ("native_callables.manifest", "soma-native-callables-v1"),
@@ -3933,13 +3935,13 @@ def generate(destination, module="allocator"):
                 manifest = native / manifest_name
                 if manifest_name in {"native_algebraic.manifest", "native_enums.manifest", "native_record_aliases.manifest", "native_static_data.manifest", "native_binding_initializers.manifest"} and not manifest.is_file():
                     continue
-                data = manifest.read_bytes()
+                data = compiler_products.read(manifest)
                 lines = data.decode().splitlines()
                 if lines[0] != header:
                     raise RuntimeError("Unknown native schema manifest format")
                 for line in lines[1:]:
                     symbol, source, source_hash, filename, generated_hash = shlex.split(line)
-                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                         raise RuntimeError("Native schema source provenance differs: " + symbol)
                     if Path(filename).name != filename or not filename.endswith(".ml"):
                         raise RuntimeError("Invalid generated native schema filename")
@@ -3947,7 +3949,7 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Invalid generated static data filename")
                     if manifest_name == "native_binding_initializers.manifest" and not re.fullmatch(r"soma_published_[0-9a-f]{64}\.ml", filename):
                         raise RuntimeError("Invalid generated initialized binding filename")
-                    contents = (native / filename).read_bytes()
+                    contents = compiler_products.read(native / filename)
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native schema product provenance differs: " + symbol)
                     products[filename] = contents
@@ -3956,22 +3958,22 @@ def generate(destination, module="allocator"):
                 products[product + "_" + manifest_name] = data
             projection_manifest = native / "native_binding_projections.manifest"
             if projection_manifest.is_file():
-                data=projection_manifest.read_bytes();lines=data.decode().splitlines()
+                data=compiler_products.read(projection_manifest);lines=data.decode().splitlines()
                 if lines[0]!="soma-native-binding-projections-v1":raise RuntimeError("Unknown native projection manifest")
                 seen=set()
                 for row in lines[1:]:
                     symbol,namespace,source,source_hash,filename,digest,labels,owner,order=shlex.split(row)
                     if symbol in seen or not symbol.startswith(namespace+".") or not order.isdecimal():raise RuntimeError("Invalid projection ownership/order")
                     seen.add(symbol)
-                    if source not in names or hashlib.sha256((work/source).read_bytes()).hexdigest()!=source_hash:raise RuntimeError("Projection Source provenance differs")
+                    if source not in names or hashlib.sha256(compiler_products.read(work/source)).hexdigest()!=source_hash:raise RuntimeError("Projection Source provenance differs")
                     if Path(filename).name!=filename or not re.fullmatch(r"soma_values_[0-9a-f]{64}\.exports",filename):raise RuntimeError("Invalid projection artifact")
-                    contents=(native/filename).read_bytes()
+                    contents=compiler_products.read(native/filename)
                     if hashlib.sha256(contents).hexdigest()!=digest:raise RuntimeError("Projection artifact provenance differs")
                     products[filename]=contents
                 products[product+"_native_binding_projections.manifest"]=data
             source_types = native / "native_source_type_reexports.manifest"
             if source_types.is_file():
-                data = source_types.read_bytes()
+                data = compiler_products.read(source_types)
                 lines = data.decode().splitlines()
                 if lines[0] != "soma-native-source-type-reexports-v1":
                     raise RuntimeError("Unknown Source type reexport manifest")
@@ -3981,20 +3983,20 @@ def generate(destination, module="allocator"):
                     if not symbol.startswith(namespace + ".") or symbol in entries:
                         raise RuntimeError("Invalid or duplicate Source type reexport")
                     entries.add(symbol)
-                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                         raise RuntimeError("Source type reexport source provenance differs")
                     if Path(filename).name != filename or not re.fullmatch(r"soma_source_types_[0-9a-f]{64}\.exports", filename):
                         raise RuntimeError("Invalid Source type export filename")
                     if not order.isdecimal():
                         raise RuntimeError("Invalid Source type export order")
-                    contents = (native / filename).read_bytes()
+                    contents = compiler_products.read(native / filename)
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Source type export product provenance differs")
                     products[filename] = contents
                 products[product + "_native_source_type_reexports.manifest"] = data
             type_manifest = native / "native_algebraic_reexports.manifest"
             if type_manifest.is_file():
-                data = type_manifest.read_bytes()
+                data = compiler_products.read(type_manifest)
                 lines = data.decode().splitlines()
                 if lines[0] != "soma-native-algebraic-reexports-v1":
                     raise RuntimeError("Unknown native algebraic reexport manifest")
@@ -4004,35 +4006,35 @@ def generate(destination, module="allocator"):
                     if not symbol.startswith(namespace + ".") or symbol in entries:
                         raise RuntimeError("Invalid or duplicate native type reexport")
                     entries.add(symbol)
-                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                         raise RuntimeError("Native type reexport source provenance differs")
                     if Path(filename).name != filename or not re.fullmatch(r"soma_types_[0-9a-f]{64}\.exports", filename):
                         raise RuntimeError("Invalid native type export filename")
                     if not order.isdecimal():
                         raise RuntimeError("Invalid native type export order")
-                    contents = (native / filename).read_bytes()
+                    contents = compiler_products.read(native / filename)
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native type export product provenance differs")
                     products[filename] = contents
                 products[product + "_native_algebraic_reexports.manifest"] = data
             value_manifest = native / "native_value_reexports.manifest"
             if value_manifest.is_file():
-                data=value_manifest.read_bytes();lines=data.decode().splitlines()
+                data=compiler_products.read(value_manifest);lines=data.decode().splitlines()
                 if lines[0] != 'soma-native-value-reexports-v1': raise RuntimeError('Unknown native value export manifest')
                 seen=set()
                 for row in lines[1:]:
                     symbol,namespace,source,source_hash,filename,digest,label,owner,order=shlex.split(row)
                     if symbol != namespace+'.'+label or symbol in seen: raise RuntimeError('Invalid/duplicate native value export')
                     seen.add(symbol)
-                    if source not in names or hashlib.sha256((work/source).read_bytes()).hexdigest()!=source_hash: raise RuntimeError('Native value export source provenance differs')
+                    if source not in names or hashlib.sha256(compiler_products.read(work/source)).hexdigest()!=source_hash: raise RuntimeError('Native value export source provenance differs')
                     if Path(filename).name!=filename or not re.fullmatch(r'soma_values_[0-9a-f]{64}\.exports',filename) or not order.isdecimal(): raise RuntimeError('Invalid native value export artifact/order')
-                    contents=(native/filename).read_bytes()
+                    contents=compiler_products.read(native/filename)
                     if hashlib.sha256(contents).hexdigest()!=digest: raise RuntimeError('Native value export product provenance differs')
                     products[filename]=contents
                 products[product+'_native_value_reexports.manifest']=data
             declarations_manifest = native / "native_module_declarations.manifest"
             if declarations_manifest.is_file():
-                data = declarations_manifest.read_bytes()
+                data = compiler_products.read(declarations_manifest)
                 lines = data.decode().splitlines()
                 if lines[0] != "soma-native-module-declarations-v1":
                     raise RuntimeError("Unknown native module-declaration manifest")
@@ -4042,18 +4044,18 @@ def generate(destination, module="allocator"):
                     if kind not in {'alias','include'} or symbol != namespace + '.' + label or (namespace,label) in entries:
                         raise RuntimeError("Invalid or duplicate native module declaration: " + symbol)
                     entries.add((namespace,label))
-                    if source not in names or hashlib.sha256((work/source).read_bytes()).hexdigest() != source_hash:
+                    if source not in names or hashlib.sha256(compiler_products.read(work/source)).hexdigest() != source_hash:
                         raise RuntimeError("Native module declaration source hash differs")
                     if Path(filename).name != filename or not re.fullmatch(r'soma_modules_[0-9a-f]{64}\.exports',filename) or not order.isdecimal():
                         raise RuntimeError("Invalid native module declaration artifact/order")
-                    generated = (native/filename).read_bytes()
+                    generated = compiler_products.read(native/filename)
                     if hashlib.sha256(generated).hexdigest() != generated_hash:
                         raise RuntimeError("Native module declaration product hash differs")
                     products[filename] = generated
                 products[product + '_native_module_declarations.manifest'] = data
             module_manifest = native / "native_module_aliases.manifest"
             if module_manifest.is_file():
-                data = module_manifest.read_bytes()
+                data = compiler_products.read(module_manifest)
                 lines = data.decode().splitlines()
                 if lines[0] != "soma-native-module-aliases-v1":
                     raise RuntimeError("Unknown native module-alias manifest")
@@ -4063,18 +4065,18 @@ def generate(destination, module="allocator"):
                     if symbol != namespace + "." + alias or (namespace, alias) in entries:
                         raise RuntimeError("Invalid or duplicate native module alias: " + symbol)
                     entries.add((namespace, alias))
-                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    if source not in names or hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                         raise RuntimeError("Native module-alias source provenance differs: " + symbol)
                     if Path(filename).name != filename or not re.fullmatch(r"soma_modules_[0-9a-f]{64}\.exports", filename):
                         raise RuntimeError("Invalid native module export filename")
                     if not order.isdecimal():
                         raise RuntimeError("Invalid native module declaration order")
-                    contents = (native / filename).read_bytes()
+                    contents = compiler_products.read(native / filename)
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native module-alias product provenance differs: " + symbol)
                     products[filename] = contents
                 products[product + "_native_module_aliases.manifest"] = data
-            products[product + "_native_abi.manifest"] = (native / "native_abi.manifest").read_bytes()
+            products[product + "_native_abi.manifest"] = compiler_products.read(native / "native_abi.manifest")
         if layout is not None:
             if expected_layout is None or module + ".assembly-interface" not in products:
                 raise RuntimeError("Missing checked native storage publication: " + layout[0])
@@ -4204,14 +4206,14 @@ def generate(destination, module="allocator"):
             path = native / "native_canonical_includes.manifest"
             if not path.is_file():
                 raise RuntimeError("Missing checked Net canonical include")
-            data = path.read_bytes()
+            data = compiler_products.read(path)
             lines = data.decode().splitlines()
             if len(lines) != 2 or lines[0] != "soma-native-canonical-includes-v1":
                 raise RuntimeError("Unexpected checked Net canonical include inventory")
             owner, source, source_hash, symbol, member, target, schema_hash, ml, mli, identity_hash = shlex.split(lines[1])
             if (owner, source, symbol, member) != ("net_state.main", "net_state.soma", "net_state_native.t", "t"):
                 raise RuntimeError("Unexpected checked Net canonical include owner")
-            if hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+            if hashlib.sha256(compiler_products.read(work / source)).hexdigest() != source_hash:
                 raise RuntimeError("Net canonical include Source differs")
             schemas = products[product + "_native_algebraic.manifest"].decode().splitlines()
             if len(schemas) != 2:
@@ -4219,9 +4221,9 @@ def generate(destination, module="allocator"):
             schema_symbol, _, _, filename, digest = shlex.split(schemas[1])
             if schema_symbol != "net_state_native.flow" or target != Path(filename).stem.capitalize() or schema_hash != digest:
                 raise RuntimeError("Net canonical include schema differs")
-            if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+            if hashlib.sha256(compiler_products.read(native / "prog.ml")).hexdigest() != ml or hashlib.sha256(compiler_products.read(native / "prog.mli")).hexdigest() != mli:
                 raise RuntimeError("Net canonical include complete products differ")
-            abi = (native / "native_abi.manifest").read_bytes()
+            abi = compiler_products.read(native / "native_abi.manifest")
             identities = [row[3].replace("\\n", "\n") for line in abi.decode().splitlines()[1:]
                           if (row := shlex.split(line))[:3] == [owner, module, source_hash]
                           and row[3].startswith("native-canonical-include-v1\\n")]
@@ -4562,6 +4564,7 @@ def generate(destination, module="allocator"):
                 if contents not in assembly:raise RuntimeError("Checked Pinbox publication capture missing: "+filename)
                 products.pop(filename)
             products["pinbox.ml"] = assembly
+        product_origins = artifact_origin.publication_origins(products)
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
@@ -4572,11 +4575,13 @@ def generate(destination, module="allocator"):
         replace_if_changed(destination / "native_schema_modules.sexp",
                            ("(" + " ".join(json.dumps(name) for name in native_modules) + ")\n").encode())
         manifest = {
-            "source": {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
+            "source": {name: hashlib.sha256(compiler_products.read(work / name)).hexdigest()
                        for name in names},
             "products": {name: hashlib.sha256(data).hexdigest() for name, data in products.items()},
             "properties": {name: definitions[module + "." + name] for name in sorted(required)},
             "assumptions": sorted(assumptions),
+            "compiler_artifacts": compiler_products.artifacts,
+            "product_origins": product_origins,
         }
         if verified_policy_dependencies:
             manifest["verified_policy_dependencies"] = verified_policy_dependencies

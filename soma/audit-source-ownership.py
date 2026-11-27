@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Audit production byte provenance, independently of generation-language origin.
-
-An authenticated receipt does not establish that Python did not emit OCaml.
-The latter migration is still incomplete; report it explicitly.
-"""
+"""Audit Source/proofs and whole-compiler-artifact origins of production bytes."""
 from __future__ import annotations
 import argparse,hashlib,importlib.util,json,os,shlex,subprocess
 from pathlib import Path
@@ -13,9 +9,9 @@ def load(name,path):
 def audit(root=ROOT):
  production=load('production_audit',root/'soma/audit-production.py');details={}
  if production.audit(root,details=details)!=0:raise ValueError('unowned production OCaml remains')
- generator=load('source_generation',root/'soma/generate-allocator.py');products={};owners={};sources=set()
+ generator=load('source_generation',root/'soma/generate-allocator.py');products={};owners={};sources=set();receipts={}
  for module in generator.MODULES:
-  data=json.loads((root/'build'/('soma-'+module+'.json')).read_text());sources.update(data['source'])
+  data=json.loads((root/'build'/('soma-'+module+'.json')).read_text());sources.update(data['source']);receipts[module]=data
   for name,digest in data['products'].items():
    if name in products and products[name]!=digest:raise ValueError('shared product disagreement: '+name)
    products[name]=digest;owners.setdefault(name,[]).append(module)
@@ -54,6 +50,25 @@ def audit(root=ROOT):
    else:raise ValueError('unowned production OCaml: '+str(rel))
    inventory.append({'file':str(rel),'sha256':digest,'kind':classification,'owners':owned})
  if not inventory:raise ValueError('empty production inventory')
+ # Each embedded region must be a whole authenticated product, independently
+ # of the renderer's implementation. Retain only the delimiters already in
+ # the tracked unit; no constructed declaration/snippet is accepted here.
+ embedded=[]
+ artifact_bytes={}
+ for name,sha in products.items():
+  if sha not in artifact_bytes:artifact_bytes[sha]=(name,(root/'unikernel/lx'/name).read_bytes())
+ artifact_bytes=dict(artifact_bytes.values())
+ for relative,pairs in details['regions'].items():
+  text=(root/relative).read_bytes()
+  for begin,end in pairs.items():
+   start_marker,end_marker=begin.encode(),end.encode()
+   if text.count(start_marker)!=1 or text.count(end_marker)!=1:raise ValueError('ambiguous embedded product region')
+   first=text.index(start_marker)+len(start_marker);last=text.index(end_marker)
+   if first>=last or text[first:first+1]!=b'\n':raise ValueError('invalid embedded product boundary')
+   body=text[first+1:last];sha=hashlib.sha256(body).hexdigest()
+   try:candidates=generator.artifact_origin.whole_composition(body,artifact_bytes)
+   except ValueError as error:raise ValueError('embedded region lacks whole compiler products: '+begin)from error
+   embedded.append({'file':str(relative),'begin':begin,'sha256':sha,'products':candidates})
  # Also reject tracked first-party OCaml introduced outside the production
  # tree. The two explicit test roots contain frozen oracles and host fixtures.
  tracked=subprocess.check_output(['git','ls-files','-z','--','*.ml','*.mli'],cwd=root).decode().split('\0')
@@ -76,6 +91,15 @@ def audit(root=ROOT):
  proof_files=[p for p in(root/'soma').iterdir()if p.suffix in {'.soma','.definition','.exp'}]
  for path in proof_files:
   if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
+ missing_origins=sorted(name for name,receipt in receipts.items()if 'product_origins'not in receipt or 'compiler_artifacts'not in receipt)
+ origin_report=None if missing_origins else generator.artifact_origin.audit(root,generator.MODULES)
+ legacy_banners=[item['file']for item in inventory if re.search(rb'\(\* Generated from soma/[A-Za-z0-9_]+\.soma and its checked \.exp; do not edit\. \*\)',(root/item['file']).read_bytes())]
+ soma_only=origin_report is not None and not legacy_banners
+ if soma_only:
+  for item in inventory:
+   if item['kind']=='authenticated mixed-origin assembly':item['kind']='whole compiler-artifact composition with retained delimiters'
+   elif item['kind']=='authenticated generated product':item['kind']='whole compiler-artifact product'
+   elif item['kind']=='authenticated Python boot assembly copy':item['kind']='whole compiler-artifact boot composition copy'
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
  assemblies=sorted(name for name in products if name.endswith('.assembly'))
  local=[];static=[];public=[]
@@ -89,10 +113,12 @@ def audit(root=ROOT):
     if identity.startswith('native-public-assembly-v1\\n'):kinds.add('public')
   if len(kinds)!=1:raise ValueError('assembly kind is absent or ambiguous: '+name)
   (local if kinds=={'local'}else static if kinds=={'static'}else public).append(name)
- report.update(unowned_production_lines=0,soma_only_generation_complete=False,compiler_owned_assemblies=assemblies,compiler_owned_local_assemblies=local,compiler_owned_static_assemblies=static,compiler_owned_public_assemblies=public,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
- print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(local)} local, {len(static)} static and {len(public)} public compiler-owned assemblies. Soma-only generation remains incomplete: Python OCaml emitters still exist.")
+ report.update(unowned_production_lines=0,soma_only_generation_complete=soma_only,missing_origin_receipts=missing_origins,legacy_python_banners=legacy_banners,whole_artifact_origins=origin_report,embedded_whole_products=embedded,compiler_owned_assemblies=assemblies,compiler_owned_local_assemblies=local,compiler_owned_static_assemblies=static,compiler_owned_public_assemblies=public,production_ml_mli_files=len(inventory),unique_authenticated_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
+ status='Soma-only whole-artifact origin checks passed.'if soma_only else f'Soma-only generation remains incomplete: {len(missing_origins)} receipts lack origin coverage; {len(legacy_banners)} files retain Python banners.'
+ print(f"Byte provenance: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; {len(local)} local, {len(static)} static and {len(public)} public compiler-owned assemblies. {status}")
  return report
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);args=parser.parse_args();report=audit()
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);parser.add_argument('--require-soma-only',action='store_true');args=parser.parse_args();report=audit()
  if args.json:args.json.write_text(json.dumps(report,indent=2)+'\n')
+ if args.require_soma_only and not report['soma_only_generation_complete']:raise SystemExit('Soma-only whole-artifact origin coverage is incomplete')
 if __name__=='__main__':main()
