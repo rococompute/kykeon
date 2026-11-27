@@ -1,0 +1,6 @@
+(** The public row accepts every subtype of the original closed case-kind row. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import sed_root_native.
+OCaml Native External Value case_target : case_kind -> string -> string := "apply_case".
+OCaml Native Reexport Variant Input apply_case := case_target At 0 Parameters ["mode";"text"].

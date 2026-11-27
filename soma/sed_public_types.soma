@@ -1,4 +1,4 @@
 (** Sed's public type declarations. The independent result group is published
     separately so it retains its position after the polymorphic runtime ABI. *)
-Import sed_public_types_primitives sed_public_result_primitives.
-Definition main := (public_address,(public_second,(public_piece,(public_addr,(public_addr2,(public_storage,public_result)))))).
+Import sed_public_types_primitives sed_public_result_primitives sed_case_publication.
+Definition main := (public_address,(public_second,(public_piece,(public_addr,(public_addr2,(public_storage,(public_result,sed_case_publication.apply_case))))))).

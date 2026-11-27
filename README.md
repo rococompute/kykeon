@@ -280,3 +280,6 @@ Textutil facade source ownership and compatibility checks:
 
 Cmd facade source ownership and compatibility checks:
 [Cmd publication validation](docs/VALIDATION-2026-11-26-CMD-PUBLICATION.md).
+
+Sed facade source ownership and compatibility checks:
+[Sed publication validation](docs/VALIDATION-2026-11-26-SED-PUBLICATION.md).

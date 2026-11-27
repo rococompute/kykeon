@@ -1,0 +1,8 @@
+(** Header values retain the original policy and command-service objects. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import sed_root_native.
+OCaml Native External Value visual_value : string -> PrimInt63.int -> string := "Sed_policy.visual".
+OCaml Native Reexport Binding visual := visual_value.
+OCaml Native Reexport Projection spec := command_services As "(spec, _)".

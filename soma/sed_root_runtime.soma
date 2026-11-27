@@ -2,6 +2,7 @@
 From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
+Import sed_public_types_primitives sed_publication.
 Import sed_native_abi sed_root_native.
 
 Local Open Scope string_scope.
@@ -195,4 +196,12 @@ Definition assemble :=
     expand_repl,substitute,execute_runtime,execute_with,execute,run_with,run).
 
 Definition public_api := Native.Export assemble.
-Definition main := public_api.
+Definition main := let _ := (sed_public_types_primitives.public_storage,sed_publication.spec) in public_api.
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" With
+ [Exception "Sed_error" := sed_error;
+  Project "((((((((((((execution_bindings, parse_with), parse), flatten), split_input), apply_case), expand_repl), substitute), execute_runtime), execute_with), execute), run_with), run)" := public_api].
+OCaml Native Lexical Scope main.
+OCaml Native Lexical Environment main
+ Prefix [Exception sed_error;Types sed_public_types_primitives.public_storage;Values sed_publication.spec]
+ Modules [] Local [].
