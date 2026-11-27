@@ -4,7 +4,7 @@
 From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
-Import stubs_public_primitives.
+Import stubs_public_primitives stubs_public_view.
 
 Local Notation word := PrimInt63.int.
 Local Notation reply := (option (Native.triple word string string)).
@@ -92,3 +92,5 @@ OCaml Native Public Record main From bindings With
   Field "record" := api_record;
   Field "run" := api_run;
   Field "install" := api_install].
+
+OCaml Native Record View main Replace stubs_public_primitives.rule With stubs_public_view.rule_view.

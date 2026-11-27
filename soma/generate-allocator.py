@@ -89,6 +89,8 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "mem_public_types": ("mem_public_types", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "stubs_public_types": ("stubs_public_types", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "blk_public_types": ("blk_public_types", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "search_public_facade": ("search_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "vfs_public_facade": ("vfs_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3178,6 +3180,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "mem_public_types": ("mem_public_aliases.definition", "mem_public_view.definition"),
+    "stubs_public_types": ("stubs_public_aliases.definition", "stubs_public_view.definition"),
     "blk_public_types": ("blk_policy_native.definition", "blk_public_types_primitives.definition"),
     "cmd_public_facade": ("cmd_publication.definition", "cmd_root_native.definition", "cmd_path_native.definition", "cmd_path_primitives.definition", "cmd_getopt_primitives.definition"),
     'kernel_log_source_root': ('kernel_logger_types.definition','kernel_log_source_root_primitives.definition'),
@@ -3552,13 +3556,26 @@ FOREIGN_SOURCES["regex_public_facade"] = (
     "regex_parser_native.definition", "regex_root_native.definition", "regex_publication.definition")
 
 
+# Type views select checked Source records without changing runtime Source bodies.
+for _consumer, _policy in (("mem_public", "allocator"), ("stubs_public", "stubs_policy")):
+    _schema_sources = [*DEPENDENCIES.get(_policy, []), _policy]
+    DEPENDENCIES[_consumer] = list(dict.fromkeys([*DEPENDENCIES.get(_consumer, []), *_schema_sources]))
+    DEPENDENCIES[_consumer + "_types"] = _schema_sources
+    FOREIGN_SOURCES[_consumer] = tuple(dict.fromkeys((*FOREIGN_SOURCES[_consumer],
+        *FOREIGN_SOURCES.get(_policy, ()), _consumer + "_view.definition")))
+    FOREIGN_SOURCES[_consumer + "_types"] = tuple(dict.fromkeys((*FOREIGN_SOURCES[_consumer + "_types"],
+        *FOREIGN_SOURCES.get(_policy, ()))))
+
+RECORD_VIEW_POLICIES = {"mem_public": "allocator", "mem_public_types": "allocator",
+                        "stubs_public": "stubs_policy", "stubs_public_types": "stubs_policy"}
+
 PUBLIC_RECORD_VIEWS = {
     "mem_public": ("allocator", "Allocator_policy", b"range", b"public_memory",
                    b"page round_up round_down lo hi free effects init total_free release "
-                   b"reserve_at runs alloc is_free reserve_free_in", b"module Runtime = Mem_runtime\n"),
+                   b"reserve_at runs alloc is_free reserve_free_in", ["Policy", "Runtime"]),
     "stubs_public": ("stubs_policy", "Stubs_policy", b"rule", b"public_stubs",
                      b"native storage runtime_native runtime_storage rules_path log_path not_repo "
-                     b"defaults unescape cut parse_line matches find git_args file_rules record run install", b""),
+                     b"defaults unescape cut parse_line matches find git_args file_rules record run install", ["Policy"]),
 }
 
 
@@ -3702,7 +3719,30 @@ def generate(destination, module="allocator"):
             if assumed:
                 assumptions.update(assumed.split(", "))
         missing = {module + "." + name for name in required} - definitions.keys()
-        unexpected = assumptions - trusted
+        # Importing the original record also checks its original policy's
+        # expectations. Compose only an already approved, byte-authenticated
+        # policy receipt, and require every imported proof fingerprint to match.
+        view_policy = RECORD_VIEW_POLICIES.get(module)
+        policy_assumptions = set()
+        verified_policy_dependencies = {}
+        if view_policy is not None:
+            checked_public_type_artifact(destination, view_policy, MODULES[view_policy][0] + ".mli")
+            policy_receipt = json.loads((ROOT / ("build/soma-" + view_policy + ".json")).read_text())
+            policy_assumptions = set(policy_receipt["assumptions"])
+            if not policy_assumptions <= MODULES[view_policy][2]:
+                raise RuntimeError("Unapproved imported policy assumptions: " + view_policy)
+            expected_policy_properties = MODULES[view_policy][1] | INVARIANT_PROPERTIES.get(view_policy, set())
+            if set(policy_receipt["properties"]) != expected_policy_properties:
+                raise RuntimeError("Imported policy proof inventory differs: " + view_policy)
+            for name, proof in policy_receipt["properties"].items():
+                if definitions.get(view_policy + "." + name) != proof:
+                    raise RuntimeError("Imported policy proof differs: " + view_policy + "." + name)
+            verified_policy_dependencies[view_policy] = {
+                "source": policy_receipt["source"], "properties": policy_receipt["properties"],
+                "assumptions": policy_receipt["assumptions"],
+                "interface": policy_receipt["products"][MODULES[view_policy][0] + ".mli"],
+            }
+        unexpected = assumptions - trusted - policy_assumptions
         if missing or unexpected:
             raise RuntimeError(f"Soma policy proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
         banner = f"(* Generated from soma/{module}.soma and its checked .exp; do not edit. *)\n".encode()
@@ -3752,6 +3792,33 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Incomplete compiler-owned public implementation/interface")
                 products[product + ".ml"] = products[module + ".assembly"]
                 products[product + ".mli"] = products[module + ".assembly-interface"]
+        expected_view = {
+            "mem_public": ("mem_public_native.range", "mem_public_view.range_view", "Allocator_policy.range", "range"),
+            "stubs_public": ("stubs_public_primitives.rule", "stubs_public_view.rule_view", "Stubs_policy.rule", "rule"),
+        }
+        views = native / "native_record_views.manifest"
+        if module in expected_view and not views.is_file():
+            raise RuntimeError("Missing checked native record view: " + module)
+        if views.is_file():
+            data = views.read_bytes()
+            lines = data.decode().splitlines()
+            if lines[0] != "soma-native-record-views-v1" or len(lines) != 2 or module not in expected_view:
+                raise RuntimeError("Invalid native record view manifest")
+            owner, source, source_hash, original, marker, target, name, ml, mli, identity_hash = shlex.split(lines[1])
+            if owner != module + ".main" or (original, marker, target, name) != expected_view[module]:
+                raise RuntimeError("Unexpected checked native record view inventory")
+            if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                raise RuntimeError("Native record view Source differs")
+            if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+                raise RuntimeError("Native record view complete products differ")
+            abi = (native / "native_abi.manifest").read_bytes()
+            identities = [row[3].replace("\\n", "\n") for line in abi.decode().splitlines()[1:]
+                          if (row := shlex.split(line))[:3] == [owner, module, source_hash]
+                          and row[3].startswith("native-extraction-record-view-v1\\n")]
+            if len(identities) != 1 or hashlib.sha256(identities[0].encode()).hexdigest() != identity_hash:
+                raise RuntimeError("Native record view ABI identity differs")
+            products[product + "_native_record_views.manifest"] = data
+            products[product + "_native_abi.manifest"] = abi
         required_equations = {
             "kernel_syscall_dispatch": ("kernel_syscall", "syscall_kind", "0"),
             "kernel_syscall_providers": ("kernel_syscall_dispatch", "routes", "14"),
@@ -4110,38 +4177,17 @@ def generate(destination, module="allocator"):
             products[product + ".mli"] += (b"\nval octal : string -> int\nval cstr : string -> string\n"
                                           b"val pax : string -> (string * string) list\n")
         if module in PUBLIC_RECORD_VIEWS:
-            schema, owner, declaration, record, exports, extra = PUBLIC_RECORD_VIEWS[module]
-            policy_file = owner.lower() + ".mli"
-            policy = (destination / policy_file).read_bytes()
-            receipt = json.loads((ROOT / f"build/soma-{schema}.json").read_text())
-            if hashlib.sha256(policy).hexdigest() != receipt["products"][policy_file]:
-                raise RuntimeError(f"{owner} record provenance differs")
-            record_type = re.search(rb"^type " + declaration + rb" = (\{[^}]+\})",
-                                    policy, re.MULTILINE)
-            public = re.search(rb"^type " + record + rb" = \{([^}]+)\}",
-                               products[product + ".mli"], re.MULTILINE)
-            if record_type is None or public is None:
-                raise RuntimeError(f"Missing checked {module} record")
-            fields = dict(re.findall(rb"\bapi_(\w+)\s*:\s*([^;]+)(?:;|$)", public[1]))
-            exports = exports.split()
-            if set(fields) != set(exports):
-                raise RuntimeError(f"Checked {module} entry names differ")
-            aliases = (b"module Policy = " + owner.encode() + b"\n" + extra
-                       + b"type " + declaration + b" = Policy." + declaration
-                       + b" = " + record_type[1] + b"\n")
-            alias = rb"^type " + declaration + rb"\s*=\s*" + owner.encode() + rb"\." + declaration + rb"\s*$"
+            schema, owner, declaration, record, exports, aliases = PUBLIC_RECORD_VIEWS[module]
+            checked_public_type_artifact(destination, schema, owner.lower() + ".mli")
             if module + ".assembly-interface" not in products:
                 raise RuntimeError("Missing checked public record assembly: " + module)
+            fields = re.findall(rb"\bapi_(\w+)\s*:", products[product + ".mli"])
             interface_exports = re.findall(rb"^val (\w+) :", products[product + ".mli"], re.MULTILINE)
-            if any(interface_exports.count(name) != 1 for name in exports):
+            if set(fields) != set(exports.split()) or any(interface_exports.count(name) != 1 for name in exports.split()):
                 raise RuntimeError("Checked public record exports differ: " + module)
+            prefix = checked_namespace_artifact_from_receipt(destination, module + "_types", "module_aliases", module + "_aliases", aliases)
             for suffix in (".ml", ".mli"):
-                output = product + suffix
-                extracted = products[output]
-                extracted, count = re.subn(alias, b"", extracted, flags=re.MULTILINE)
-                if count != 1:
-                    raise RuntimeError(f"Missing extracted {owner} record alias")
-                products[output] = banner + aliases + extracted
+                products[product + suffix] = prefix + products[product + suffix]
         if module == 'shell_entry_body_root':
             products['shell_entry_body_root.rendered'] = compiler_assembly(products, 'shell_entry_body_root')
         if module == 'shell_entry_binding_root':
@@ -4381,6 +4427,12 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Checked lexical publication capture is missing: "+filename)
                     products.pop(filename)
             products[module + ".rendered"] = assembly
+        if module in {"mem_public_types", "stubs_public_types"}:
+            stem = module.removesuffix("_types")
+            labels = PUBLIC_RECORD_VIEWS[stem][5]
+            products[module + ".rendered"] = checked_namespace_artifact(products, module, "module_aliases", stem + "_aliases", labels)
+            for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
+                products.pop(module + suffix, None)
         type_publishers = {
             "blk_public_types": [("blk_public_types_primitives", ["t"], "blk_public_types.rendered")],
             "pinbox_public_types": [("pinbox_public_types_primitives", ["json_value", "json", "inbox", "entry"], "pinbox_public_types.rendered")],
@@ -4438,6 +4490,8 @@ def generate(destination, module="allocator"):
             "properties": {name: definitions[module + "." + name] for name in sorted(required)},
             "assumptions": sorted(assumptions),
         }
+        if verified_policy_dependencies:
+            manifest["verified_policy_dependencies"] = verified_policy_dependencies
         if invariants:
             manifest["invariants"] = {name: definitions[module + "." + name] for name in sorted(invariants)}
             manifest["invariant_count"] = len(invariants)

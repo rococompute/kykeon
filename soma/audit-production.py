@@ -19,6 +19,21 @@ def load(name,path):
  module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
  return module
 
+def verified_policy_trust(generator,root,module,receipt):
+ policy=generator.RECORD_VIEW_POLICIES.get(module)
+ dependencies=receipt.get('verified_policy_dependencies',{})
+ if policy is not None:
+  parent=json.loads((root/'build'/('soma-'+policy+'.json')).read_text())
+  expected={policy:{'source':parent['source'],'properties':parent['properties'],
+   'assumptions':parent['assumptions'],'interface':parent['products'][generator.MODULES[policy][0]+'.mli']}}
+  parent_required=generator.MODULES[policy][1]|generator.INVARIANT_PROPERTIES.get(policy,set())
+  if (dependencies!=expected or set(parent['properties'])!=parent_required or
+    set(parent['assumptions'])-generator.MODULES[policy][2]):
+   raise ValueError('verified policy dependency audit differs: '+module)
+ elif dependencies:
+  raise ValueError('unexpected verified policy dependency: '+module)
+ return set(parent['assumptions'])if policy is not None else set()
+
 def audit(root=ROOT, *, details=None):
  generator=load('kykeon_generation',root/'soma/generate-allocator.py')
  sources=products=contracts=0
@@ -30,6 +45,7 @@ def audit(root=ROOT, *, details=None):
   if invariants and (receipt.get('invariant_count')!=len(invariants)or
     receipt.get('invariants')!={name:receipt['properties'].get(name)for name in invariants}):
    raise ValueError('registered invariant audit differs: '+module)
+  trusted=trusted|verified_policy_trust(generator,root,module,receipt)
   if set(receipt['properties'])!=required or set(receipt['assumptions'])-trusted:
    raise ValueError('registered proof/assumption audit differs: '+module)
   for section,base in [('source',root/'soma'),('products',root/'unikernel/lx')]:

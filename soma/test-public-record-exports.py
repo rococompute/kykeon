@@ -41,7 +41,9 @@ def main():
                 definition = source / (module + '.soma')
                 text = definition.read_text()
                 if case == 'missing':
-                    definition.write_text(text[:text.index('OCaml Native Public Record')])
+                    start = text.index('OCaml Native Public Record')
+                    end = text.index('].', start) + 2
+                    definition.write_text(text[:start] + text[end:])
                     expected = 'Missing checked public record assembly'
                 elif case == 'missing-field':
                     first = exports.split()[0].decode()
@@ -50,7 +52,7 @@ def main():
                 elif case == 'upstream-interface':
                     with (output / (owner.lower() + '.mli')).open('ab') as stream:
                         stream.write(b'(* unauthenticated interface *)\n')
-                    expected = 'record provenance differs'
+                    expected = 'Public type provenance differs'
                 else:
                     expected = 'Source assembly output differs'
                     # This test-only shim changes authenticated metadata after

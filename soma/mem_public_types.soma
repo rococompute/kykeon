@@ -1,0 +1,3 @@
+(** Only checked native type/module publications; no runtime preparation. *)
+Import mem_public_aliases mem_public_view.
+Definition main := (Policy,Runtime,range_view).

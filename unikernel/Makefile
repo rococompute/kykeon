@@ -195,6 +195,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module stubs_policy
 	python3 ../soma/generate-allocator.py --module stubs_policy_native
 	python3 ../soma/generate-allocator.py --module stubs_formatting
+	python3 ../soma/generate-allocator.py --module stubs_public_types
 	python3 ../soma/generate-allocator.py --module stubs_public
 	python3 ../soma/generate-allocator.py --module cmd_path
 	python3 ../soma/generate-allocator.py --module cmd_path_factory
@@ -344,6 +345,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_flow_runtime
 	python3 ../soma/generate-allocator.py --module kernel_envelope
 	python3 ../soma/generate-allocator.py --module mem_runtime
+	python3 ../soma/generate-allocator.py --module mem_public_types
 	python3 ../soma/generate-allocator.py --module mem_public
 	python3 ../soma/generate-allocator.py --module kernel_process_calls
 	python3 ../soma/generate-allocator.py --module kernel_ready
@@ -844,6 +846,8 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module shell_compgen
 	python3 ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module mem_runtime
+	python3 ../soma/generate-allocator.py --module mem_public_types
+	python3 ../soma/generate-allocator.py --module mem_public
 	python3 ../soma/generate-allocator.py --module workspace_exchange
 	python3 ../soma/generate-allocator.py --module workspace_control
 	python3 ../soma/generate-allocator.py --module workspace_public_runtime
@@ -924,6 +928,8 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module vfs_public_facade
 	python3 ../soma/generate-allocator.py --module stubs_policy
 	python3 ../soma/generate-allocator.py --module stubs_policy_native
+	python3 ../soma/generate-allocator.py --module stubs_public_types
+	python3 ../soma/generate-allocator.py --module stubs_public
 	python3 ../soma/generate-allocator.py --module cmd_path
 	python3 ../soma/generate-allocator.py --module cmd_path_factory
 	python3 ../soma/generate-allocator.py --module cmd_helpers
@@ -1965,7 +1971,10 @@ lx/shell_compat_arguments_native.ml: ../soma/shell_compat_arguments_native.soma 
 lx/shell_compat_arguments_native.mli: lx/shell_compat_arguments_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_compat_arguments_native
 
-lx/mem.ml: lx/allocator_policy.ml lx/allocator_policy.mli ../soma/mem_public.soma ../soma/mem_public.exp ../soma/mem_public_native.definition ../soma/generate-allocator.py
+lx/mem_public_types.rendered: lx/allocator_policy.ml lx/allocator_policy.mli ../soma/allocator.soma ../soma/allocator.exp ../soma/mem_public_types.soma ../soma/mem_public_types.exp ../soma/mem_public_aliases.definition ../soma/mem_public_view.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module mem_public_types
+
+lx/mem.ml: lx/allocator_policy.ml lx/allocator_policy.mli ../soma/mem_public.soma ../soma/mem_public.exp ../soma/mem_public_native.definition ../soma/generate-allocator.py lx/mem_public_types.rendered ../soma/allocator.soma ../soma/allocator.exp ../soma/mem_public_types.soma ../soma/mem_public_types.exp ../soma/mem_public_aliases.definition ../soma/mem_public_view.definition
 	python3 ../soma/generate-allocator.py --module mem_public
 
 lx/mem.mli: lx/mem.ml
@@ -1989,7 +1998,10 @@ lx/shell_command_envelope_native.ml: ../soma/shell_command_envelope_native.soma 
 lx/shell_command_envelope_native.mli: lx/shell_command_envelope_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_command_envelope_native
 
-lx/stubs.ml: ../soma/stubs_public.soma ../soma/stubs_public.exp ../soma/stubs_public_primitives.definition ../soma/generate-allocator.py lx/stubs_policy.mli lx/stubs_policy_native.mli lx/stubs_formatting.mli
+lx/stubs_public_types.rendered: lx/stubs_policy.ml lx/stubs_policy.mli ../soma/shell_words.soma ../soma/shell_words.exp ../soma/stubs_policy.soma ../soma/stubs_policy.exp ../soma/stubs_public_types.soma ../soma/stubs_public_types.exp ../soma/stubs_public_aliases.definition ../soma/stubs_public_view.definition ../soma/stubs_types.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module stubs_public_types
+
+lx/stubs.ml: ../soma/stubs_public.soma ../soma/stubs_public.exp ../soma/stubs_public_primitives.definition ../soma/generate-allocator.py lx/stubs_policy.mli lx/stubs_policy_native.mli lx/stubs_formatting.mli lx/stubs_public_types.rendered lx/stubs_policy.ml ../soma/shell_words.soma ../soma/shell_words.exp ../soma/stubs_policy.soma ../soma/stubs_policy.exp ../soma/stubs_public_types.soma ../soma/stubs_public_types.exp ../soma/stubs_public_aliases.definition ../soma/stubs_public_view.definition ../soma/stubs_types.definition
 	python3 ../soma/generate-allocator.py --module stubs_public
 
 lx/stubs.mli: lx/stubs.ml

@@ -2,7 +2,7 @@
 From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List.
-Import mem_public_native.
+Import mem_public_native mem_public_view.
 
 Local Notation word := PrimInt63.int.
 Local Notation intervals := (list (word * word)).
@@ -123,3 +123,5 @@ OCaml Native Public Record main From bindings With
   Field "alloc" := api_alloc;
   Field "is_free" := api_is_free;
   Field "reserve_free_in" := api_reserve_free_in].
+
+OCaml Native Record View main Replace mem_public_native.range With mem_public_view.range_view.

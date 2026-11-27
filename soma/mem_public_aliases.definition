@@ -1,0 +1,3 @@
+From Soma Require Import Native Handles.
+OCaml Native Module Alias Policy := "Allocator_policy".
+OCaml Native Module Alias Runtime := "Mem_runtime".

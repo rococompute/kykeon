@@ -1115,6 +1115,8 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/findx_public_types.rendered
 /unikernel/lx/blk_public_types.rendered
+/unikernel/lx/mem_public_types.rendered
+/unikernel/lx/stubs_public_types.rendered
 /unikernel/lx/textutil_public_types.rendered
 /unikernel/lx/sed_public_types.rendered
 /unikernel/lx/sed_public_result_types.rendered

@@ -1,0 +1,1 @@
+(** The native publication rules check the full record and module aliases. *)

@@ -1,0 +1,3 @@
+From Soma Require Import Native Handles.
+Import stubs_policy.
+OCaml Native Reexport Source rule_view := stubs_policy.rule As "rule" From "Stubs_policy.rule".
