@@ -1,0 +1,14 @@
+(* Generated from the checked VFS root and native storage schemas. *)
+include Vfs_storage.Storage
+let { Vfs_root_runtime.next_ino; creation_native; mk; root; disk; now } =
+  Vfs_root_runtime.live
+let enoent, (enotdir, (eexist, (eloop, (eisdir, (enotempty, einval))))) =
+  Vfs_root_runtime.errnos
+let content_operations = Vfs_root_runtime.content_for mk disk now
+let path_operations = Vfs_root_runtime.path_for root mk now
+let split = Vfs_path.split_native Vfs_path.native_lexical
+let { Vfs_root_runtime.size; s_ifmt; dtype; normalize; resolve; lookup; parent;
+      list_entries; add; mkdir_p; install; to_mem; read_string; pread_guest;
+      ensure_cap; write_bytes; truncate; new_file; write_file } =
+  Vfs_root_runtime.bind_endpoints path_operations content_operations
+let entries = list_entries

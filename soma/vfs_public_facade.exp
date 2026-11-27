@@ -1,0 +1,2 @@
+(** The record layouts, complete patterns, function labels and initialization
+    expressions are checked by the compiler's native publication declarations. *)

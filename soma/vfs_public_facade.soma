@@ -1,0 +1,3 @@
+(** Public VFS publication only; existing checked engines and live state are borrowed. *)
+Import vfs_publication.
+Definition main := (storage_members,public_live,public_errnos,content_operations,path_operations,split,public_endpoints,entries).

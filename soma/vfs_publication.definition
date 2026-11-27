@@ -1,0 +1,41 @@
+(** Complete public VFS wiring; both records are destructured once, without wrappers. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import vfs_storage_native vfs_root_native vfs_root_runtime.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation creation := (creation_primitives kind node (reference word)).
+Local Abbreviation content_ops := (content_fields node kind data buffer disk_device timestamp).
+Local Abbreviation path_ops := (path_fields node (Native.table string node) timestamp).
+OCaml Native Record Alias runtime_state := vfs_root_runtime.state As "Vfs_root_runtime.state".
+OCaml Native Record Alias runtime_endpoints := vfs_root_runtime.endpoints As "Vfs_root_runtime.endpoints".
+OCaml Native Module Include storage_members := "Vfs_storage.Storage".
+OCaml Native External Value live_value : runtime_state := "Vfs_root_runtime.live".
+OCaml Native Reexport Projection public_live := live_value As
+ "{ Vfs_root_runtime.next_ino; creation_native; mk; root; disk; now }".
+OCaml Native External Value errnos_value : word * (word * (word * (word * (word * (word * word))))) := "Vfs_root_runtime.errnos".
+OCaml Native Reexport Projection public_errnos := errnos_value As
+ "(enoent, (enotdir, (eexist, (eloop, (eisdir, (enotempty, einval))))))".
+OCaml Native Projected Value mk_value : kind -> word -> node := public_live Member "mk".
+OCaml Native Projected Value root_value : node := public_live Member "root".
+OCaml Native Projected Value disk_value : reference (option disk_device) := public_live Member "disk".
+OCaml Native Projected Value now_value : reference (unit -> timestamp) := public_live Member "now".
+OCaml Native External Value content_target :
+ (kind -> word -> node) -> reference (option disk_device) -> reference (unit -> timestamp) -> unit -> content_ops := "Vfs_root_runtime.content_for".
+OCaml Native Static Initialize content_initialized : unit -> content_ops := content_target With [mk_value;disk_value;now_value].
+OCaml Native Reexport Binding content_operations := content_initialized.
+OCaml Native Published Value content_value : unit -> content_ops := content_operations.
+OCaml Native External Value path_target : node -> (kind -> word -> node) -> reference (unit -> timestamp) -> unit -> path_ops := "Vfs_root_runtime.path_for".
+OCaml Native Static Initialize path_initialized : unit -> path_ops := path_target With [root_value;mk_value;now_value].
+OCaml Native Reexport Binding path_operations := path_initialized.
+OCaml Native Published Value path_value : unit -> path_ops := path_operations.
+OCaml Native External Value lexical_value : lexical_fields := "Vfs_path.native_lexical".
+OCaml Native External Value split_target : lexical_fields -> string -> list string := "Vfs_path.split_native".
+OCaml Native Static Initialize split_initialized : string -> list string := split_target With [lexical_value].
+OCaml Native Reexport Binding split := split_initialized.
+OCaml Native External Value endpoints_target : (unit -> path_ops) -> (unit -> content_ops) -> runtime_endpoints := "Vfs_root_runtime.bind_endpoints".
+OCaml Native Static Initialize Expression endpoints_initialized : runtime_endpoints := Call endpoints_target [Value path_value;Value content_value].
+OCaml Native Reexport Projection public_endpoints := endpoints_initialized As
+ "{ Vfs_root_runtime.size; s_ifmt; dtype; normalize; resolve; lookup; parent; list_entries; add; mkdir_p; install; to_mem; read_string; pread_guest; ensure_cap; write_bytes; truncate; new_file; write_file }".
+OCaml Native Projected Value entries_value : node -> Native.table string node := public_endpoints Member "list_entries".
+OCaml Native Reexport Binding entries := entries_value.

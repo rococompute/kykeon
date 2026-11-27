@@ -191,6 +191,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module vfs_path_runtime
 	python3 ../soma/generate-allocator.py --module vfs_content
 	python3 ../soma/generate-allocator.py --module vfs_root_runtime
+	python3 ../soma/generate-allocator.py --module vfs_public_facade
 	python3 ../soma/generate-allocator.py --module stubs_policy
 	python3 ../soma/generate-allocator.py --module stubs_policy_native
 	python3 ../soma/generate-allocator.py --module stubs_formatting
@@ -916,6 +917,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module vfs_path_runtime
 	python3 ../soma/generate-allocator.py --module vfs_content
 	python3 ../soma/generate-allocator.py --module vfs_root_runtime
+	python3 ../soma/generate-allocator.py --module vfs_public_facade
 	python3 ../soma/generate-allocator.py --module stubs_policy
 	python3 ../soma/generate-allocator.py --module stubs_policy_native
 	python3 ../soma/generate-allocator.py --module cmd_path
@@ -2096,7 +2098,7 @@ lx/shell_runtime_scope.mli: lx/shell_runtime_scope.ml
 lx/vfs_root_runtime.ml: ../soma/vfs_projection_primitives.definition ../soma/vfs_content_native.definition ../soma/vfs_path_native.definition ../soma/vfs_path_primitives.definition ../soma/vfs_root_runtime.soma ../soma/vfs_root_runtime.exp ../soma/vfs_root_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/vfs_creation.mli lx/vfs_storage.mli lx/vfs_projection.mli lx/vfs_content.mli lx/vfs_path.mli lx/vfs_path_runtime.mli
 	python3 ../soma/generate-allocator.py --module vfs_root_runtime
 
-lx/vfs_root_runtime.mli lx/vfs.ml: lx/vfs_root_runtime.ml
+lx/vfs_root_runtime.mli: lx/vfs_root_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module vfs_root_runtime
 
 lx/vfs_path_runtime.ml: ../soma/vfs_path_runtime.soma ../soma/vfs_path_runtime.exp ../soma/vfs_storage_native.definition ../soma/vfs_path_primitives.definition ../soma/generate-allocator.py lx/vfs_path.mli lx/vfs_storage.mli
@@ -2602,3 +2604,7 @@ lx/kernel_memory_root.mli: lx/kernel_memory_root.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_memory_root
 
 dist/agent.hvt test: lx/kernel_memory_root.ml lx/kernel_memory_root.mli
+
+# Public VFS declarations are one whole compiler publication, separate from its engine.
+lx/vfs.ml: lx/vfs_root_runtime.ml lx/vfs_root_runtime.mli ../soma/vfs_storage.soma ../soma/vfs_storage.exp ../soma/vfs_creation.soma ../soma/vfs_creation.exp ../soma/vfs_projection.soma ../soma/vfs_projection.exp ../soma/vfs_content.soma ../soma/vfs_content.exp ../soma/vfs_path.soma ../soma/vfs_path.exp ../soma/vfs_path_runtime.soma ../soma/vfs_path_runtime.exp ../soma/vfs_root_runtime.soma ../soma/vfs_root_runtime.exp ../soma/vfs_public_facade.soma ../soma/vfs_public_facade.exp ../soma/vfs_publication.definition ../soma/vfs_storage_native.definition ../soma/vfs_root_native.definition ../soma/vfs_projection_primitives.definition ../soma/vfs_content_native.definition ../soma/vfs_path_native.definition ../soma/vfs_path_primitives.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module vfs_public_facade

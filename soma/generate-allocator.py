@@ -89,6 +89,7 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "vfs_public_facade": ("vfs_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "cmd_public_facade": ("cmd_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'kernel_log_source_root': ('kernel_log_source_root', set(), {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}),
     'kernel_logger_root': ('kernel_logger_root', set(), {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}),
@@ -3431,6 +3432,8 @@ FOREIGN_SOURCES = {
 
     'kernel_memory_provider': ("kernel_proc_layout_native.definition", "kernel_memory_provider_primitives.definition"),
 
+    "vfs_public_facade": ("vfs_publication.definition", "vfs_storage_native.definition", "vfs_root_native.definition",
+    "vfs_projection_primitives.definition", "vfs_content_native.definition", "vfs_path_native.definition", "vfs_path_primitives.definition"),
     "vfs_root_runtime": ("vfs_storage_native.definition", "vfs_root_native.definition",
     "vfs_projection_primitives.definition", "vfs_content_native.definition", "vfs_path_native.definition", "vfs_path_primitives.definition"),
     'pinbox_transport_runtime': ("pinbox_transport_primitives.definition",),
@@ -3503,6 +3506,7 @@ DEPENDENCIES = {"sed_root_runtime": ["shell_words", "sed_policy"],"cmd_public_fa
     "kernel_file_providers": ["kernel_filesystem", "kernel_sysio", "kernel_syscall_providers"],
     "kernel_syscall_providers": ["kernel_syscall", "kernel_syscall_dispatch", "kernel_syscall_support"],
     "kernel_syscall_dispatch": ["kernel_syscall"],"pinbox_root_runtime": ["shell_words", "pinbox_json", "pinbox_archive", "pinbox_config", "pinbox_protocol", "pinbox_command", "pinbox_wait", "pinbox_frontend", "pinbox_persistence", "pinbox_transport_runtime", "pinbox_bid_runtime"],
+    "vfs_public_facade": ["vfs_storage", "vfs_creation", "vfs_projection", "vfs_content", "vfs_path", "vfs_path_runtime", "vfs_root_runtime"],
     "vfs_root_runtime": ["vfs_storage", "vfs_creation", "vfs_projection", "vfs_content", "vfs_path", "vfs_path_runtime"],
     "workspace_root_runtime": ["workspace_protocol", "workspace_public_runtime", "workspace_snapshot", "workspace_apply", "workspace_exchange", "workspace_control"],"regex_root_runtime": ["regex_parser", "regex_api"], "findx_root_runtime": ["shell_words", "find_expression"], "search_select_native": ["search_select"], "cmd_root_runtime": ["cmd_getopt"], "tty_root_runtime": ["tty_stream"], "shell_output_native": ["shell_words", "shell_output"], "boot_screen_native": ["boot_screen"], 'kernel_flow_runtime': ['kernel_flow'], 'shell_compat_arguments': [], 'shell_catalog': [], 'kernel_small': [], 'shell_interpreter': [], 'textutil_frontend': [], 'shell_api': [], 'boot_arguments': [], 'shell_command_envelope': [], 'vfs_creation': [], 'shell_scope': [], 'shell_lines': [], 'kernel_object_io': [], 'kernel_creation': [], 'kernel_flow': [], 'shell_lexical': [], 'shell_scanner_api': [], 'shell_checks': ['shell_words'], 'shell_clock': ['shell_words', 'shell_output'], 'shell_permissions': [], 'shell_channel': [], 'shell_lookup': ['shell_words'], 'shell_path_io': ['shell_words'], 'shell_heredoc': [], 'kernel_envelope': [], 'shell_utilities': [], 'shell_git': [], 'shell_file': [], 'shell_runtime': [], 'shell_ls': ['shell_words', 'shell_output'], 'shell_chmod': ['shell_words'], 'shell_mutation': ['shell_words', 'shell_output'], 'shell_links': [], 'regex_api': [], 'glob_api': [], 'shell_stat': ['shell_words'], 'shell_compgen': [], 'mem_runtime': [], 'workspace_exchange': [], 'workspace_control': [], 'kernel_process_calls': ['kernel_policy'], 'kernel_ready': ['kernel_policy'], 'kernel_high_init': [], 'pinbox_frontend': ['shell_words', 'pinbox_config', 'pinbox_command'], 'kernel_sysio': ['kernel_policy', 'kernel_vector'], 'shell_paths': ['shell_words', 'shell_output'], 'textutil_options': [], 'kernel_system': [], 'blk_policy': [], 'pinbox_persistence': ['shell_words', 'pinbox_config', 'pinbox_command'], 'guest_memory': [], 'kernel_wait': ['kernel_policy'], 'kernel_signal_calls': ['kernel_policy'], 'shell_read': ['shell_words'], 'workspace_snapshot': [], 'tar_fields': [], 'tar_load': ['tar_fields'], 'elf_segments': [], 'elf_stack': [], 'elf_header': [], 'elf_load': [], 'boot_layout': [], 'boot_jj': [], 'boot_screen': [], 'vfs_path': [], 'vfs_content': [], 'stubs_policy': ['shell_words'], 'cmd_path': [], 'cmd_helpers': ['shell_words', 'command_lines'], 'workspace_protocol': [], 'workspace_apply': [], 'kernel_runtime': ['kernel_policy'], 'shell_transfer': ['shell_words', 'shell_output'], 'shell_patch': ['shell_words'], 'shell_simple': ['shell_words'], 'shell_launch': ['shell_words'], 'kernel_program': ['kernel_policy'], 'search_command': ['shell_words', 'search_options', 'search_select', 'search_walk', 'search_output'], 'find_command': ['shell_words'], 'textutil_transform_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'cmd_getopt': [], 'boot_network': [], 'kernel_events': ['kernel_policy'], 'textutil_stream_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'sed_runtime': ['shell_words', 'sed_policy'], 'pinbox_walk': ['shell_words'], 'find_xargs': ['shell_words', 'command_lines'], 'find_action': ['shell_words'], 'boot_setup': [], 'boot_run': [], 'pinbox_hunks': ['shell_words'], 'pinbox_wait': ['shell_words'], 'textutil_sort_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_sort'], 'pinbox_command': ['shell_words', 'pinbox_config'], 'boot_policy': ['shell_words'], 'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
@@ -3621,40 +3625,6 @@ def render_search_root(destination, products):
             "     ((primitives, native), ((search_text_with, search_text),\n"
             "      ((search_file_with, search_file), ((grep_with, rg_with), (grep, rg)))))) =\n"
             "  Search_public_root.public_api\n").encode()
-
-
-def render_vfs_root(destination, products):
-    manifest = products["vfs_root_runtime_native_algebraic.manifest"].decode().splitlines()
-    row = next(shlex.split(line) for line in manifest[1:]
-               if shlex.split(line)[0] == "vfs_storage_native.data")
-    storage_name, storage_hash = row[-2:]
-    storage_module = Path(storage_name).stem.capitalize()
-    receipt = json.loads((ROOT / "build/soma-vfs_storage.json").read_text())
-    for name, expected in receipt["source"].items():
-        if hashlib.sha256((ROOT / "soma" / name).read_bytes()).hexdigest() != expected:
-            raise RuntimeError("Stale VFS storage source: " + name)
-    interface = destination / "vfs_storage.mli"
-    if not interface.is_file():
-        interface = ROOT / "unikernel/lx/vfs_storage.mli"
-    data = interface.read_bytes()
-    if (hashlib.sha256(data).hexdigest() != receipt["products"]["vfs_storage.mli"]
-            or storage_hash != receipt["products"][storage_name]
-            or f"module Storage = {storage_module}\n".encode() not in data):
-        raise RuntimeError("VFS storage ownership provenance differs")
-    return ("(* Generated from the checked VFS root and native storage schemas. *)\n"
-            "include Vfs_storage.Storage\n"
-            "let { Vfs_root_runtime.next_ino; creation_native; mk; root; disk; now } =\n"
-            "  Vfs_root_runtime.live\n"
-            "let enoent, (enotdir, (eexist, (eloop, (eisdir, (enotempty, einval))))) =\n"
-            "  Vfs_root_runtime.errnos\n"
-            "let content_operations = Vfs_root_runtime.content_for mk disk now\n"
-            "let path_operations = Vfs_root_runtime.path_for root mk now\n"
-            "let split = Vfs_path.split_native Vfs_path.native_lexical\n"
-            "let { Vfs_root_runtime.size; s_ifmt; dtype; normalize; resolve; lookup; parent;\n"
-            "      list_entries; add; mkdir_p; install; to_mem; read_string; pread_guest;\n"
-            "      ensure_cap; write_bytes; truncate; new_file; write_file } =\n"
-            "  Vfs_root_runtime.bind_endpoints path_operations content_operations\n"
-            "let entries = list_entries\n").encode()
 
 
 def share_syscall_routes(destination, products):
@@ -4368,8 +4338,37 @@ def generate(destination, module="allocator"):
             public_values = checked_namespace_artifact_from_receipt(destination, "textutil_public_types", "value_reexports", "textutil_publication",
                 ["split_keep_last", "parse_key", "is_blank", "fields", "key_text", "leading_number", "human", "version_compare", "compare_by", "tr_set", "myers", "blocks", "iso_time", "range_u", "range_n", "format_normal", "digest"])
             products["textutil.ml"] = public_modules + checked_public_type_artifact(destination, "textutil_public_types") + public_values + compiler_assembly(products, "textutil_root_runtime")
-        if module == "vfs_root_runtime":
-            products["vfs.ml"] = render_vfs_root(destination, products)
+        if module == "vfs_public_facade":
+            storage = checked_public_type_artifact(destination, "vfs_storage", "vfs_storage.mli")
+            storage_receipt = json.loads((ROOT / "build/soma-vfs_storage.json").read_text())
+            storage_rows = [shlex.split(row) for row in products[module + "_native_algebraic.manifest"].decode().splitlines()[1:]]
+            storage_rows = [row for row in storage_rows if row[0] == "vfs_storage_native.data"]
+            if len(storage_rows) != 1:
+                raise RuntimeError("Missing checked VFS storage owner")
+            storage_name, storage_hash = storage_rows[0][-2:]
+            storage_module = Path(storage_name).stem.capitalize()
+            if (storage_hash != storage_receipt["products"][storage_name]
+                    or ("module Storage = " + storage_module + "\n").encode() not in storage):
+                raise RuntimeError("VFS storage ownership provenance differs")
+            declarations = [shlex.split(row) for row in products[module + "_native_module_declarations.manifest"].decode().splitlines()[1:]]
+            values = [shlex.split(row) for row in products[module + "_native_value_reexports.manifest"].decode().splitlines()[1:]]
+            projections = [shlex.split(row) for row in products[module + "_native_binding_projections.manifest"].decode().splitlines()[1:]]
+            initializers = [shlex.split(row) for row in products[module + "_native_binding_initializers.manifest"].decode().splitlines()[1:]]
+            ordered = sorted(values + projections, key=lambda row: int(row[8]))
+            if (len(declarations) != 1 or declarations[0][0] != "include"
+                    or declarations[0][1] != "vfs_publication.storage_members" or declarations[0][8:] != ["Vfs_storage.Storage", "0"]
+                    or any(row[1] != "vfs_publication" for row in ordered)
+                    or [row[8] for row in ordered] != list(map(str, range(7)))
+                    or [row[6] for row in values] != ["content_operations", "path_operations", "split", "entries"]
+                    or [row[6] for row in projections] != [
+                        "next_ino,creation_native,mk,root,disk,now",
+                        "enoent,enotdir,eexist,eloop,eisdir,enotempty,einval",
+                        "size,s_ifmt,dtype,normalize,resolve,lookup,parent,list_entries,add,mkdir_p,install,to_mem,read_string,pread_guest,ensure_cap,write_bytes,truncate,new_file,write_file"]
+                    or len(initializers) != 1 or initializers[0][0] != "vfs_publication"):
+                raise RuntimeError("Unexpected checked VFS public declaration inventory")
+            products["vfs.ml"] = products[declarations[0][5]] + products.pop(initializers[0][3])
+            for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
+                products.pop(module + suffix, None)
         if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments", "boot_outer_coordinator"}:
             assembly = compiler_assembly(products, module)
             # The checked lexical scope embeds every declared callable artifact.
