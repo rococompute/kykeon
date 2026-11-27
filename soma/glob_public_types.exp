@@ -1,0 +1,2 @@
+Theorem policy_alias_marker_is_canonical : Policy = tt.
+Proof. reflexivity. Qed.

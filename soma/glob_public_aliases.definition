@@ -1,0 +1,2 @@
+From Soma Require Import Native Handles.
+OCaml Native Module Alias Policy := "Shell_glob".

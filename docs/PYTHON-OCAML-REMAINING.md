@@ -1,8 +1,14 @@
 # Remaining Python OCaml emission, 2026-11-26
 
-After the shell catalog whole-declaration migration, the measured active
-production remainder is four nonblank Python emitter-block lines producing
-two nonblank OCaml declaration lines, both Glob policy aliases. The preceding
+After the Glob policy alias migration, the measured known active production
+emitter-block remainder is zero Python lines producing zero OCaml declarations.
+The last four Python emitter-block lines -> two OCaml declarations now use a
+whole checked `glob_public_types` module-alias artifact instead. Original Glob
+ML/Mli ASTs, proof fingerprints and all binding/schema bytes stay unchanged;
+the publication producer adds no runtime unit. This is not a complete zero-
+emission claim: dormant migration paths and banners remain below.
+The preceding shell catalog milestone (`14b4fc7`) measured four Python lines
+producing two declarations. The preceding
 Network milestone (`71074e9`) measured 16 -> 4. Moving the complete catalog
 bindings into Soma removed 12 Python emitter-block lines -> two OCaml binding
 headers. Python now authenticates and copies whole compiler declaration
@@ -21,8 +27,7 @@ Earlier milestones measured 47 -> 13 (`9e8a140`), 80 -> 23 (`d84c041`),
 
 | Active emission group | Python block lines | OCaml declaration lines |
 |---|---:|---:|
-| Glob policy aliases | 4 | 2 |
-| **Total** | **4** | **2** |
+| **Known active remainder** | **0** | **0** |
 
 Python counts cover the complete selected implementation blocks, including
 validation/control flow, rather than only string literals. They exclude blank
@@ -44,11 +49,11 @@ completion percentage is claimed from these numbers.
 The measurements use AST-located function/if-block spans and verify each counted
 OCaml fragment against the current generated artifact. The local reproducible
 measurement and exact per-output breakdown are in ignored
-build/python-emission-count.py, .json and .log. The remaining named driver block
-is glob_public in soma/generate-allocator.py.
+build/python-emission-count.py, .json and .log. The previously counted
+glob_public driver block now authenticates and concatenates a whole compiler
+artifact; it no longer emits an OCaml declaration.
 
-The remaining active group affects two OCaml declaration lines: Glob policy
-aliases. Whole catalog declarations, Network includes, the Kernel bind frame
+Whole Glob aliases, catalog declarations, Network includes, the Kernel bind frame
 and all previously migrated groups are now emitted by
 Soma. Replacing the remaining groups must retain nominal type relationships,
 all public fields/functions, proof contracts, allocation and lifetimes; reducing

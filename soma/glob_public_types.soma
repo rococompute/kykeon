@@ -1,0 +1,3 @@
+(** Publish the whole checked module alias without a runtime unit. *)
+Import glob_public_aliases.
+Definition main := Policy.

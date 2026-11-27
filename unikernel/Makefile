@@ -115,6 +115,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_links
 	python3 ../soma/generate-allocator.py --module regex_api
 	python3 ../soma/generate-allocator.py --module glob_api
+	python3 ../soma/generate-allocator.py --module glob_public_types
 	python3 ../soma/generate-allocator.py --module glob_public
 	python3 ../soma/generate-allocator.py --module shell_stat
 	python3 ../soma/generate-allocator.py --module shell_compgen
@@ -1947,7 +1948,10 @@ lx/kernel_objects.ml: ../soma/kernel_objects.soma ../soma/kernel_objects.exp ../
 lx/kernel_objects.mli: lx/kernel_objects.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_objects
 
-lx/glob.ml: ../soma/glob_public.soma ../soma/glob_public.exp ../soma/glob_public_native.definition ../soma/generate-allocator.py
+lx/glob_public_types.rendered: ../soma/glob_public_types.soma ../soma/glob_public_types.exp ../soma/glob_public_aliases.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module glob_public_types
+
+lx/glob.ml: ../soma/glob_public.soma ../soma/glob_public.exp ../soma/glob_public_native.definition ../soma/generate-allocator.py lx/glob_public_types.rendered ../soma/glob_public_types.soma ../soma/glob_public_types.exp ../soma/glob_public_aliases.definition
 	python3 ../soma/generate-allocator.py --module glob_public
 
 lx/glob.mli: lx/glob.ml
