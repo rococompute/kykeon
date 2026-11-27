@@ -1,4 +1,7 @@
 (** Borrow the actual bind function with its full compiler-visible type and identity. *)
-From Soma Require Import Native.
+From Soma Require Import Native OCaml.
 Import kernel_public_bind_root_primitives.
 Definition main := bind.
+
+OCaml Native Publication Frame main From bind As "Checked_kernel_public_bind_root"
+ With [Operator "let*" := bind].

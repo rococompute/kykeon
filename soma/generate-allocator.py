@@ -4261,7 +4261,14 @@ def generate(destination, module="allocator"):
             if namespace!=module+'_primitives' or label!=('ret'if module=='kernel_public_ret_root'else'bind') or order!='0': raise RuntimeError('Unexpected Kernel return export ownership')
             fragment=products[filename]
             if module=='kernel_public_bind_root':
-                fragment=('module Checked_'+module+' = struct\n').encode()+fragment+('end\nlet ( let* ) = Checked_'+module+'.bind\n').encode()
+                if module + '.assembly-interface' not in products:
+                    raise RuntimeError('Missing checked Kernel bind publication frame')
+                interface = products[module + '.assembly-interface']
+                modules = re.findall(rb"^module ([A-Z][A-Za-z0-9_']*) : sig$", interface, re.MULTILINE)
+                operators = re.findall(rb'^val \( ([^)]*) \) :', interface, re.MULTILINE)
+                if modules != [('Checked_' + module).encode()] or operators != [b'let*']:
+                    raise RuntimeError('Unexpected checked Kernel bind frame exports')
+                fragment=compiler_assembly(products,module)
             products[module+'.rendered']=fragment
             for suffix in ('.ml','.mli','_bindings.ml','_bindings.mli'): products.pop(module+suffix,None)
         if module in {'shell_header_namespace_root','shell_header_layout_root'}:
