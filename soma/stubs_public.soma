@@ -1,7 +1,7 @@
 (** The default shell action hook uses the checked stub rules and records each
     invocation in the VFS. Native output, logger, and storage aliases are
     shared by the public parser and command entry points. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import stubs_public_primitives.
@@ -71,3 +71,24 @@ Definition assemble : Native.program public_stubs :=
 
 Definition bindings := Native.Export assemble.
 Definition main := bindings.
+
+(** Borrow the already initialized public fields; no extra preparation. *)
+OCaml Native Public Record main From bindings With
+ [Field "native" := api_native;
+  Field "storage" := api_storage;
+  Field "runtime_native" := api_runtime_native;
+  Field "runtime_storage" := api_runtime_storage;
+  Field "rules_path" := api_rules_path;
+  Field "log_path" := api_log_path;
+  Field "not_repo" := api_not_repo;
+  Field "defaults" := api_defaults;
+  Field "unescape" := api_unescape;
+  Field "cut" := api_cut;
+  Field "parse_line" := api_parse_line;
+  Field "matches" := api_matches;
+  Field "find" := api_find;
+  Field "git_args" := api_git_args;
+  Field "file_rules" := api_file_rules;
+  Field "record" := api_record;
+  Field "run" := api_run;
+  Field "install" := api_install].

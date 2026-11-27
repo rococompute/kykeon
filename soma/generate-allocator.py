@@ -4114,18 +4114,19 @@ def generate(destination, module="allocator"):
             aliases = (b"module Policy = " + owner.encode() + b"\n" + extra
                        + b"type " + declaration + b" = Policy." + declaration
                        + b" = " + record_type[1] + b"\n")
-            views = {
-                ".ml": b"".join(b"let " + name + b" = bindings.api_" + name + b"\n" for name in exports),
-                ".mli": b"".join(b"val " + name + b" : " + fields[name].strip() + b"\n" for name in exports),
-            }
             alias = rb"^type " + declaration + rb"\s*=\s*" + owner.encode() + rb"\." + declaration + rb"\s*$"
-            for suffix, view in views.items():
+            if module + ".assembly-interface" not in products:
+                raise RuntimeError("Missing checked public record assembly: " + module)
+            interface_exports = re.findall(rb"^val (\w+) :", products[product + ".mli"], re.MULTILINE)
+            if any(interface_exports.count(name) != 1 for name in exports):
+                raise RuntimeError("Checked public record exports differ: " + module)
+            for suffix in (".ml", ".mli"):
                 output = product + suffix
-                extracted = products[output][len(banner):]
+                extracted = products[output]
                 extracted, count = re.subn(alias, b"", extracted, flags=re.MULTILINE)
                 if count != 1:
                     raise RuntimeError(f"Missing extracted {owner} record alias")
-                products[output] = banner + aliases + extracted + b"\n" + view
+                products[output] = banner + aliases + extracted
         if module == 'shell_entry_body_root':
             products['shell_entry_body_root.rendered'] = compiler_assembly(products, 'shell_entry_body_root')
         if module == 'shell_entry_binding_root':

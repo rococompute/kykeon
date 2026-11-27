@@ -1,14 +1,16 @@
 # Remaining Python OCaml emission, 2026-11-26
 
-After the syscall type-equation migration, the measured active production
-remainder is 103 nonblank Python emitter-block lines producing or rewriting
-130 nonblank OCaml declaration lines. The preceding Search milestone
-(`bc93e83`) measured 156 -> 454; its predecessor (`b8afd1d`) measured 186 -> 473.
-Search removed 30 -> 19, then the syscall helpers removed 53 -> 324.
+After the public-record endpoint migration, the measured active production
+remainder is 104 nonblank Python emitter-block lines producing or rewriting
+53 nonblank OCaml declaration lines. The preceding syscall milestone
+(`4bc3c13`) measured 103 -> 130. Moving the 33 Mem/Stubs endpoints removed
+77 OCaml declaration lines from Python ownership; Python now also checks that
+all expected compiler-owned public endpoints are present before publication.
+Earlier milestones measured 156 -> 454 (`bc93e83`) and 186 -> 473 (`b8afd1d`).
 
 | Active emission group | Python block lines | OCaml declaration lines |
 |---|---:|---:|
-| Mem/Stubs public record and endpoint views | 32 | 87 |
+| Mem/Stubs record equations and module aliases | 33 | 10 |
 | Native layout module aliases | 6 | 16 |
 | Block-device record view | 18 | 14 |
 | Network includes | 17 | 2 |
@@ -16,7 +18,7 @@ Search removed 30 -> 19, then the syscall helpers removed 53 -> 324.
 | Tar tuple aliases/signatures | 4 | 4 |
 | Kernel bind scope wrapper | 10 | 3 |
 | Shell catalog binding headers | 12 | 2 |
-| **Total** | **103** | **130** |
+| **Total** | **104** | **53** |
 
 Python counts cover the complete selected implementation blocks, including
 validation/control flow, rather than only string literals. They exclude blank
@@ -45,9 +47,11 @@ blk_public, net_state, glob_public, tar_public, PUBLIC_RECORD_VIEWS and the
 kernel_public_bind_root wrapper in soma/generate-allocator.py; the remaining
 catalog header reconstruction is declarations in soma/render-shell-catalog.py.
 
-The largest next target by affected OCaml is PUBLIC_RECORD_VIEWS: the Mem and
-Stubs public record/endpoint views (87 lines across ML/Mli), followed by layout
-aliases (16) and the block-device record view (14). Replacing these must retain
-nominal type relationships, all public fields/functions, proof contracts,
-allocation and lifetimes; reducing a count alone is not a completion criterion.
-The full Soma-only objective remains incomplete.
+The largest next target by affected OCaml is NATIVE_LAYOUTS module aliases
+(16 lines across ML/Mli), followed by the block-device record view (14) and the
+Mem/Stubs record equations/module aliases (10). Mem/Stubs endpoint bindings
+and signatures are now emitted entirely by Soma's checked Public Record
+command. Replacing the remaining groups must retain nominal type relationships,
+all public fields/functions, proof contracts, allocation and lifetimes;
+reducing a count alone is not a completion criterion. The full Soma-only
+objective remains incomplete.

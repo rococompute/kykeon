@@ -1,5 +1,5 @@
 (** Native storage for the checked allocator policy and its public entry points. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List.
 Import mem_public_native.
@@ -105,3 +105,21 @@ Definition assemble : Native.program public_memory :=
 
 Definition bindings := Native.Export assemble.
 Definition main := bindings.
+
+(** Borrow the already initialized public fields; no extra preparation. *)
+OCaml Native Public Record main From bindings With
+ [Field "page" := api_page;
+  Field "round_up" := api_round_up;
+  Field "round_down" := api_round_down;
+  Field "lo" := api_lo;
+  Field "hi" := api_hi;
+  Field "free" := api_free;
+  Field "effects" := api_effects;
+  Field "init" := api_init;
+  Field "total_free" := api_total_free;
+  Field "release" := api_release;
+  Field "reserve_at" := api_reserve_at;
+  Field "runs" := api_runs;
+  Field "alloc" := api_alloc;
+  Field "is_free" := api_is_free;
+  Field "reserve_free_in" := api_reserve_free_in].
