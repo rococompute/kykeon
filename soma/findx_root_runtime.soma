@@ -2,6 +2,7 @@
 From Soma Require Native.
 From Soma Require Import Handles.
 From Stdlib Require Import List Strings.String.
+Import findx_public_types_primitives findx_publication.
 Import findx_root_native.
 
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
@@ -35,4 +36,13 @@ Definition find := Native.Export (
   quit <- Native.Call_callback quit_value tt ;;
   check <- Native.New_callback (fun _ => is_quit) ;;
   Native.Return (run make_bad catch quit check)).
-Definition main := (@unwrap,find).
+Definition main := let _ := (findx_public_types_primitives.public_expr,findx_publication.members,
+ findx_publication.size_parser,findx_publication.number_parser) in (@unwrap,find).
+From Soma Require Import OCaml.
+OCaml Native Static Assembly main As "Checked" Applications [Apply "size_units" := unwrap With [findx_publication.size_parser];
+               Apply "num_cmp" := unwrap With [findx_publication.number_parser];Apply "find" := find With []]
+ With [Exception "Quit" := quit_value;Exception "Bad" := make_bad].
+OCaml Native Lexical Scope main.
+OCaml Native Lexical Environment main
+ Prefix [Types findx_public_types_primitives.public_expr;Exception quit_value;Exception make_bad;Values findx_publication.members]
+ Modules [] Local [].

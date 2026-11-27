@@ -1972,3 +1972,11 @@ callback; Python no longer emits `Platform.info`. This preserves the existing
 callback API and optional value identity. Boot console-literal/publication and
 coordinator generation remain; see
 [validation](../docs/VALIDATION-2026-11-26-BOOT-OPTIONAL-DOC.md).
+
+Findx's complete public facade now comes from checked Soma assemblies and typed
+native publications. The generic parser helper stays private and its two
+applications stay outside the sealed module, preserving the original API,
+exception slots, initialization allocation and runtime behavior. Python only
+authenticates and concatenates whole artifacts; `render_findx_root` is removed.
+See [validation](../docs/VALIDATION-2026-11-26-FINDX-PUBLICATION.md). Vfs, Search
+and inline Python emitters remain; Soma-only generation is still incomplete.

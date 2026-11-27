@@ -1,0 +1,19 @@
+(rule (target before.ml) (deps before.txt) (action (copy# %{deps} %{target})))
+(rule (target after.ml) (deps ../../findx.ml) (action (copy# %{deps} %{target})))
+(executable
+ (name check) (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules check before after before_build after_build)
+ (libraries shell_test_support re lwt.unix)
+ (flags (:standard -w -a)))
+(rule (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:check.exe}) (run %{exe:check.bc}))))
+(rule
+ (target before_build.ml) (deps before.txt)
+ (action (with-stdout-to %{target}
+  (progn (echo "module Make()=struct\n") (cat %{deps}) (echo "\nend\n")))))
+(rule
+ (target after_build.ml) (deps ../../findx.ml)
+ (action (with-stdout-to %{target}
+  (progn (echo "module Make()=struct\n") (cat %{deps}) (echo "\nend\n")))))

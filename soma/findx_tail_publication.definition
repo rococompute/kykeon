@@ -1,0 +1,17 @@
+(** Public formatter comparison and xargs fields are direct original aliases. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+OCaml Native External Type comparison := "Find_format.numeric_comparison".
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type argument := "Cmd.arg".
+OCaml Native External Value compare_value : comparison -> PrimInt63.int -> PrimInt63.int -> bool := "Find_format.compare_with".
+OCaml Native Reexport Binding cmp_ok := compare_value.
+OCaml Native External Field Value spec_value : list (list string * argument) := "Find_xargs.runtime.spec".
+OCaml Native Reexport Binding xargs_spec := spec_value.
+OCaml Native External Field Value split_value : string -> Native.result (list string) string := "Find_xargs.runtime.split_quoted".
+OCaml Native Reexport Binding split_quoted := split_value.
+OCaml Native External Field Value delimiter_value : string -> ascii := "Find_xargs.runtime.delim_of".
+OCaml Native Reexport Binding delim_of := delimiter_value.
+OCaml Native External Field Value xargs_value : context -> list string -> promise PrimInt63.int := "Find_xargs.runtime.xargs".
+OCaml Native Reexport Binding xargs := xargs_value.

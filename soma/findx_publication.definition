@@ -1,0 +1,22 @@
+(** Header aliases and formatter tuple members retain their original owners. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import find_entry.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation size_answer := (Native.triple numeric_comparison word word).
+Local Abbreviation number_answer := (numeric_comparison * word)%type.
+Local Abbreviation calendar_answer := (Native.triple word word word * (Native.triple word word word * word))%type.
+OCaml Native External Type arguments := "Find_format.argument_intrinsics".
+OCaml Native External Type formatting := "Find_format.native_format".
+OCaml Native External Value replace_value : string -> string -> string -> string := "Find_xargs.replace_all".
+OCaml Native Reexport Binding replace_all := replace_value.
+OCaml Native External Value commands_value :
+ ((node->ascii)*((node->string)*(Native.vector string*((timestamp->calendar_answer)*
+ ((timestamp->string)*((string->Native.result size_answer string)*
+ ((string->Native.result number_answer string)*((string->permission*word)*
+ ((entry->string->string)*(arguments*formatting)))))))))) := "Find_format_native.commands".
+OCaml Native Reexport Projection members := commands_value As
+ "(kind_char, (perm_string, (months, (tm_of, (ls_time, (parse_size_units, (parse_number, (parse_perm, (printf_directive, (_, _))))))))))".
+OCaml Native External Value size_parser : string -> Native.result size_answer string := "parse_size_units".
+OCaml Native External Value number_parser : string -> Native.result number_answer string := "parse_number".

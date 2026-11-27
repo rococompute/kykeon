@@ -1,4 +1,4 @@
 (** Public Find type declarations, derived from the original checked schemas.
     No runtime provider, object conversion or extraction remapping is added. *)
-Import findx_public_types_primitives.
-Definition main := (public_entry,(public_expression,public_expr)).
+Import findx_public_types_primitives findx_tail_publication.
+Definition main := ((public_entry,(public_expression,public_expr)),findx_tail_publication.xargs).

@@ -1082,10 +1082,13 @@ lx/find_expression_native.ml: ../soma/find_expression_native.soma ../soma/find_e
 lx/find_expression_native.mli: lx/find_expression_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_expression_native
 
-lx/findx_public_types.rendered: ../soma/findx_public_types.soma ../soma/findx_public_types.exp ../soma/findx_public_types_primitives.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/find_entry.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/findx_public_types.rendered: ../soma/findx_tail_publication.definition ../soma/findx_public_types.soma ../soma/findx_public_types.exp ../soma/findx_public_types_primitives.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/find_entry.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module findx_public_types
 
-lx/findx.ml: lx/findx_public_types.rendered ../soma/findx_root_runtime.soma ../soma/findx_root_runtime.exp ../soma/find_entry.definition ../soma/findx_root_native.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/shell_words.soma ../soma/shell_words.exp lx/find_expression.mli lx/find_action_native.ml ../soma/generate-allocator.py
+lx/findx_public_tail.rendered: lx/findx_public_types.rendered
+	@test -f $@ || python3 ../soma/generate-allocator.py --module findx_public_types
+
+lx/findx.ml: ../soma/findx_publication.definition ../soma/findx_public_types_primitives.definition lx/findx_public_types.rendered lx/findx_public_tail.rendered ../soma/findx_root_runtime.soma ../soma/findx_root_runtime.exp ../soma/find_entry.definition ../soma/findx_root_native.definition ../soma/find_expression.soma ../soma/find_expression.exp ../soma/find_expression_types.definition ../soma/shell_words.soma ../soma/shell_words.exp lx/find_expression.mli lx/find_action_native.ml ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module findx_root_runtime
 
 lx/tty_screen.ml: ../soma/tty_screen.soma ../soma/tty_screen.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/tty_screen_storage.definition
