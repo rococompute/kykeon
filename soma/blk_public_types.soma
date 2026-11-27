@@ -1,0 +1,3 @@
+(** Only a nominal record publication; no runtime block policy or storage. *)
+Import blk_public_types_primitives.
+Definition main := t.

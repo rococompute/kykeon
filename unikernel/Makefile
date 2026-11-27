@@ -401,6 +401,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_runtime_logging
 	python3 ../soma/generate-allocator.py --module kernel_system
 	python3 ../soma/generate-allocator.py --module blk_policy
+	python3 ../soma/generate-allocator.py --module blk_public_types
 	python3 ../soma/generate-allocator.py --module blk_public
 	python3 ../soma/generate-allocator.py --module guest_memory
 	python3 ../soma/generate-allocator.py --module guest_public_runtime
@@ -903,6 +904,8 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module shell_redirection
 	python3 ../soma/generate-allocator.py --module kernel_system
 	python3 ../soma/generate-allocator.py --module blk_policy
+	python3 ../soma/generate-allocator.py --module blk_public_types
+	python3 ../soma/generate-allocator.py --module blk_public
 	python3 ../soma/generate-allocator.py --module pinbox_persistence
 	python3 ../soma/generate-allocator.py --module guest_memory
 	python3 ../soma/generate-allocator.py --module kernel_wait
@@ -1917,7 +1920,10 @@ lx/vfs_storage.ml: ../soma/vfs_storage.soma ../soma/vfs_storage.exp ../soma/vfs_
 lx/vfs_storage.mli: lx/vfs_storage.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module vfs_storage
 
-lx/blk.ml: lx/blk_policy.ml lx/blk_policy.mli ../soma/blk_public.soma ../soma/blk_public.exp ../soma/blk_public_native.definition ../soma/generate-allocator.py
+lx/blk_public_types.rendered: lx/blk_policy.ml lx/blk_policy.mli ../soma/blk_public_types.soma ../soma/blk_public_types.exp ../soma/blk_public_types_primitives.definition ../soma/blk_policy_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module blk_public_types
+
+lx/blk.ml: lx/blk_public_types.rendered lx/blk_policy.ml lx/blk_policy.mli ../soma/blk_public.soma ../soma/blk_public.exp ../soma/blk_public_native.definition ../soma/blk_public_types.soma ../soma/blk_public_types.exp ../soma/blk_public_types_primitives.definition ../soma/blk_policy_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module blk_public
 
 lx/blk.mli: lx/blk.ml

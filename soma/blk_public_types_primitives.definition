@@ -1,0 +1,3 @@
+From Soma Require Import Native Handles.
+Import blk_policy_native.
+OCaml Native Reexport Record t := blk_policy_native.device As "t".

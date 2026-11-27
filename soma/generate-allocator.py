@@ -89,6 +89,7 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "blk_public_types": ("blk_public_types", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "search_public_facade": ("search_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "vfs_public_facade": ("vfs_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "cmd_public_facade": ("cmd_public_facade", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3177,6 +3178,7 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "blk_public_types": ("blk_policy_native.definition", "blk_public_types_primitives.definition"),
     "cmd_public_facade": ("cmd_publication.definition", "cmd_root_native.definition", "cmd_path_native.definition", "cmd_path_primitives.definition", "cmd_getopt_primitives.definition"),
     'kernel_log_source_root': ('kernel_logger_types.definition','kernel_log_source_root_primitives.definition'),
     'kernel_logger_root': ('kernel_logger_types.definition','kernel_logger_root_primitives.definition'),
@@ -3612,6 +3614,21 @@ def checked_public_type_artifact(destination, module, artifact=None):
     return data
 
 
+def checked_block_storage(destination):
+    """Authenticate the complete original policy and its canonical record owner."""
+    checked_public_type_artifact(destination, "blk_policy", "blk_policy.mli")
+    data = checked_public_type_artifact(destination, "blk_policy", "blk_policy_native_owned.manifest")
+    lines = data.decode().splitlines()
+    rows = [shlex.split(row) for row in lines[1:]]
+    if lines[0] != "soma-native-owned-v1" or len(rows) != 1 or rows[0][0] != "blk_policy_native.device":
+        raise RuntimeError("Missing checked block storage layout")
+    _, _, _, filename, digest = rows[0]
+    canonical = checked_public_type_artifact(destination, "blk_policy", filename)
+    if hashlib.sha256(canonical).hexdigest() != digest:
+        raise RuntimeError("Block storage provenance differs: " + filename)
+    return Path(filename).stem.capitalize() + ".t"
+
+
 def checked_namespace_artifact(products, module, kind, namespace, labels):
     rows = [shlex.split(row) for row in products[module + "_native_" + kind + ".manifest"].decode().splitlines()[1:]]
     selected = [row for row in rows if row[1] == namespace]
@@ -3655,6 +3672,8 @@ def generate(destination, module="allocator"):
     required = required | invariants
     layout = NATIVE_LAYOUTS.get(module)
     expected_layout = None
+    if module == "blk_public_types":
+        checked_block_storage(destination)
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
         names = tuple(name + suffix for name in [*DEPENDENCIES.get(module, []), module]
@@ -3948,24 +3967,18 @@ def generate(destination, module="allocator"):
                 if aliases.count(expected_layout) != 1:
                     raise RuntimeError("Checked native storage alias differs: " + layout[0])
         if module == "blk_public":
-            # Re-export the checked record under its original public name.
-            receipt = json.loads((ROOT / "build/soma-blk_policy.json").read_text())
-            for name in ("blk_policy_native_owned.manifest", "blk_policy.mli"):
-                if hashlib.sha256((destination / name).read_bytes()).hexdigest() != receipt["products"][name]:
-                    raise RuntimeError("Block storage provenance differs: " + name)
-            manifest = (destination / "blk_policy_native_owned.manifest").read_text().splitlines()
-            symbol, _, _, filename, digest = shlex.split(manifest[1])
-            layout = (destination / filename).read_text()
-            if symbol != "blk_policy_native.device" or hashlib.sha256(layout.encode()).hexdigest() != digest:
-                raise RuntimeError("Missing checked block storage layout")
-            owner = Path(filename).stem.capitalize()
-            record = re.search(r"^type t = ({[^}]+})", layout, re.MULTILINE)
-            if record is None:
-                raise RuntimeError("Expected a checked block storage record")
-            declaration = f"type t = {owner}.t = {record[1]}\n".encode()
+            # Authenticate the original upstream storage and the complete
+            # Source-owned public view before copying either artifact.
+            owner = checked_block_storage(destination)
+            prefix = checked_public_type_artifact(destination, "blk_public_types", "blk_public_types.rendered")
+            manifest = checked_public_type_artifact(destination, "blk_public_types", "blk_public_types_native_source_type_reexports.manifest")
+            exports = [shlex.split(row) for row in manifest.decode().splitlines()[1:]]
+            if (len(exports) != 1 or exports[0][0] != "blk_public_types_primitives.t"
+                    or exports[0][6:] != ["t", owner, "0"]):
+                raise RuntimeError("Unexpected checked block record publication")
             for suffix in (".ml", ".mli"):
                 output = product + suffix
-                products[output] = banner + declaration + products[output][len(banner):]
+                products[output] = prefix + products[output]
         if module == "findx_root_runtime":
             assembly = compiler_assembly(products, "findx_root_runtime", product)
             for row in products[product + "_native_binding_initializers.manifest"].decode().splitlines()[1:]:
@@ -4369,6 +4382,7 @@ def generate(destination, module="allocator"):
                     products.pop(filename)
             products[module + ".rendered"] = assembly
         type_publishers = {
+            "blk_public_types": [("blk_public_types_primitives", ["t"], "blk_public_types.rendered")],
             "pinbox_public_types": [("pinbox_public_types_primitives", ["json_value", "json", "inbox", "entry"], "pinbox_public_types.rendered")],
             "findx_public_types": [("findx_public_types_primitives", ["entry", "expression", "expr"], "findx_public_types.rendered")],
             "textutil_public_types": [("textutil_public_types_primitives", ["key", "dfile", "edit"], "textutil_public_types.rendered")],
@@ -4378,6 +4392,8 @@ def generate(destination, module="allocator"):
             ],
         }
         if module in type_publishers:
+            if module + "_native_source_type_reexports.manifest" not in products:
+                raise RuntimeError("Missing checked public type declarations: " + module)
             rows = [shlex.split(line) for line in products[module + "_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
             selected = 0
             for namespace, public_names, output in type_publishers[module]:

@@ -1,24 +1,23 @@
 # Remaining Python OCaml emission, 2026-11-26
 
-After the canonical layout-alias migration, the measured active production
-remainder is 98 nonblank Python emitter-block lines producing or rewriting
-37 nonblank OCaml declaration lines. The preceding public-record milestone
-(`23a1dbf`) measured 104 -> 53. Moving all eight native layout aliases removed
-6 Python emitter lines -> 16 OCaml declarations (ML/Mli counted separately).
-Python still authenticates each canonical schema and checks its public alias;
-that validation constructs no OCaml output. Earlier milestones measured
-103 -> 130 (`4bc3c13`), 156 -> 454 (`bc93e83`) and 186 -> 473 (`b8afd1d`).
+After the block-device record-view migration, the measured active production
+remainder is 80 nonblank Python emitter-block lines producing or rewriting
+23 nonblank OCaml declaration lines. The preceding layout-alias milestone
+(`9f6701a`) measured 98 -> 37. Moving the complete block record view removed
+18 Python emitter-block lines -> 14 OCaml declaration lines (ML/Mli counted
+separately). Python now authenticates and concatenates whole Soma artifacts.
+Earlier milestones measured 104 -> 53 (`23a1dbf`), 103 -> 130 (`4bc3c13`),
+156 -> 454 (`bc93e83`) and 186 -> 473 (`b8afd1d`).
 
 | Active emission group | Python block lines | OCaml declaration lines |
 |---|---:|---:|
 | Mem/Stubs record equations and module aliases | 33 | 10 |
-| Block-device record view | 18 | 14 |
 | Network includes | 17 | 2 |
 | Glob policy aliases | 4 | 2 |
 | Tar tuple aliases/signatures | 4 | 4 |
 | Kernel bind scope wrapper | 10 | 3 |
 | Shell catalog binding headers | 12 | 2 |
-| **Total** | **98** | **37** |
+| **Total** | **80** | **23** |
 
 Python counts cover the complete selected implementation blocks, including
 validation/control flow, rather than only string literals. They exclude blank
@@ -42,14 +41,15 @@ The measurements use AST-located function/if-block spans and verify each counted
 OCaml fragment against the current generated artifact. The local reproducible
 measurement and exact per-output breakdown are in ignored
 build/python-emission-count.py, .json and .log. The named driver blocks are
-blk_public, net_state, glob_public, tar_public, PUBLIC_RECORD_VIEWS and the
+net_state, glob_public, tar_public, PUBLIC_RECORD_VIEWS and the
 kernel_public_bind_root wrapper in soma/generate-allocator.py; the remaining
 catalog header reconstruction is declarations in soma/render-shell-catalog.py.
 
-The largest next target by affected OCaml is the block-device record view
-(14 lines across ML/Mli), followed by the Mem/Stubs record equations/module
-aliases (10). All eight canonical layout aliases and the Mem/Stubs endpoint
-bindings/signatures are now emitted entirely by Soma. Replacing the remaining
-groups must retain nominal type relationships, all public fields/functions,
-proof contracts, allocation and lifetimes; reducing a count alone is not a
-completion criterion. The full Soma-only objective remains incomplete.
+The largest next target by affected OCaml is the Mem/Stubs record equations
+and module aliases (10 lines across ML/Mli), followed by Tar tuple aliases and
+signatures (4). The block record view, all eight canonical layout aliases and
+the Mem/Stubs endpoint bindings/signatures are now emitted entirely by Soma.
+Replacing the remaining groups must retain nominal type relationships, all
+public fields/functions, proof contracts, allocation and lifetimes; reducing a
+count alone is not a completion criterion. The full Soma-only objective remains
+incomplete.
