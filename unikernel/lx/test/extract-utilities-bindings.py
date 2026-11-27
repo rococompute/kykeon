@@ -3,9 +3,10 @@
 The Weak-only copies replace one byte-read primitive on both sides. Normal
 behavior/resource comparisons compile the untouched native String boundary.
 """
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if len(sys.argv)>3 and sys.argv[3]=="reference-hook":
  Path(sys.argv[2]).write_text(source.replace("open Lwt.Infix\n","open Lwt.Infix\nmodule String=Shell_utilities_probe.String\n",1))
 elif 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in source:

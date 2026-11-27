@@ -1,28 +1,10 @@
-import unit_layout
 #!/usr/bin/env python3
-"""Embed only the authenticated checked source and packed logger initializer."""
-import argparse,hashlib,json,os,tempfile
-from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
-BEGIN='(* BEGIN SOMA GENERATED KERNEL LOGGER *)'
-END='(* END SOMA GENERATED KERNEL LOGGER *)'
-def audited_fragment(root=ROOT):
- fragments=[]
- for name in ['kernel_log_source_root','kernel_logger_root']:
-  receipt=json.loads((root/'build'/('soma-'+name+'.json')).read_text())
-  if receipt['properties']or set(receipt['assumptions'])-{'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}:raise ValueError('unexpected logger contracts/assumptions')
-  for section,base in [('source',root/'soma'),('products',root/'unikernel/lx')]:
-   for filename,digest in receipt[section].items():
-    if Path(filename).name!=filename or hashlib.sha256((base/filename).read_bytes()).hexdigest()!=digest:raise ValueError('logger provenance differs: '+filename)
-  fragment=(root/'unikernel/lx'/(name+'.rendered')).read_text()
-  tail='let src = Checked_kernel_log_source_root.body\n'if name=='kernel_log_source_root'else'module Log = (val Checked_kernel_logger_root.body)\n'
-  if not fragment.startswith('module Checked_'+name+' : sig\n')or not fragment.endswith(tail):raise ValueError('unexpected checked logger phase export')
-  fragments.append(fragment)
- return '\n'.join(fragments)
+"""Compatibility command: publish the complete unit through native Soma.
 
-def rendered(kernel, fragment):
-    return unit_layout.checked_fragments(kernel, fragment)
-def main():
+Ordering lives in soma-units.toml; this command contains no OCaml fragments,
+region boundaries or assembly recipe.
+"""
+import unit_layout
+
+if __name__ == '__main__':
     unit_layout.main(['kernel'])
-    return 0
-if __name__=='__main__':main()

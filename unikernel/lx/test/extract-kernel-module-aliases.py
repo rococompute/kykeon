@@ -1,6 +1,7 @@
+import markerless_projection
 from pathlib import Path
 import json,re,sys
-source=Path(sys.argv[1]).read_text();groups=json.loads(Path(sys.argv[2]).read_text());parts=[];positions=[]
+source=markerless_projection.read_source(Path(sys.argv[1]));groups=json.loads(markerless_projection.read_source(Path(sys.argv[2])));parts=[];positions=[]
 for group in groups:
  if sys.argv[4]=='current':
   phase=group['phase'];begin=f'(* BEGIN SOMA GENERATED KERNEL MODULES {phase.upper()} *)';end=f'(* END SOMA GENERATED KERNEL MODULES {phase.upper()} *)'

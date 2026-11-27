@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 """Freeze/reload whole raw Shell units without changing any policy expression."""
+import sys as _projection_sys
+from pathlib import Path as _ProjectionPath
+_projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
+import markerless_projection
 from pathlib import Path
 import sys
 
@@ -20,7 +24,7 @@ let catalog_execute argv script =
   outcome,Buffer.contents stdout,Buffer.contents stderr,List.rev !actions
 '''
 if __name__=='__main__':
- original='module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference\n'+Path(sys.argv[1]).read_text();current=Path(sys.argv[2]).read_text()
+ original='module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference\n'+markerless_projection.read_source(Path(sys.argv[1]));current=markerless_projection.read_source(Path(sys.argv[2]))
  for text,prefix in [(original,'catalog_original'),(current,'catalog_current')]:
   Path(prefix+'_shell.ml').write_text(text+FOOTER)
   Path(prefix+'_reload.ml').write_text('module Make()=struct\n'+text+'\nend\n')

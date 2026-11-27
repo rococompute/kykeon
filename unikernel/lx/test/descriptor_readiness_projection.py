@@ -4,6 +4,7 @@ The full concrete root is compiled and exercised by its native/bytecode suite.
 The older wait model uses unrelated thread types, so its unchanged generic
 provider applications are retained only after checking concrete production wiring.
 """
+import markerless_projection
 from pathlib import Path
 import re
 BEGIN='(* BEGIN SOMA GENERATED KERNEL DESCRIPTOR READINESS ASSEMBLY *)'
@@ -58,7 +59,7 @@ def boxed_wait(source):
   names[name]=uses[0]
  expected='let (alive, interrupt) = Obj.magic '+names['native_wait_fields']+' in let wait = Obj.magic '+names['wait_entry']+' alive '+names['deliverable']+' '+names['clock']+' '+names['await_change']+' '+names['changed']+' '+names['sleep']+' '+names['pick']+' in '
  if expected not in normalized:raise ValueError('concrete wait preparation changed')
- frozen=Path(__file__).with_name('ocaml_kernel_descriptor_readiness_root_original.txt').read_text()
+ frozen=markerless_projection.read_source(Path(__file__).with_name('ocaml_kernel_descriptor_readiness_root_original.txt'))
  return frozen[frozen.index('let wait_effects ='):frozen.index('let (apply_abi_writes, ts_ns)')]
 
 def validate_shared(source):

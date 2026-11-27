@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise the checked dispatch case and actual production system providers."""
+import markerless_projection
 from pathlib import Path
 import sys
 from syscall_projection import route_fields
 from syscall_effects_projection import boxed_source
 
-source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
+source, signature, providers = (markerless_projection.read_source(Path(path)) for path in sys.argv[1:4])
 helper_source=boxed_source(source,"system")
 helper = helper_source[helper_source.index("let system_effects "):helper_source.index("let syscall_path_log ")]
 assert "Kernel_guest_services.system" in helper

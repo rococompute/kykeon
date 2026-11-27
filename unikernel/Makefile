@@ -24,47 +24,32 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_header_types_root
 	python3 ../soma/generate-allocator.py --module shell_header_layout_root
 	python3 ../soma/generate-allocator.py --module shell_header_factory_root
-	python3 ../soma/render-shell-header.py --write
 	python3 ../soma/generate-allocator.py --module shell_output_lines_root
 	python3 ../soma/generate-allocator.py --module shell_output_words_root
 	python3 ../soma/generate-allocator.py --module shell_output_format_root
-	python3 ../soma/render-shell-output-bindings.py --write
 	python3 ../soma/generate-allocator.py --module shell_dispatch_parse_root
 	python3 ../soma/generate-allocator.py --module shell_dispatch_lookup_root
 	python3 ../soma/generate-allocator.py --module shell_dispatch_external_root
-	python3 ../soma/render-shell-dispatch-helpers.py --write
 	python3 ../soma/generate-allocator.py --module shell_storage_types_root
-	python3 ../soma/render-public-storage-types.py --part shell --write
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_tokens_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_evaluator_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_public_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_io_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_parameter_root
-	python3 ../soma/render-shell-arithmetic.py --write
 	python3 ../soma/generate-allocator.py --module shell_predicate_with_root
 	python3 ../soma/generate-allocator.py --module shell_predicate_public_root
 	python3 ../soma/generate-allocator.py --module shell_predicate_expr_root
-	python3 ../soma/render-shell-predicates.py --write
 	python3 ../soma/generate-allocator.py --module shell_entry_body_root
 	python3 ../soma/generate-allocator.py --module shell_entry_binding_root
 	python3 ../soma/generate-allocator.py --module shell_entry_public_root
-	python3 ../soma/render-shell-entry.py --write
 	python3 ../soma/generate-allocator.py --module shell_path_root
-	python3 ../soma/render-shell-path.py --write
 	python3 ../soma/generate-allocator.py --module shell_filesystem_root
-	python3 ../soma/render-shell-filesystem.py --write
 	python3 ../soma/generate-allocator.py --module shell_command_runtime_root
-	python3 ../soma/render-shell-command-runtime.py --write
 	python3 ../soma/generate-allocator.py --module shell_scanner_root
-	python3 ../soma/render-shell-scanner.py --write
 	python3 ../soma/generate-allocator.py --module shell_scope_root
-	python3 ../soma/render-shell-scope.py --write
 	python3 ../soma/generate-allocator.py --module shell_state_root
-	python3 ../soma/render-shell-state.py --write
 	python3 ../soma/generate-allocator.py --module shell_command_dispatch
-	python3 ../soma/render-shell-command.py --write
 	python3 ../soma/generate-allocator.py --module shell_parsed
-	python3 ../soma/render-shell-parsed.py --write
 	python3 ../soma/generate-allocator.py --module shell_command_scope
 	python3 ../soma/generate-allocator.py --module shell_script_runners
 	python3 ../soma/generate-allocator.py --module shell_mutual_entry
@@ -281,47 +266,33 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_script_redirection
 	python3 ../soma/generate-allocator.py --module shell_script_simple
 	python3 ../soma/generate-allocator.py --module shell_public_providers
+	python3 ../soma/unit_layout.py --write --part shell
+	python3 ../soma/test-shell-catalog-render.py
 
 soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_log_source_root
 	python3 ../soma/generate-allocator.py --module kernel_logger_root
-	python3 ../soma/render-kernel-logger.py --write
 	python3 ../soma/generate-allocator.py --module kernel_public_includes_root
 	python3 ../soma/generate-allocator.py --module kernel_public_bind_root
 	python3 ../soma/generate-allocator.py --module kernel_public_wait_root
 	python3 ../soma/generate-allocator.py --module kernel_public_filesystem_root
 	python3 ../soma/generate-allocator.py --module kernel_public_ret_root
-	python3 ../soma/render-kernel-public-bindings.py --write
 	python3 ../soma/generate-allocator.py --module kernel_execution_bootstrap_root
 	python3 ../soma/generate-allocator.py --module kernel_dump_bootstrap_root
 	python3 ../soma/generate-allocator.py --module kernel_startup_bootstrap_root
-	python3 ../soma/render-kernel-execution-bootstrap.py --write
 	python3 ../soma/generate-allocator.py --module kernel_image_type_root
-	python3 ../soma/render-public-storage-types.py --part image --write
 	python3 ../soma/generate-allocator.py --module kernel_module_aliases_root
-	python3 ../soma/render-kernel-module-aliases.py --write
 	python3 ../soma/generate-allocator.py --module kernel_early_root
-	python3 ../soma/render-kernel-early.py --write
 	python3 ../soma/generate-allocator.py --module kernel_filesystem_root
-	python3 ../soma/render-kernel-filesystem.py --write
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_readiness_root
-	python3 ../soma/render-kernel-descriptor-readiness.py --write
 	python3 ../soma/generate-allocator.py --module kernel_syscall_effects_root
-	python3 ../soma/render-kernel-syscall-effects.py --write
 	python3 ../soma/generate-allocator.py --module kernel_lifecycle_root
-	python3 ../soma/render-kernel-lifecycle.py --write
 	python3 ../soma/generate-allocator.py --module kernel_image_mapping_root
-	python3 ../soma/render-kernel-image-mapping.py --write
 	python3 ../soma/generate-allocator.py --module kernel_io_root
-	python3 ../soma/render-kernel-io.py --write
 	python3 ../soma/generate-allocator.py --module kernel_exec_clone_root
-	python3 ../soma/render-kernel-exec-clone.py --write
 	python3 ../soma/generate-allocator.py --module kernel_program_root
-	python3 ../soma/render-kernel-program.py --write
 	python3 ../soma/generate-allocator.py --module kernel_runtime_root
-	python3 ../soma/render-kernel-runtime.py --write
 	python3 ../soma/generate-allocator.py --module kernel_routing_root
-	python3 ../soma/render-kernel-routing.py --write
 	python3 ../soma/generate-allocator.py --module kernel_memory_root
 	python3 ../soma/generate-allocator.py --module kernel_root_base
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_api
@@ -420,6 +391,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_io_effect_provider
 	python3 ../soma/generate-allocator.py --module kernel_network_effects
 	python3 ../soma/generate-allocator.py --module kernel_service_provider
+	python3 ../soma/unit_layout.py --write --part image
 
 config.ml: soma.toml
 	@set -e; tmp=$$(mktemp "$@.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
@@ -801,6 +773,7 @@ lx/search_select_native.mli: lx/search_select_native.ml
 
 dist/agent.hvt: lx/kernel_root_base.ml lx/kernel_root_base.mli dune.build lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging.ml lx/kernel_image_logging.mli lx/shell_script_entry.ml lx/shell_script_entry.mli lx/kernel_exec_elf.ml lx/kernel_exec_elf.mli lx/kernel_machine_provider.ml lx/kernel_machine_provider.mli lx/kernel_wait_root.ml lx/kernel_wait_root.mli lx/kernel_shared_maps.ml lx/kernel_shared_maps.mli lx/kernel_descriptor_api.ml lx/kernel_descriptor_api.mli lx/kernel_runtime_slots.ml lx/kernel_runtime_slots.mli lx/shell_text_provider.ml lx/shell_text_provider.mli lx/shell_command_envelope_provider.ml lx/shell_command_envelope_provider.mli lx/kernel_program_provider.ml lx/kernel_program_provider.mli lx/kernel_flow_provider.ml lx/kernel_flow_provider.mli lx/shell_lookup_provider.ml lx/shell_lookup_provider.mli lx/kernel_process_live.ml lx/kernel_process_live.mli lx/shell_public_providers.ml lx/shell_public_providers.mli lx/kernel_network_effects.ml lx/kernel_network_effects.mli lx/kernel_io_effect_provider.ml lx/kernel_io_effect_provider.mli lx/kernel_event_providers.ml lx/kernel_event_providers.mli lx/kernel_transport_provider.ml lx/kernel_transport_provider.mli lx/shell_patch_provider.ml lx/shell_patch_provider.mli lx/kernel_service_provider.ml lx/kernel_service_provider.mli lx/shell_vfs_commands.ml lx/shell_vfs_commands.mli lx/kernel_file_providers.ml lx/kernel_file_providers.mli lx/kernel_descriptor_provider.ml lx/kernel_descriptor_provider.mli lx/kernel_exec_provider.ml lx/kernel_exec_provider.mli lx/kernel_signal_provider.ml lx/kernel_signal_provider.mli lx/kernel_runtime_provider.ml lx/kernel_runtime_provider.mli lx/kernel_mapping_provider.ml lx/kernel_mapping_provider.mli lx/kernel_image_provider.ml lx/kernel_image_provider.mli lx/shell_scanner_provider.ml lx/shell_scanner_provider.mli lx/kernel_program_storage.ml lx/kernel_program_storage.mli lx/shell_inspection_provider.ml lx/shell_inspection_provider.mli lx/shell_launch_provider.ml lx/shell_launch_provider.mli lx/shell_checked_commands.ml lx/shell_checked_commands.mli lx/kernel_runtime_logging.ml lx/kernel_runtime_logging.mli lx/kernel_clone_provider.ml lx/kernel_clone_provider.mli lx/kernel_syscall_providers.ml lx/kernel_syscall_providers.mli lx/kernel_lifecycle_provider.ml lx/kernel_lifecycle_provider.mli lx/shell_script_simple.ml lx/shell_script_simple.mli lx/shell_script_redirection.ml lx/shell_script_redirection.mli lx/shell_script_substitution.ml lx/shell_script_substitution.mli lx/shell_script_fields.ml lx/shell_script_fields.mli lx/shell_script.ml lx/shell_script.mli lx/kernel_syscall_support.ml lx/kernel_syscall_support.mli lx/kernel_syscall_dispatch.ml lx/kernel_syscall_dispatch.mli lx/kernel_creation_provider.ml lx/kernel_creation_provider.mli lx/kernel_object_provider.ml lx/kernel_object_provider.mli lx/shell_mutation_provider.ml lx/shell_mutation_provider.mli lx/kernel_network_provider.ml lx/kernel_network_provider.mli lx/shell_command_tools.ml lx/shell_command_tools.mli lx/shell_state_builtins.ml lx/shell_state_builtins.mli lx/kernel_high_provider.ml lx/kernel_high_provider.mli lx/shell_external_provider.ml lx/shell_external_provider.mli lx/textutil.ml lx/pinbox.ml lx/shell_path_provider.ml lx/shell_path_provider.mli lx/kernel_memory_provider.ml lx/kernel_memory_provider.mli lx/vfs_root_runtime.mli lx/vfs_root_runtime.ml lx/vfs.ml lx/pinbox_transport_runtime.ml lx/pinbox_transport_runtime.mli lx/kernel_network_storage.ml lx/kernel_network_storage.mli lx/search_public_root.mli lx/search_public_root.ml lx/search.ml lx/shell_scope_provider.ml lx/shell_scope_provider.mli lx/search_output_runtime.ml lx/search_output_runtime.mli lx/workspace.ml lx/workspace_root_runtime.ml lx/workspace_root_runtime.mli lx/kernel_process_access.ml lx/kernel_process_access.mli lx/shell_expand_runtime.ml lx/shell_expand_runtime.mli lx/kernel_public_object.ml lx/kernel_public_object.mli lx/boot_layout_runtime.ml lx/boot_layout_runtime.mli lx/textutil_timestamp.ml lx/textutil_timestamp.mli lx/textutil_frontend_catalog.ml lx/textutil_frontend_catalog.mli lx/pinbox_bid_runtime.ml lx/pinbox_bid_runtime.mli lx/shell_runtime_top.ml lx/shell_runtime_top.mli lx/regex.ml lx/regex_root_runtime.mli lx/vfs_path_runtime.ml lx/vfs_path_runtime.mli lx/shell_runtime_scope.ml lx/shell_runtime_scope.mli lx/findx.ml lx/search_root_runtime.ml lx/search_root_runtime.mli lx/kernel_descriptor_native.ml lx/kernel_descriptor_native.mli lx/pinbox_hunks_native.ml lx/pinbox_hunks_native.mli lx/kernel_ready_native.ml lx/kernel_ready_native.mli lx/workspace_public_runtime.ml lx/workspace_public_runtime.mli lx/elf_layout.ml lx/elf_layout.mli lx/textutil_core_native.ml lx/textutil_core_native.mli lx/find_expression_native.ml lx/find_expression_native.mli lx/guest.ml lx/guest_public_runtime.ml lx/guest_public_runtime.mli lx/tar.ml lx/tar.mli lx/search_options_runtime.ml lx/search_options_runtime.mli lx/vfs_projection.ml lx/vfs_projection.mli lx/search_select_native.ml lx/search_select_native.mli lx/cmd.ml lx/cmd_root_runtime.ml lx/cmd_root_runtime.mli lx/shell_channel_native.ml lx/shell_channel_native.mli lx/kernel_initial_state.ml lx/kernel_initial_state.mli lx/guest_layout.ml lx/guest_layout.mli lx/tty.ml lx/tty_root_runtime.ml lx/tty_root_runtime.mli lx/stubs.ml lx/stubs.mli lx/shell_command_envelope_native.ml lx/shell_command_envelope_native.mli lx/tar_fields_native.ml lx/tar_fields_native.mli lx/kernel_proc_layout.ml lx/kernel_proc_layout.mli lx/mem.ml lx/mem.mli lx/kernel_socket_runtime.ml lx/kernel_socket_runtime.mli lx/shell_compat_arguments_native.ml lx/shell_compat_arguments_native.mli lx/shell_io.ml lx/shell_io.mli lx/shell_lexical_native.ml lx/shell_lexical_native.mli lx/stubs_formatting.ml lx/stubs_formatting.mli lx/glob.ml lx/glob.mli lx/kernel_objects.ml lx/kernel_objects.mli lx/net.ml lx/net.mli lx/kernel_abi_runtime.ml lx/kernel_abi_runtime.mli lx/blk.ml lx/blk.mli lx/vfs_storage.ml lx/vfs_storage.mli lx/shell_fields_native.ml lx/shell_fields_native.mli lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/shell_fields.ml lx/shell_fields.mli lx/shell_output.ml lx/shell_output.mli lx/shell_output_native.ml lx/shell_output_native.mli lx/shell_command.ml lx/shell_command.mli lx/shell_state.ml lx/shell_state.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/kernel_syscall.ml lx/kernel_syscall.mli lx/kernel_abi.ml lx/kernel_abi.mli lx/kernel_signal.ml lx/kernel_signal.mli lx/kernel_socket.ml lx/kernel_socket.mli lx/kernel_io.ml lx/kernel_io.mli lx/kernel_transport.ml lx/kernel_transport.mli lx/kernel_vector.ml lx/kernel_vector.mli lx/kernel_mapping.ml lx/kernel_mapping.mli lx/kernel_space_policy.ml lx/kernel_space_policy.mli lx/kernel_memory.ml lx/kernel_memory.mli lx/kernel_image.ml lx/kernel_image.mli lx/kernel_process.ml lx/kernel_process.mli lx/kernel_descriptor.ml lx/kernel_descriptor.mli lx/kernel_lifecycle.ml lx/kernel_lifecycle.mli lx/kernel_clone.ml lx/kernel_clone.mli lx/sed_policy.ml lx/sed_policy.mli lx/textutil_core.ml lx/textutil_core.mli lx/textutil_sort.ml lx/textutil_sort.mli lx/textutil_sort_native.ml lx/textutil_sort_native.mli lx/kernel_exec.ml lx/kernel_exec.mli lx/shell_predicates.ml lx/shell_predicates.mli lx/shell_predicates_native.ml lx/shell_predicates_native.mli lx/textutil_diff.ml lx/textutil_diff.mli lx/textutil_diff_format.ml lx/textutil_diff_format.mli lx/shell_execution.ml lx/shell_execution.mli lx/textutil_date.ml lx/textutil_date.mli lx/textutil_date_native.ml lx/textutil_date_native.mli lx/search_match.ml lx/search_match.mli lx/search_match_native.ml lx/search_match_native.mli lx/kernel_filesystem.ml lx/kernel_filesystem.mli lx/pinbox_json.ml lx/pinbox_json.mli lx/pinbox_json_native.ml lx/pinbox_json_native.mli lx/search_output.ml lx/search_output.mli lx/textutil_seq.ml lx/textutil_seq.mli lx/search_select.ml lx/search_select.mli lx/pinbox_config.ml lx/pinbox_config.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) lx/textutil_mktemp.ml lx/textutil_mktemp.mli lx/textutil_checksum.ml lx/textutil_checksum.mli lx/search_options.ml lx/search_options.mli lx/find_format.ml lx/find_format.mli lx/find_format_native.ml lx/find_format_native.mli lx/search_walk.ml lx/search_walk.mli lx/find_expression.ml lx/find_expression.mli lx/tty_screen.ml lx/tty_screen.mli lx/pinbox_protocol.ml lx/pinbox_protocol.mli lx/kernel_network.ml lx/kernel_network.mli lx/regex_parser.ml lx/regex_parser.mli lx/regex_parser_group.ml lx/regex_parser_group.mli lx/pinbox_archive.ml lx/pinbox_archive.mli lx/find_predicate.ml lx/find_predicate.mli lx/find_predicate_factory.ml lx/find_predicate_factory.mli lx/tty_stream.ml lx/tty_stream.mli lx/tty_stream_native.ml lx/tty_stream_native.mli lx/pinbox_bid.ml lx/pinbox_bid.mli lx/textutil_diff_command.ml lx/textutil_diff_command.mli lx/shell_redirection.ml lx/shell_redirection.mli lx/tty_policy.ml lx/tty_policy.mli lx/find_traversal.ml lx/find_traversal.mli lx/find_traversal_factory.ml lx/find_traversal_factory.mli lx/boot_policy.ml lx/boot_policy.mli lx/pinbox_command.ml lx/pinbox_command.mli lx/textutil_sort_command.ml lx/textutil_sort_command.mli lx/textutil_sort_command_native.ml lx/textutil_sort_command_native.mli lx/pinbox_wait.ml lx/pinbox_wait.mli lx/boot_setup.ml lx/boot_setup.mli lx/boot_run.ml lx/boot_run.mli lx/pinbox_hunks.ml lx/pinbox_hunks.mli lx/textutil_stream_command.ml lx/textutil_stream_command.mli lx/textutil_stream_command_native.ml lx/textutil_stream_command_native.mli lx/sed_runtime.ml lx/sed_runtime.mli lx/sed_native.ml lx/sed_native.mli lx/pinbox_walk.ml lx/pinbox_walk.mli lx/find_xargs.ml lx/find_xargs.mli lx/find_action.ml lx/find_action.mli lx/find_action_native.ml lx/find_action_native.mli lx/kernel_events.ml lx/kernel_events.mli lx/boot_network.ml lx/boot_network.mli lx/search_command.ml lx/search_command.mli lx/search_command_native.ml lx/search_command_native.mli lx/find_command.ml lx/find_command.mli lx/find_command_native.ml lx/find_command_native.mli lx/textutil_transform_command.ml lx/textutil_transform_command.mli lx/cmd_getopt.ml lx/cmd_getopt.mli lx/cmd_getopt_native.ml lx/cmd_getopt_native.mli lx/kernel_program.ml lx/kernel_program.mli lx/shell_patch.ml lx/shell_patch.mli lx/shell_simple.ml lx/shell_simple.mli lx/shell_launch.ml lx/shell_launch.mli lx/shell_launch_native.ml lx/shell_launch_native.mli lx/boot_layout.ml lx/boot_layout.mli lx/boot_jj.ml lx/boot_jj.mli lx/boot_screen.ml lx/boot_screen.mli lx/boot_screen_native.ml lx/boot_screen_native.mli lx/vfs_path.ml lx/vfs_path.mli lx/vfs_content.ml lx/vfs_content.mli lx/stubs_policy.ml lx/stubs_policy.mli lx/stubs_policy_native.ml lx/stubs_policy_native.mli lx/cmd_path.ml lx/cmd_path.mli lx/cmd_path_factory.ml lx/cmd_path_factory.mli lx/cmd_helpers.ml lx/cmd_helpers.mli lx/workspace_protocol.ml lx/workspace_protocol.mli lx/workspace_apply.ml lx/workspace_apply.mli lx/kernel_runtime.ml lx/kernel_runtime.mli lx/shell_transfer.ml lx/shell_transfer.mli lx/elf_segments.ml lx/elf_segments.mli lx/elf_stack.ml lx/elf_stack.mli lx/elf_header.ml lx/elf_header.mli lx/elf_load.ml lx/elf_load.mli lx/tar_fields.ml lx/tar_fields.mli lx/tar_load.ml lx/tar_load.mli lx/guest_memory.ml lx/guest_memory.mli lx/guest_abi.ml lx/guest_abi.mli lx/guest_abi_bindings.ml lx/guest_abi_bindings.mli lx/kernel_wait.ml lx/kernel_wait.mli lx/kernel_signal_calls.ml lx/kernel_signal_calls.mli lx/shell_read.ml lx/shell_read.mli lx/shell_read_native.ml lx/shell_read_native.mli lx/workspace_snapshot.ml lx/workspace_snapshot.mli lx/kernel_system.ml lx/kernel_system.mli lx/blk_policy.ml lx/blk_policy.mli lx/pinbox_persistence.ml lx/pinbox_persistence.mli lx/mem_runtime.ml lx/mem_runtime.mli lx/workspace_exchange.ml lx/workspace_exchange.mli lx/workspace_control.ml lx/workspace_control.mli lx/kernel_process_calls.ml lx/kernel_process_calls.mli lx/kernel_ready.ml lx/kernel_ready.mli lx/kernel_high_init.ml lx/kernel_high_init.mli lx/pinbox_frontend.ml lx/pinbox_frontend.mli lx/kernel_sysio.ml lx/kernel_sysio.mli lx/shell_paths.ml lx/shell_paths.mli lx/textutil_options.ml lx/textutil_options.mli lx/regex_api.ml lx/regex_api.mli lx/glob_api.ml lx/glob_api.mli lx/shell_stat.ml lx/shell_stat.mli lx/shell_compgen.ml lx/shell_compgen.mli lx/shell_links.ml lx/shell_links.mli lx/shell_mutation.ml lx/shell_mutation.mli lx/shell_file.ml lx/shell_file.mli lx/shell_runtime.ml lx/shell_runtime.mli lx/shell_ls.ml lx/shell_ls.mli lx/shell_chmod.ml lx/shell_chmod.mli lx/shell_utilities.ml lx/shell_utilities.mli lx/shell_git.ml lx/shell_git.mli lx/shell_heredoc.ml lx/shell_heredoc.mli lx/kernel_envelope.ml lx/kernel_envelope.mli lx/shell_permissions.ml lx/shell_permissions.mli lx/shell_channel.ml lx/shell_channel.mli lx/shell_lookup.ml lx/shell_lookup.mli lx/shell_path_io.ml lx/shell_path_io.mli lx/shell_clock.ml lx/shell_clock.mli lx/shell_checks.ml lx/shell_checks.mli lx/shell_scanner_api.ml lx/shell_scanner_api.mli lx/shell_lexical.ml lx/shell_lexical.mli lx/kernel_creation.ml lx/kernel_creation.mli lx/kernel_flow.ml lx/kernel_flow.mli lx/kernel_flow_runtime.ml lx/kernel_flow_runtime.mli lx/kernel_object_io.ml lx/kernel_object_io.mli lx/shell_scope.ml lx/shell_scope.mli lx/shell_lines.ml lx/shell_lines.mli lx/vfs_creation.ml lx/vfs_creation.mli lx/shell_command_envelope.ml lx/shell_command_envelope.mli lx/boot_arguments.ml lx/boot_arguments.mli lx/shell_api.ml lx/shell_api.mli lx/textutil_frontend.ml lx/textutil_frontend.mli lx/kernel_small.ml lx/kernel_small.mli lx/shell_interpreter.ml lx/shell_interpreter.mli lx/shell_catalog.ml lx/shell_catalog.mli lx/shell_compat_arguments.ml lx/shell_compat_arguments.mli | soma-allocator soma-shell soma-kernel lx/search_walk_runtime.ml lx/search_walk_runtime.mli
 	python3 ../soma/generate-allocator.py --prepare-build
+	python3 ../soma/unit_layout.py --write
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
@@ -1030,6 +1003,7 @@ test: lx/shell_mutual_entry.ml lx/shell_mutual_entry.mli lx/kernel_image_logging
 	python3 ../soma/generate-allocator.py --module cmd_public_facade
 	python3 ../soma/generate-allocator.py --module kernel_program
 	python3 ../soma/generate-allocator.py --prepare-build
+	python3 ../soma/unit_layout.py --write
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
 test-soma:
@@ -1889,8 +1863,6 @@ lx/shell_catalog.mli: lx/shell_catalog.ml | soma-shell-catalog
 # Shell's static list cells and backend-specific literal pools.
 soma-shell-catalog:
 	python3 ../soma/generate-allocator.py --module shell_catalog
-	python3 ../soma/render-shell-catalog.py --write
-	python3 ../soma/test-shell-catalog-render.py
 
 soma-shell dist/agent.hvt test: soma-shell-catalog
 
@@ -2635,3 +2607,24 @@ lx/vfs.ml: lx/vfs_root_runtime.ml lx/vfs_root_runtime.mli ../soma/vfs_storage.so
 
 lx/search.ml: lx/search_public_root.ml lx/search_public_root.mli lx/search_select.mli ../soma/shell_words.soma ../soma/shell_words.exp ../soma/search_select.soma ../soma/search_select.exp ../soma/search_public_root.soma ../soma/search_public_root.exp ../soma/search_public_facade.soma ../soma/search_public_facade.exp ../soma/search_publication.definition ../soma/search_select_primitives.definition ../soma/search_owned.definition ../soma/search_native.definition ../soma/search_match_owned.definition ../soma/cmd_path_native.definition ../soma/cmd_path_primitives.definition ../soma/cmd_root_native.definition ../soma/search_public_primitives.definition ../soma/generate-allocator.py ../soma/artifact_origin.py
 	python3 ../soma/generate-allocator.py --module search_public_facade
+
+# Native whole-unit recipes are real build inputs, including config-only edits.
+dist/agent.hvt test: ../soma-units.toml ../soma/unit_layout.py
+lx/guest.ml: ../soma/guest.build.toml
+lx/workspace.ml: ../soma/workspace.build.toml
+lx/regex.ml: ../soma/regex.build.toml
+lx/search.ml: ../soma/search.build.toml
+lx/cmd.ml: ../soma/cmd.build.toml
+lx/tty.ml: ../soma/tty.build.toml
+lx/vfs.ml: ../soma/vfs.build.toml
+lx/blk.ml: ../soma/blk_public.compose.toml
+lx/blk.mli: ../soma/blk_public.compose.toml
+lx/findx.ml: ../soma/findx_root_runtime.compose.toml
+lx/glob.ml: ../soma/glob_public.compose.toml
+lx/glob.mli: ../soma/glob_public.compose.toml
+lx/mem.ml: ../soma/mem_public.compose.toml
+lx/mem.mli: ../soma/mem_public.compose.toml
+lx/sed.ml: ../soma/sed_root_runtime.compose.toml
+lx/stubs.ml: ../soma/stubs_public.compose.toml
+lx/stubs.mli: ../soma/stubs_public.compose.toml
+lx/textutil.ml: ../soma/textutil_root_runtime.compose.toml

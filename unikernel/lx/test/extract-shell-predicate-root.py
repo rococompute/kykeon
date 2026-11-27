@@ -1,6 +1,7 @@
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if sys.argv[5]=='current':
  parts=[];positions=[]
  for part in ['with','public','expr']:
@@ -13,4 +14,4 @@ if sys.argv[5]=='current':
  if positions!=sorted(positions):raise ValueError('predicate setup order changed')
  source='\n'.join(parts)
 elif not source.startswith('let test_eval_with\n'):raise ValueError('unexpected frozen predicate group')
-Path(sys.argv[4]).write_text(Path(sys.argv[2]).read_text()+source+Path(sys.argv[3]).read_text())
+Path(sys.argv[4]).write_text(markerless_projection.read_source(Path(sys.argv[2]))+source+markerless_projection.read_source(Path(sys.argv[3])))

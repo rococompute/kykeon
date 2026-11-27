@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile both actual assemblies at their original phases, or frozen bindings."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if sys.argv[5]=='current':
  def region(name):
   begin='(* BEGIN SOMA GENERATED SHELL '+name+' ASSEMBLY *)';end='(* END SOMA GENERATED SHELL '+name+' ASSEMBLY *)'
@@ -16,4 +17,4 @@ if sys.argv[5]=='current':
  source=region('PATH')+'\n'+region('FILESYSTEM')
 else:
  if not source.startswith('let abs ='):raise ValueError('unexpected original bindings')
-Path(sys.argv[4]).write_text(Path(sys.argv[2]).read_text()+source+Path(sys.argv[3]).read_text())
+Path(sys.argv[4]).write_text(markerless_projection.read_source(Path(sys.argv[2]))+source+markerless_projection.read_source(Path(sys.argv[3])))

@@ -4,6 +4,10 @@ Small_fixture deliberately uses independent nominal process/node/logger types.
 Validate the production root wiring before projecting these helper bodies;
 the actual concrete root is compiled and exercised by kernel_image_mapping_root_test.
 """
+import sys as _projection_sys
+from pathlib import Path as _ProjectionPath
+_projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
+import markerless_projection
 from pathlib import Path
 import sys
 import re
@@ -100,5 +104,5 @@ let unmap p a =
 let flock p a = ret (flock_for Kernel_small.flock get_fd ebadf a p)
 """])+"\n"
 if __name__=="__main__":
- sources = (Path(path).read_text() for path in sys.argv[1:8])
- Path(sys.argv[8]).write_text("open Small_fixture\n" + extract(*sources, *(Path(path).read_text() for path in sys.argv[9:11])))
+ sources = (markerless_projection.read_source(Path(path)) for path in sys.argv[1:8])
+ Path(sys.argv[8]).write_text("open Small_fixture\n" + extract(*sources, *(markerless_projection.read_source(Path(path)) for path in sys.argv[9:11])))

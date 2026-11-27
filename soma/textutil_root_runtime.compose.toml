@@ -1,0 +1,11 @@
+# Native Soma owns ordering; every part is a whole checked artifact.
+format = 1
+
+[units.ml]
+output = "native/textutil.ml"
+parts = [
+  { owner = "textutil_public_types", product = "modules" },
+  { owner = "textutil_public_types", product = "types" },
+  { owner = "textutil_public_types", product = "values" },
+  { owner = "textutil_root_runtime", product = "body" },
+]

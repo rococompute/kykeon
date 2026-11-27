@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Retain polymorphic nominal-layout witnesses around current checked policies."""
+import markerless_projection
 from pathlib import Path
 import re,sys
 
@@ -21,7 +22,7 @@ def instrument(text):
     return text
 
 if __name__=='__main__':
- source=Path(sys.argv[1]).read_text()
+ source=markerless_projection.read_source(Path(sys.argv[1]))
  if '(* BEGIN SOMA GENERATED KERNEL IO ASSEMBLY *)' in source:
     # The concrete Root now owns real native layouts. The old nominal-layout
     # tests deliberately instantiate other object/thread types. Keep their
@@ -35,7 +36,7 @@ if __name__=='__main__':
     if 'Kernel_io_effect_provider.make' not in fragment or 'Object_io_runtime.make_effects' not in fragment:
        raise ValueError('checked Root no longer uses the observed policies')
     source=('module Object_io=Kernel_object_io\nmodule Object_io_runtime=Kernel_object_io\n'+
-       Path('ocaml_kernel_io_root_original.txt').read_text()+'\n(* ---------------- filesystem primitives *)\n')
+       markerless_projection.read_source(Path('ocaml_kernel_io_root_original.txt'))+'\n(* ---------------- filesystem primitives *)\n')
  a=source.index('module Object_io=');b=source.index('let queue_transport_write',a)
  first=source[a:b]
  raw = first.index("let io_effects ")
@@ -43,7 +44,7 @@ if __name__=='__main__':
     raise RuntimeError("expected the checked concrete object effects")
  # The frozen instrumented branch uses its own nominal layouts. The same
  # executable also exercises the production provider on actual layouts.
- first = first[:raw] + Path(sys.argv[2]).read_text()
+ first = first[:raw] + markerless_projection.read_source(Path(sys.argv[2]))
  start=first.index('let object_io_native =')
  end=first.index('let io_source',start)
  # The frozen test owns a distinct object algebra with observed field leaves.

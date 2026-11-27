@@ -1,4 +1,8 @@
 """Compare the exact Guest FFI contract to the frozen OCaml declarations."""
+import sys as _projection_sys
+from pathlib import Path as _ProjectionPath
+_projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
+import markerless_projection
 
 import re
 import sys
@@ -50,7 +54,7 @@ if "--publication" in arguments:
  index=arguments.index("--publication")
  publication=Path(arguments[index+1])
  arguments=arguments[:index]+arguments[index+2:]
-original, implementation, interface, guest, frozen, *inferred = [Path(path).read_text() for path in arguments]
+original, implementation, interface, guest, frozen, *inferred = [markerless_projection.read_source(Path(path)) for path in arguments]
 expected = declarations(original)
 assert len(expected) == 27
 for name, text in (("implementation", implementation), ("interface", interface)):
@@ -68,7 +72,7 @@ if publication is None:
 else:
     module=publication.stem[:1].upper()+publication.stem[1:]
     assert "include "+module+"\n" in guest
-    assert "Guest_public_runtime.commands" in publication.read_text()
+    assert "Guest_public_runtime.commands" in markerless_projection.read_source(publication)
 expected_adapters = original[original.index("module Policy"):]
 assert frozen[frozen.index("module Policy"):] == expected_adapters
 print("PASS: all 27 Guest external declarations, both symbol slots, noalloc attributes and the exact frozen storage adapters")

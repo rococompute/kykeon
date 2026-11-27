@@ -1,0 +1,15 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["workspace"]
+
+[build.extract.source]
+file = "workspace_public_facade.soma"
+bindings = "Workspace_public_facade_bindings"
+
+[build.unit.workspace]
+output = "workspace.ml"
+parts = [
+  { extract = "source", kind = "source-types", namespace = "workspace_publication" },
+  { extract = "source", kind = "values", namespace = "workspace_publication" },
+]

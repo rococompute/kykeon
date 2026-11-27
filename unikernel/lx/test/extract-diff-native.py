@@ -1,10 +1,11 @@
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text().replace("module D=Textutil_diff_adapter","module D=Textutil_diff_native_probe.D")
+source=markerless_projection.read_source(Path(sys.argv[1])).replace("module D=Textutil_diff_adapter","module D=Textutil_diff_native_probe.D")
 prefix="module Cmd=Textutil_diff_native_probe.Cmd\nmodule Array=Textutil_diff_native_probe.Array\nmodule List=Textutil_diff_native_probe.List\n"
 if len(sys.argv)>3:
     source=source.replace("Textutil_diff_native_probe.D","Textutil_diff_native_probe.Generated")
-    generated=Path(sys.argv[3]).read_text()
+    generated=markerless_projection.read_source(Path(sys.argv[3]))
     start=generated.index("let native_policy_block ")
     end=generated.index("(** val soma_main",start)
     # Replay the checked generated helper bodies, with only their primitive

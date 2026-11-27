@@ -1,0 +1,10 @@
+# Native Soma owns ordering; every part is a whole checked artifact.
+format = 1
+
+[units.ml]
+output = "native/sed.ml"
+parts = [
+  { owner = "sed_root_runtime", product = "body" },
+  { owner = "sed_public_types", product = "case" },
+  { owner = "sed_public_types", product = "result" },
+]

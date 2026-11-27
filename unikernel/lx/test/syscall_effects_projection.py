@@ -4,6 +4,7 @@ The complete actual root has a separate native/bytecode suite. Older system and
 futex models use different thread/wakeup types, so they retain the byte-exact
 original applications around the current checked generic providers.
 """
+import markerless_projection
 from pathlib import Path
 import re
 
@@ -54,7 +55,7 @@ def boxed_source(source, component):
         application='Obj.magic '+entry+' '+' '.join(arguments)
         if 'let '+component+' = '+application+' in 'not in normalized:
             raise ValueError('complete concrete provider application changed: '+component)
-    frozen=Path(__file__).with_name('ocaml_kernel_syscall_effects_root_original.txt').read_text()
+    frozen=markerless_projection.read_source(Path(__file__).with_name('ocaml_kernel_syscall_effects_root_original.txt'))
     if not frozen.startswith('module Events = Kernel_events\n'):
         raise ValueError('unexpected frozen syscall assembly')
     return frozen

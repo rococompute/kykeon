@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Copy whole checked literal declarations into their original Shell unit.
+"""Validate checked literal declarations and route whole-unit publication.
 
-These two tracked regions are compiler output, not a second policy authority.
+These two declarations are compiler output, not a second policy authority.
 A separate imported module changes native literal pools; runtime reconstruction
 changes static list cells. Copy the compiler's complete declarations verbatim.
 """
@@ -18,8 +18,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ("builtins", "shell_builtins")
-BEGIN = "(* BEGIN SOMA GENERATED SHELL CATALOG: {name} *)"
-END = "(* END SOMA GENERATED SHELL CATALOG: {name} *)"
 TOKEN = re.compile(r'\s*(?:("[A-Za-z0-9_.:\[\]-]+")|(::)|(\[\])|([()]))')
 
 class CatalogError(ValueError):

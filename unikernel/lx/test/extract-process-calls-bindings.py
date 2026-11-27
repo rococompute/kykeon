@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Replay the frozen live process bridge and current checked arms against fake resources."""
+import markerless_projection
 from pathlib import Path
 import sys
 from syscall_projection import route_fields
-source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
+source, signature, providers = (markerless_projection.read_source(Path(path)) for path in sys.argv[1:4])
 header='''(* Frozen live callbacks with test-only primitive resources and current checked dispatch. *)
 module R=Ocaml_kernel_process_calls_reference
 open R
@@ -34,7 +35,7 @@ module Log=struct
 end
 '''
 assert "Kernel_process_live.build_effects" in source and "Kernel_process_live.start_init" in source
-frozen=Path(sys.argv[4]).read_text()
+frozen=markerless_projection.read_source(Path(sys.argv[4]))
 end=frozen.index("let start_init ~argv")
 bridge="module Process_calls = Kernel_process_calls\n"+frozen[:end]
 fields = route_fields(signature, providers, "process_call", {

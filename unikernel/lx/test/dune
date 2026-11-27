@@ -504,7 +504,7 @@
 (rule
  (targets production_space_binding.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-space-bindings.py high_entry_projection.py high-init-observed-assembly.ml.inc ../kernel_memory_root_bindings.ml)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-space-bindings.py high_entry_projection.py high-init-observed-assembly.ml.inc ../kernel_memory_root_bindings.ml)
  (action (run python3 %{dep:extract-space-bindings.py} %{dep:../kernel.ml} %{dep:high-init-observed-assembly.ml.inc} %{targets} %{dep:../kernel_memory_root_bindings.ml})))
 
 (executable
@@ -1524,7 +1524,7 @@
 
 (rule
  (targets kernel_wait_production_bridge.ml)
- (deps ../kernel.ml extract-wait-bindings.py descriptor_readiness_projection.py ocaml_kernel_descriptor_readiness_root_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-wait-bindings.py descriptor_readiness_projection.py ocaml_kernel_descriptor_readiness_root_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-wait-bindings.py} %{dep:../kernel.ml} %{targets})))
 
 (executable
@@ -1564,7 +1564,7 @@
 
 (rule
  (targets kernel_system_production.ml)
- (deps ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli extract-system-bindings.py syscall_projection.py syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli extract-system-bindings.py syscall_projection.py syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-system-bindings.py} %{dep:../kernel.ml}
               %{dep:../kernel_syscall_dispatch.mli} %{dep:../kernel_syscall_providers.mli} %{targets})))
 
@@ -1726,7 +1726,7 @@
 (rule
  (targets production_process_calls_binding.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml ../kernel_syscall_dispatch.mli ../kernel_syscall_providers.mli
        extract-process-calls-bindings.py syscall_projection.py ocaml_kernel_process_live_original.txt)
  (action (run python3 %{dep:extract-process-calls-bindings.py} %{dep:../kernel.ml}
               %{dep:../kernel_syscall_dispatch.mli} %{dep:../kernel_syscall_providers.mli}
@@ -1735,13 +1735,13 @@
 (rule
  (targets kernel_ready_bindings.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-ready-bindings.py descriptor_readiness_projection.py)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-ready-bindings.py descriptor_readiness_projection.py)
  (action (run python3 %{dep:extract-ready-bindings.py} %{dep:../kernel.ml} %{targets})))
 
 (rule
  (targets kernel_high_bindings.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-high-bindings.py high_entry_projection.py high-init-observed-assembly.ml.inc ../kernel_memory_root_bindings.ml)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-high-bindings.py high_entry_projection.py high-init-observed-assembly.ml.inc ../kernel_memory_root_bindings.ml)
  (action (run python3 %{dep:extract-high-bindings.py} %{dep:../kernel.ml} %{dep:high-init-observed-assembly.ml.inc} %{targets} %{dep:../kernel_memory_root_bindings.ml})))
 
 (rule
@@ -1839,7 +1839,7 @@
 (rule
  (target shell_mutation_bindings.ml)
  (enabled_if (= %{context_name} "default"))
- (deps command_dispatch_projection.py ../shell.ml extract-mutation-bindings.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py ../shell.ml extract-mutation-bindings.py)
  (action (run python3 %{dep:extract-mutation-bindings.py} %{dep:../shell.ml} %{target})))
 
 (executable
@@ -1906,7 +1906,7 @@
 
 (rule
  (target shell_utilities_production.ml)
- (deps command_dispatch_projection.py extract-utilities-bindings.py ../shell.ml)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py extract-utilities-bindings.py ../shell.ml)
  (action (run python3 %{dep:extract-utilities-bindings.py} %{dep:../shell.ml} %{target})))
 (executable
  (name shell_utilities_test)
@@ -1921,11 +1921,11 @@
 
 (rule
  (target shell_utilities_hooked_production.ml)
- (deps command_dispatch_projection.py extract-utilities-bindings.py ../shell.ml)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py extract-utilities-bindings.py ../shell.ml)
  (action (run python3 %{dep:extract-utilities-bindings.py} %{dep:../shell.ml} %{target} production-hook)))
 (rule
  (target ocaml_shell_utilities_hooked_reference.ml)
- (deps command_dispatch_projection.py extract-utilities-bindings.py ocaml_shell_utilities_reference.ml)
+ (deps markerless_projection.py markerless-regions.json command_dispatch_projection.py extract-utilities-bindings.py ocaml_shell_utilities_reference.ml)
  (action (run python3 %{dep:extract-utilities-bindings.py} %{dep:ocaml_shell_utilities_reference.ml} %{target} reference-hook)))
 
 (executable
@@ -1974,7 +1974,7 @@
   (run %{exe:shell_runtime_scope_test.bc}))))
 (rule
  (targets kernel_envelope_production.ml)
- (deps ../kernel.ml extract-envelope-bindings.py ocaml_kernel_route_logs_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-envelope-bindings.py ocaml_kernel_route_logs_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-envelope-bindings.py} %{dep:../kernel.ml}
               %{dep:ocaml_kernel_route_logs_original.txt} %{targets})))
 
@@ -2061,7 +2061,7 @@
 
 (rule
  (targets shell_clock_bindings.ml)
- (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-clock-bindings.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-clock-bindings.py)
  (action (run python3 %{dep:extract-clock-bindings.py} %{dep:../shell.ml} %{targets})))
 
 (executable
@@ -2132,7 +2132,7 @@
 
 (rule
  (targets kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)
- (deps ../kernel.ml extract-flow-bindings.py descriptor_readiness_projection.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-flow-bindings.py descriptor_readiness_projection.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
  (action (run python3 %{dep:extract-flow-bindings.py} %{dep:../kernel.ml}
   kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)))
 
@@ -2150,7 +2150,7 @@
 
 (rule
  (targets production_object_io_binding.ml)
- (deps ../kernel.ml extract-object-io-bindings.py ocaml_kernel_io_effect_provider_original.txt ocaml_kernel_io_root_original.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-object-io-bindings.py ocaml_kernel_io_effect_provider_original.txt ocaml_kernel_io_root_original.txt)
  (action (run python3 %{dep:extract-object-io-bindings.py} %{dep:../kernel.ml}
               %{dep:ocaml_kernel_io_effect_provider_original.txt} %{targets})))
 
@@ -2204,24 +2204,24 @@
   (progn (cat shell_scope_prefix.ml) (cat ../shell.ml)))))
 (rule
  (targets shell_lines_production_bindings.ml)
- (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-lines-bindings.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-lines-bindings.py)
  (action (run python3 %{dep:extract-lines-bindings.py} %{dep:../shell.ml} %{targets})))
 (rule
  (targets shell_lines_complete_reference.ml)
- (deps ocaml_shell_lines_complete_original.txt extract-lines-complete.py)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_lines_complete_original.txt extract-lines-complete.py)
  (action (run python3 %{dep:extract-lines-complete.py} %{dep:ocaml_shell_lines_complete_original.txt} %{targets})))
 (rule
  (targets shell_lines_complete_production.ml)
- (deps ../shell.ml extract-lines-complete.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-lines-complete.py)
  (action (run python3 %{dep:extract-lines-complete.py} %{dep:../shell.ml} %{targets})))
 
 (rule
  (targets shell_lines_plain_reference.ml)
- (deps ocaml_shell_lines_complete_original.txt extract-lines-plain.py)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_lines_complete_original.txt extract-lines-plain.py)
  (action (run python3 %{dep:extract-lines-plain.py} %{dep:ocaml_shell_lines_complete_original.txt} %{targets})))
 (rule
  (targets shell_lines_plain_production.ml)
- (deps ../shell.ml extract-lines-plain.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-lines-plain.py)
  (action (run python3 %{dep:extract-lines-plain.py} %{dep:../shell.ml} %{targets})))
 
 (library
@@ -2281,7 +2281,7 @@
 
 (rule
  (targets production_command_envelope_binding.ml)
- (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-command-envelope-bindings.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-command-envelope-bindings.py)
  (action (run python3 %{dep:extract-command-envelope-bindings.py} %{dep:../shell.ml} %{targets})))
 
 (executable
@@ -2298,11 +2298,11 @@
 
 (rule
  (target ocaml_textutil_frontend_reference.ml)
- (deps extract-textutil-frontend.py ocaml_textutil_frontend_original.ml)
+ (deps markerless_projection.py markerless-regions.json extract-textutil-frontend.py ocaml_textutil_frontend_original.ml)
  (action (run python3 %{dep:extract-textutil-frontend.py} %{dep:ocaml_textutil_frontend_original.ml} %{target})))
 (rule
  (target textutil_frontend_production.ml)
- (deps extract-textutil-frontend.py ../textutil.ml)
+ (deps markerless_projection.py markerless-regions.json extract-textutil-frontend.py ../textutil.ml)
  (action (run python3 %{dep:extract-textutil-frontend.py} %{dep:../textutil.ml} %{target})))
 (executable
  (name textutil_frontend_test)
@@ -2320,11 +2320,11 @@
 
 (rule
  (target ocaml_textutil_frontend_plain.ml)
- (deps extract-textutil-frontend.py ocaml_textutil_frontend_original.ml textutil_frontend_scope_tail.txt)
+ (deps markerless_projection.py markerless-regions.json extract-textutil-frontend.py ocaml_textutil_frontend_original.ml textutil_frontend_scope_tail.txt)
  (action (run python3 %{dep:extract-textutil-frontend.py} %{dep:ocaml_textutil_frontend_original.ml} %{target} --plain %{dep:textutil_frontend_scope_tail.txt})))
 (rule
  (target textutil_frontend_plain.ml)
- (deps extract-textutil-frontend.py ../textutil.ml textutil_frontend_scope_tail.txt)
+ (deps markerless_projection.py markerless-regions.json extract-textutil-frontend.py ../textutil.ml textutil_frontend_scope_tail.txt)
  (action (run python3 %{dep:extract-textutil-frontend.py} %{dep:../textutil.ml} %{target} --plain %{dep:textutil_frontend_scope_tail.txt})))
 
 (rule
@@ -2345,11 +2345,11 @@
 
 (rule
  (target shell_interpreter_original_callbacks.ml)
- (deps ocaml_shell_interpreter_reference.ml extract-interpreter-callbacks.py)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_interpreter_reference.ml extract-interpreter-callbacks.py)
  (action (run python3 %{dep:extract-interpreter-callbacks.py} %{dep:ocaml_shell_interpreter_reference.ml} %{target} Ocaml_shell_interpreter_reference)))
 (rule
  (target shell_interpreter_production_callbacks.ml)
- (deps shell_interpreter_production.ml extract-interpreter-callbacks.py parsed_callbacks_projection.py command_dispatch_projection.py)
+ (deps markerless_projection.py markerless-regions.json shell_interpreter_production.ml extract-interpreter-callbacks.py parsed_callbacks_projection.py command_dispatch_projection.py)
  (action (run python3 %{dep:extract-interpreter-callbacks.py} %{dep:shell_interpreter_production.ml} %{target} Shell_interpreter_production)))
 
 (executable
@@ -2366,16 +2366,16 @@
 
 (rule
  (targets production_compat_argument_binding.ml)
- (deps command_dispatch_projection.py ../shell.ml extract-compat-argument-bindings.py)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml command_dispatch_projection.py ../shell.ml extract-compat-argument-bindings.py)
  (action (run python3 %{dep:extract-compat-argument-bindings.py} %{dep:../shell.ml} %{targets})))
 
 (rule
  (target ocaml_textutil_diff_native_hook.ml)
- (deps extract-diff-native.py ocaml_textutil_diff_native_original.ml)
+ (deps markerless_projection.py markerless-regions.json extract-diff-native.py ocaml_textutil_diff_native_original.ml)
  (action (run python3 %{dep:extract-diff-native.py} %{dep:ocaml_textutil_diff_native_original.ml} %{target})))
 (rule
  (target textutil_diff_native_hook.ml)
- (deps extract-diff-native.py textutil_diff_command_adapter.ml ../textutil_diff_command.ml)
+ (deps markerless_projection.py markerless-regions.json extract-diff-native.py textutil_diff_command_adapter.ml ../textutil_diff_command.ml)
  (action (run python3 %{dep:extract-diff-native.py} %{dep:textutil_diff_command_adapter.ml} %{target} %{dep:../textutil_diff_command.ml})))
 (executable
  (name textutil_diff_native_test)
@@ -2530,7 +2530,7 @@
 (rule
  (targets production_events_binding.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-events-bindings.py ocaml_kernel_event_providers_original.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-events-bindings.py ocaml_kernel_event_providers_original.txt)
  (action (run python3 %{dep:extract-events-bindings.py} %{dep:../kernel.ml}
    %{dep:ocaml_kernel_event_providers_original.txt} %{targets})))
 
@@ -2562,7 +2562,7 @@
 
 (rule
  (target kernel_objects_factory.ml)
- (deps ../kernel.ml extract-object-factory.py early_root_projection.py)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-object-factory.py early_root_projection.py)
  (action (run python3 %{dep:extract-object-factory.py} %{dep:../kernel.ml} %{target})))
 
 (executable
@@ -3050,12 +3050,12 @@
 
 (rule
  (target kernel_routing_root_production.ml)
- (deps ../kernel.ml extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-routing.py} %{dep:../kernel.ml}
   %{dep:kernel_routing_root_prefix.txt} %{dep:kernel_routing_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_routing_root_frozen.ml)
- (deps ocaml_kernel_routing_root_original.txt extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_routing_root_original.txt extract-kernel-routing.py kernel_routing_root_prefix.txt kernel_routing_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-routing.py} %{dep:ocaml_kernel_routing_root_original.txt}
   %{dep:kernel_routing_root_prefix.txt} %{dep:kernel_routing_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3072,12 +3072,12 @@
 
 (rule
  (target kernel_runtime_root_production.ml)
- (deps ../kernel.ml extract-kernel-runtime.py kernel_runtime_root_prefix.txt kernel_runtime_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-runtime.py kernel_runtime_root_prefix.txt kernel_runtime_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-runtime.py} %{dep:../kernel.ml}
   %{dep:kernel_runtime_root_prefix.txt} %{dep:kernel_runtime_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_runtime_root_frozen.ml)
- (deps ocaml_kernel_runtime_root_original.txt extract-kernel-runtime.py kernel_runtime_root_prefix.txt kernel_runtime_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_runtime_root_original.txt extract-kernel-runtime.py kernel_runtime_root_prefix.txt kernel_runtime_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-runtime.py} %{dep:ocaml_kernel_runtime_root_original.txt}
   %{dep:kernel_runtime_root_prefix.txt} %{dep:kernel_runtime_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3094,12 +3094,12 @@
 
 (rule
  (target kernel_program_root_production.ml)
- (deps ../kernel.ml extract-kernel-program.py kernel_program_root_prefix.txt kernel_program_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-program.py kernel_program_root_prefix.txt kernel_program_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-program.py} %{dep:../kernel.ml}
   %{dep:kernel_program_root_prefix.txt} %{dep:kernel_program_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_program_root_frozen.ml)
- (deps ocaml_kernel_program_root_original.txt extract-kernel-program.py kernel_program_root_prefix.txt kernel_program_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_program_root_original.txt extract-kernel-program.py kernel_program_root_prefix.txt kernel_program_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-program.py} %{dep:ocaml_kernel_program_root_original.txt}
   %{dep:kernel_program_root_prefix.txt} %{dep:kernel_program_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3116,12 +3116,12 @@
 
 (rule
  (target kernel_exec_clone_root_production.ml)
- (deps ../kernel.ml extract-kernel-exec-clone.py kernel_exec_clone_root_prefix.txt kernel_exec_clone_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-exec-clone.py kernel_exec_clone_root_prefix.txt kernel_exec_clone_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-exec-clone.py} %{dep:../kernel.ml}
   %{dep:kernel_exec_clone_root_prefix.txt} %{dep:kernel_exec_clone_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_exec_clone_root_frozen.ml)
- (deps ocaml_kernel_exec_clone_root_original.txt extract-kernel-exec-clone.py kernel_exec_clone_root_prefix.txt kernel_exec_clone_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_exec_clone_root_original.txt extract-kernel-exec-clone.py kernel_exec_clone_root_prefix.txt kernel_exec_clone_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-exec-clone.py} %{dep:ocaml_kernel_exec_clone_root_original.txt}
   %{dep:kernel_exec_clone_root_prefix.txt} %{dep:kernel_exec_clone_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3138,12 +3138,12 @@
 
 (rule
  (target kernel_io_root_production.ml)
- (deps ../kernel.ml extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-io.py} %{dep:../kernel.ml}
   %{dep:kernel_io_root_prefix.txt} %{dep:kernel_io_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_io_root_frozen.ml)
- (deps ocaml_kernel_io_root_original.txt extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_io_root_original.txt extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-io.py} %{dep:ocaml_kernel_io_root_original.txt}
   %{dep:kernel_io_root_prefix.txt} %{dep:kernel_io_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3160,12 +3160,12 @@
 
 (rule
  (target shell_state_root_production.ml)
- (deps ../shell.ml extract-shell-state.py shell_state_root_prefix.txt shell_state_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-state.py shell_state_root_prefix.txt shell_state_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-state.py} %{dep:../shell.ml}
   %{dep:shell_state_root_prefix.txt} %{dep:shell_state_root_suffix.txt} %{target} current)))
 (rule
  (target shell_state_root_frozen.ml)
- (deps ocaml_shell_state_root_original.txt extract-shell-state.py shell_state_root_prefix.txt shell_state_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_state_root_original.txt extract-shell-state.py shell_state_root_prefix.txt shell_state_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-state.py} %{dep:ocaml_shell_state_root_original.txt}
   %{dep:shell_state_root_prefix.txt} %{dep:shell_state_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3182,12 +3182,12 @@
 
 (rule
  (target kernel_image_mapping_root_production.ml)
- (deps ../kernel.ml extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-image-mapping.py} %{dep:../kernel.ml}
   %{dep:kernel_image_mapping_root_prefix.txt} %{dep:kernel_image_mapping_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_image_mapping_root_frozen.ml)
- (deps ocaml_kernel_image_mapping_root_original.txt extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_image_mapping_root_original.txt extract-kernel-image-mapping.py kernel_image_mapping_root_prefix.txt kernel_image_mapping_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-image-mapping.py} %{dep:ocaml_kernel_image_mapping_root_original.txt}
   %{dep:kernel_image_mapping_root_prefix.txt} %{dep:kernel_image_mapping_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3204,12 +3204,12 @@
 
 (rule
  (target shell_scope_root_production.ml)
- (deps ../shell.ml extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-scope-root.py} %{dep:../shell.ml}
   %{dep:shell_scope_root_prefix.txt} %{dep:shell_scope_root_suffix.txt} %{target} current)))
 (rule
  (target shell_scope_root_frozen.ml)
- (deps ocaml_shell_scope_root_original.txt extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_scope_root_original.txt extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-scope-root.py} %{dep:ocaml_shell_scope_root_original.txt}
   %{dep:shell_scope_root_prefix.txt} %{dep:shell_scope_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3226,12 +3226,12 @@
 
 (rule
  (target kernel_lifecycle_root_production.ml)
- (deps ../kernel.ml extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-lifecycle-root.py} %{dep:../kernel.ml}
   %{dep:kernel_lifecycle_root_prefix.txt} %{dep:kernel_lifecycle_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_lifecycle_root_frozen.ml)
- (deps ocaml_kernel_lifecycle_root_original.txt extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_lifecycle_root_original.txt extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-lifecycle-root.py} %{dep:ocaml_kernel_lifecycle_root_original.txt}
   %{dep:kernel_lifecycle_root_prefix.txt} %{dep:kernel_lifecycle_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3248,12 +3248,12 @@
 
 (rule
  (target shell_scanner_root_production.ml)
- (deps ../shell.ml extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-scanner-root.py} %{dep:../shell.ml}
   %{dep:shell_scanner_root_prefix.txt} %{dep:shell_scanner_root_suffix.txt} %{target} current)))
 (rule
  (target shell_scanner_root_frozen.ml)
- (deps ocaml_shell_scanner_root_original.txt extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_scanner_root_original.txt extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-scanner-root.py} %{dep:ocaml_shell_scanner_root_original.txt}
   %{dep:shell_scanner_root_prefix.txt} %{dep:shell_scanner_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3270,12 +3270,12 @@
 
 (rule
  (target kernel_syscall_effects_root_production.ml)
- (deps ../kernel.ml extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-syscall-effects-root.py} %{dep:../kernel.ml}
   %{dep:kernel_syscall_effects_root_prefix.txt} %{dep:kernel_syscall_effects_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_syscall_effects_root_frozen.ml)
- (deps ocaml_kernel_syscall_effects_root_original.txt extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_syscall_effects_root_original.txt extract-kernel-syscall-effects-root.py kernel_syscall_effects_root_prefix.txt kernel_syscall_effects_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-syscall-effects-root.py} %{dep:ocaml_kernel_syscall_effects_root_original.txt}
   %{dep:kernel_syscall_effects_root_prefix.txt} %{dep:kernel_syscall_effects_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3292,12 +3292,12 @@
 
 (rule
  (target shell_command_runtime_root_production.ml)
- (deps ../shell.ml extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-command-runtime-root.py} %{dep:../shell.ml}
   %{dep:shell_command_runtime_root_prefix.txt} %{dep:shell_command_runtime_root_suffix.txt} %{target} current)))
 (rule
  (target shell_command_runtime_root_frozen.ml)
- (deps ocaml_shell_command_runtime_root_original.txt extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_command_runtime_root_original.txt extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-command-runtime-root.py} %{dep:ocaml_shell_command_runtime_root_original.txt}
   %{dep:shell_command_runtime_root_prefix.txt} %{dep:shell_command_runtime_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3314,12 +3314,12 @@
 
 (rule
  (target kernel_descriptor_readiness_root_production.ml)
- (deps ../kernel.ml extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-descriptor-readiness-root.py} %{dep:../kernel.ml}
   %{dep:kernel_descriptor_readiness_root_prefix.txt} %{dep:kernel_descriptor_readiness_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_descriptor_readiness_root_frozen.ml)
- (deps ocaml_kernel_descriptor_readiness_root_original.txt extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_descriptor_readiness_root_original.txt extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-descriptor-readiness-root.py} %{dep:ocaml_kernel_descriptor_readiness_root_original.txt}
   %{dep:kernel_descriptor_readiness_root_prefix.txt} %{dep:kernel_descriptor_readiness_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3336,12 +3336,12 @@
 
 (rule
  (target shell_filesystem_root_production.ml)
- (deps ../shell.ml extract-shell-filesystem-root.py shell_filesystem_root_prefix.txt shell_filesystem_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-filesystem-root.py shell_filesystem_root_prefix.txt shell_filesystem_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-filesystem-root.py} %{dep:../shell.ml}
   %{dep:shell_filesystem_root_prefix.txt} %{dep:shell_filesystem_root_suffix.txt} %{target} current)))
 (rule
  (target shell_filesystem_root_frozen.ml)
- (deps ocaml_shell_filesystem_root_original.txt extract-shell-filesystem-root.py shell_filesystem_root_prefix.txt shell_filesystem_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_filesystem_root_original.txt extract-shell-filesystem-root.py shell_filesystem_root_prefix.txt shell_filesystem_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-filesystem-root.py} %{dep:ocaml_shell_filesystem_root_original.txt}
   %{dep:shell_filesystem_root_prefix.txt} %{dep:shell_filesystem_root_suffix.txt} %{target} frozen)))
 
@@ -3360,12 +3360,12 @@
 
 (rule
  (target kernel_filesystem_root_production.ml)
- (deps ../kernel.ml extract-kernel-filesystem-root.py kernel_filesystem_root_prefix.txt kernel_filesystem_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-filesystem-root.py kernel_filesystem_root_prefix.txt kernel_filesystem_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-filesystem-root.py} %{dep:../kernel.ml}
   %{dep:kernel_filesystem_root_prefix.txt} %{dep:kernel_filesystem_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_filesystem_root_frozen.ml)
- (deps ocaml_kernel_filesystem_root_original.txt extract-kernel-filesystem-root.py kernel_filesystem_root_prefix.txt kernel_filesystem_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_filesystem_root_original.txt extract-kernel-filesystem-root.py kernel_filesystem_root_prefix.txt kernel_filesystem_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-filesystem-root.py} %{dep:ocaml_kernel_filesystem_root_original.txt}
   %{dep:kernel_filesystem_root_prefix.txt} %{dep:kernel_filesystem_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3382,12 +3382,12 @@
 
 (rule
  (target kernel_early_root_production.ml)
- (deps ../kernel.ml extract-kernel-early-root.py kernel_early_root_prefix.txt kernel_early_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-early-root.py kernel_early_root_prefix.txt kernel_early_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-early-root.py} %{dep:../kernel.ml}
   %{dep:kernel_early_root_prefix.txt} %{dep:kernel_early_root_suffix.txt} %{target} current)))
 (rule
  (target kernel_early_root_frozen.ml)
- (deps ocaml_kernel_early_root_original.txt extract-kernel-early-root.py kernel_early_root_prefix.txt kernel_early_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_early_root_original.txt extract-kernel-early-root.py kernel_early_root_prefix.txt kernel_early_root_suffix.txt)
  (action (run python3 %{dep:extract-kernel-early-root.py} %{dep:ocaml_kernel_early_root_original.txt}
   %{dep:kernel_early_root_prefix.txt} %{dep:kernel_early_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3404,12 +3404,12 @@
 
 (rule
  (target shell_arithmetic_root_production.ml)
- (deps ../shell.ml extract-shell-arithmetic-root.py shell_arithmetic_root_prefix.txt shell_arithmetic_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-arithmetic-root.py shell_arithmetic_root_prefix.txt shell_arithmetic_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-arithmetic-root.py} %{dep:../shell.ml}
   %{dep:shell_arithmetic_root_prefix.txt} %{dep:shell_arithmetic_root_suffix.txt} %{target} current)))
 (rule
  (target shell_arithmetic_root_frozen.ml)
- (deps ocaml_shell_arithmetic_root_original.txt extract-shell-arithmetic-root.py shell_arithmetic_root_prefix.txt shell_arithmetic_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_arithmetic_root_original.txt extract-shell-arithmetic-root.py shell_arithmetic_root_prefix.txt shell_arithmetic_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-arithmetic-root.py} %{dep:ocaml_shell_arithmetic_root_original.txt}
   %{dep:shell_arithmetic_root_prefix.txt} %{dep:shell_arithmetic_root_suffix.txt} %{target} frozen)))
 
@@ -3428,11 +3428,11 @@
 
 (rule
  (target kernel_execution_bootstrap_production.ml)
- (deps extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ../kernel.ml)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ../kernel.ml)
  (action (run python3 %{dep:extract-kernel-execution-bootstrap.py} --kernel %{dep:../kernel.ml} --prefix %{dep:kernel_execution_bootstrap_prefix.txt} --base %{dep:kernel_process_live_frozen_prefix.ml} --observers %{dep:kernel_execution_bootstrap_observers.txt} --middle %{dep:kernel_execution_bootstrap_middle.txt} --late %{dep:kernel_execution_bootstrap_late.txt} --suffix %{dep:kernel_execution_bootstrap_suffix.txt} --output %{target})))
 (rule
  (target kernel_execution_bootstrap_frozen.ml)
- (deps extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ocaml_kernel_execution_bootstrap_original.txt ocaml_kernel_dump_bootstrap_original.txt ocaml_kernel_startup_bootstrap_original.txt)
+ (deps markerless_projection.py markerless-regions.json extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ocaml_kernel_execution_bootstrap_original.txt ocaml_kernel_dump_bootstrap_original.txt ocaml_kernel_startup_bootstrap_original.txt)
  (action (run python3 %{dep:extract-kernel-execution-bootstrap.py} --originals %{dep:ocaml_kernel_execution_bootstrap_original.txt} %{dep:ocaml_kernel_dump_bootstrap_original.txt} %{dep:ocaml_kernel_startup_bootstrap_original.txt} --prefix %{dep:kernel_execution_bootstrap_prefix.txt} --base %{dep:kernel_process_live_frozen_prefix.ml} --observers %{dep:kernel_execution_bootstrap_observers.txt} --middle %{dep:kernel_execution_bootstrap_middle.txt} --late %{dep:kernel_execution_bootstrap_late.txt} --suffix %{dep:kernel_execution_bootstrap_suffix.txt} --output %{target})))
 (executable
  (name kernel_execution_bootstrap_test)
@@ -3448,12 +3448,12 @@
 
 (rule
  (target shell_predicate_root_production.ml)
- (deps ../shell.ml extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-predicate-root.py} %{dep:../shell.ml}
   %{dep:shell_predicate_root_prefix.txt} %{dep:shell_predicate_root_suffix.txt} %{target} current)))
 (rule
  (target shell_predicate_root_frozen.ml)
- (deps ocaml_shell_predicate_root_original.txt extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_predicate_root_original.txt extract-shell-predicate-root.py shell_predicate_root_prefix.txt shell_predicate_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-predicate-root.py} %{dep:ocaml_shell_predicate_root_original.txt}
   %{dep:shell_predicate_root_prefix.txt} %{dep:shell_predicate_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3470,12 +3470,12 @@
 
 (rule
  (target shell_entry_root_production.ml)
- (deps ../shell.ml extract-shell-entry-root.py shell_entry_root_prefix.txt shell_entry_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-entry-root.py shell_entry_root_prefix.txt shell_entry_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-entry-root.py} %{dep:../shell.ml}
   %{dep:shell_entry_root_prefix.txt} %{dep:shell_entry_root_suffix.txt} %{target} current)))
 (rule
  (target shell_entry_root_frozen.ml)
- (deps ocaml_shell_entry_root_original.txt extract-shell-entry-root.py shell_entry_root_prefix.txt shell_entry_root_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_entry_root_original.txt extract-shell-entry-root.py shell_entry_root_prefix.txt shell_entry_root_suffix.txt)
  (action (run python3 %{dep:extract-shell-entry-root.py} %{dep:ocaml_shell_entry_root_original.txt}
   %{dep:shell_entry_root_prefix.txt} %{dep:shell_entry_root_suffix.txt} %{target} frozen)))
 (executable
@@ -3492,12 +3492,12 @@
 
 (rule
  (target kernel_module_aliases_production.ml)
- (deps ../kernel.ml ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
  (action (run python3 %{dep:extract-kernel-module-aliases.py} %{dep:../kernel.ml}
   %{dep:ocaml_kernel_module_aliases_original.json} %{target} current)))
 (rule
  (target kernel_module_aliases_frozen.ml)
- (deps ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
  (action (run python3 %{dep:extract-kernel-module-aliases.py} %{dep:ocaml_kernel_module_aliases_original.json}
   %{dep:ocaml_kernel_module_aliases_original.json} %{target} frozen)))
 (executable
@@ -3514,12 +3514,12 @@
 
 (rule
  (target public_storage_types_production.ml)
- (deps ../shell.ml ../kernel.ml public_storage_types_suffix.txt extract-public-storage-types.py)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../shell.ml.soma-parts.toml ../shell.ml ../kernel.ml public_storage_types_suffix.txt extract-public-storage-types.py)
  (action (run python3 %{dep:extract-public-storage-types.py} %{dep:../shell.ml} %{dep:../kernel.ml}
   %{dep:public_storage_types_suffix.txt} %{target} current)))
 (rule
  (target public_storage_types_frozen.ml)
- (deps ocaml_shell_storage_types_original.txt ocaml_kernel_image_type_original.txt public_storage_types_suffix.txt extract-public-storage-types.py)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_storage_types_original.txt ocaml_kernel_image_type_original.txt public_storage_types_suffix.txt extract-public-storage-types.py)
  (action (run python3 %{dep:extract-public-storage-types.py} %{dep:ocaml_shell_storage_types_original.txt} %{dep:ocaml_kernel_image_type_original.txt}
   %{dep:public_storage_types_suffix.txt} %{target} frozen)))
 (executable
@@ -3536,12 +3536,12 @@
 
 (rule
  (target shell_dispatch_helpers_production.ml)
- (deps ../shell.ml extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
  (action (run python3 %{dep:extract-shell-dispatch-helpers.py} %{dep:../shell.ml}
   %{dep:shell_dispatch_helpers_prefix.txt} %{dep:shell_dispatch_helpers_suffix.txt} %{target} current)))
 (rule
  (target shell_dispatch_helpers_frozen.ml)
- (deps ocaml_shell_dispatch_helpers_original.txt extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_dispatch_helpers_original.txt extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
  (action (run python3 %{dep:extract-shell-dispatch-helpers.py} %{dep:ocaml_shell_dispatch_helpers_original.txt}
   %{dep:shell_dispatch_helpers_prefix.txt} %{dep:shell_dispatch_helpers_suffix.txt} %{target} frozen)))
 (executable
@@ -3558,12 +3558,12 @@
 
 (rule
  (target shell_output_bindings_production.ml)
- (deps ../shell.ml extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
  (action (run python3 %{dep:extract-shell-output-bindings.py} %{dep:../shell.ml}
   %{dep:shell_output_bindings_prefix.txt} %{dep:shell_output_bindings_suffix.txt} %{target} current)))
 (rule
  (target shell_output_bindings_frozen.ml)
- (deps ocaml_shell_output_bindings_original.json extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_output_bindings_original.json extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
  (action (run python3 %{dep:extract-shell-output-bindings.py} %{dep:ocaml_shell_output_bindings_original.json}
   %{dep:shell_output_bindings_prefix.txt} %{dep:shell_output_bindings_suffix.txt} %{target} frozen)))
 (executable
@@ -3580,12 +3580,12 @@
 
 (rule
  (target shell_header_production.ml)
- (deps ../shell.ml extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
  (action (run python3 %{dep:extract-shell-header.py} %{dep:../shell.ml}
   %{dep:shell_header_prefix.txt} %{dep:shell_header_suffix.txt} %{target} current)))
 (rule
  (target shell_header_frozen.ml)
- (deps ocaml_shell_header_original.txt extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_shell_header_original.txt extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
  (action (run python3 %{dep:extract-shell-header.py} %{dep:ocaml_shell_header_original.txt}
   %{dep:shell_header_prefix.txt} %{dep:shell_header_suffix.txt} %{target} frozen)))
 (executable
@@ -3602,12 +3602,12 @@
 
 (rule
  (target kernel_public_bindings_production.ml)
- (deps ../kernel.ml extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
  (action (run python3 %{dep:extract-kernel-public-bindings.py} %{dep:../kernel.ml}
   %{dep:kernel_public_bindings_prefix.txt} %{dep:kernel_public_bindings_suffix.txt} %{target} current)))
 (rule
  (target kernel_public_bindings_frozen.ml)
- (deps ocaml_kernel_public_bindings_original.json extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_public_bindings_original.json extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
  (action (run python3 %{dep:extract-kernel-public-bindings.py} %{dep:ocaml_kernel_public_bindings_original.json}
   %{dep:kernel_public_bindings_prefix.txt} %{dep:kernel_public_bindings_suffix.txt} %{target} frozen)))
 (executable
@@ -3624,12 +3624,12 @@
 
 (rule
  (target kernel_logger_production.ml)
- (deps ../kernel.ml extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ../kernel.ml.soma-parts.toml ../kernel.ml extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
  (action (run python3 %{dep:extract-kernel-logger.py} %{dep:../kernel.ml}
   %{dep:kernel_logger_prefix.txt} %{dep:kernel_logger_suffix.txt} %{target} current)))
 (rule
  (target kernel_logger_frozen.ml)
- (deps ocaml_kernel_logger_original.txt extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
+ (deps markerless_projection.py markerless-regions.json ocaml_kernel_logger_original.txt extract-kernel-logger.py kernel_logger_prefix.txt kernel_logger_suffix.txt)
  (action (run python3 %{dep:extract-kernel-logger.py} %{dep:ocaml_kernel_logger_original.txt}
   %{dep:kernel_logger_prefix.txt} %{dep:kernel_logger_suffix.txt} %{target} frozen)))
 (executable

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Exercise the production checked providers with the original instrumented leaves."""
+import markerless_projection
 from pathlib import Path
 import sys
 from syscall_effects_projection import boxed_source
 
-source = Path(sys.argv[1]).read_text()
+source = markerless_projection.read_source(Path(sys.argv[1]))
 guards=boxed_source(source,"logging")
 start = guards.index("let syscall_path_log ")
 stop = guards.index("(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)", start) if "(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)" in guards else (guards.index("let syscall_routes", start) if "let syscall_routes" in guards else len(guards))
 assert "Kernel_runtime_logging.log_path Log.info" in guards[start:stop]
 assert "Kernel_runtime_logging.log_unsupported Log.warn" in guards[start:stop]
-loggers = Path(sys.argv[2]).read_text()
+loggers = markerless_projection.read_source(Path(sys.argv[2]))
 Path(sys.argv[3]).write_text('''open Kernel_envelope_native
 module Support = Kernel_syscall_support
 

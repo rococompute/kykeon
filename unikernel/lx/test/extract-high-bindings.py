@@ -2,12 +2,13 @@
 """Exercise checked high-memory entries with the original instrumented model.
 Concrete root composition is covered separately by kernel_memory_root_test.
 """
+import markerless_projection
 from pathlib import Path
 import sys
 
-source = Path(sys.argv[1]).read_text()
+source = markerless_projection.read_source(Path(sys.argv[1]))
 from high_entry_projection import entries
-current_entries = entries(source, Path(sys.argv[4]).read_text())
+current_entries = entries(source, markerless_projection.read_source(Path(sys.argv[4])))
 prefix = """module O = Ocaml_kernel_high_init_reference
 open O
 module Process = O.Process
@@ -17,5 +18,5 @@ module Mem = O.Mem
 module Hashtbl = O.Hashtbl
 
 """
-assembly = Path(sys.argv[2]).read_text()
+assembly = markerless_projection.read_source(Path(sys.argv[2]))
 Path(sys.argv[3]).write_text(prefix + assembly + current_entries)

@@ -2,16 +2,22 @@
 
 Current production declarations originate in whole Soma compiler artifacts;
 the strict Source/whole-product audit passes with no tracked production adapters.
-Python still assembles several units from those artifacts. This remaining build
-orchestration is distinct from the Python OCaml synthesis described in the older
-migration milestones below.
+Assembly ordering is now declared in Soma build/unit configuration and executed
+by Soma's typed native build tools. Python remains the proof/assumption/origin
+gate, whole-file transport and independent read-only audit; it no longer orders
+or concatenates runtime OCaml pieces in the production generator/renderers.
 
 Guest now uses [`guest.build.toml`](guest.build.toml): Soma's native
 `soma project build` checks/extracts its dependency and assembles the complete
 `guest.ml` from ordered type, module and value artifacts. Python copies this
-single product, retaining its existing proof/assumption/provenance gate. The
-native recipe produces byte-identical Guest code. See
+single product, retaining its existing proof/assumption/provenance gate. Workspace,
+Regex, Search, Cmd, Tty and Vfs now use the same mechanism; Block, Glob, Mem,
+Stubs, Findx, Sed and Textutil use native whole-product composition recipes.
+Kernel and Shell use `soma-units.toml`, without region-comment markers.
+The native recipes produce byte-identical public products. See
 [native build validation](../docs/VALIDATION-2026-11-27-NATIVE-PROJECT-BUILD.md).
+The complete ordering migration is recorded in
+[native unit ordering validation](../docs/VALIDATION-2026-11-27-NATIVE-UNIT-ORDERING.md).
 
 The following milestones describe intermediate migration states; the strict
 audit, rather than an earlier milestone's remaining-work list, is authoritative.

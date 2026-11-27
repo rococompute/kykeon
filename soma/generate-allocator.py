@@ -16,6 +16,7 @@ import shutil
 import shlex
 import subprocess
 import tempfile
+import tomllib
 
 _origin_spec = importlib.util.spec_from_file_location('kykeon_artifact_origin', Path(__file__).with_name('artifact_origin.py'))
 artifact_origin = importlib.util.module_from_spec(_origin_spec)
@@ -3587,6 +3588,97 @@ PUBLIC_RECORD_VIEWS = {
 }
 
 
+# Native Soma owns each complete facade recipe; this map only routes entry points.
+NATIVE_PROJECTS = {
+    "guest_public_facade": ("guest.build.toml", "guest_source", "guest.ml"),
+    "workspace_public_facade": ("workspace.build.toml", "source", "workspace.ml"),
+    "regex_public_facade": ("regex.build.toml", "source", "regex.ml"),
+    "search_public_facade": ("search.build.toml", "source", "search.ml"),
+    "cmd_public_facade": ("cmd.build.toml", "source", "cmd.ml"),
+    "tty_public_facade": ("tty.build.toml", "source", "tty.ml"),
+    "vfs_public_facade": ("vfs.build.toml", "source", "vfs.ml"),
+}
+for _module, (_config, _, _) in NATIVE_PROJECTS.items():
+    if _config not in FOREIGN_SOURCES[_module]:
+        FOREIGN_SOURCES[_module] += (_config,)
+
+NATIVE_COMPOSITIONS = {
+    "blk_public", "mem_public", "stubs_public", "glob_public",
+    "findx_root_runtime", "sed_root_runtime", "textutil_root_runtime",
+}
+for _module in NATIVE_COMPOSITIONS:
+    FOREIGN_SOURCES[_module] += (_module + '.compose.toml',)
+
+
+def compose_products(work, native, destination, module, unit, inputs, names):
+    """Publish through Soma; Python only copies complete inputs and origin data.
+
+    The ordered receipt is produced by Soma, not reconstructed from dict order.
+    Keep original compiler/receipt origin edges for independent recursive audits.
+    """
+    artifact_origin.publication_origins(inputs)
+    config = work / (module + '.compose.toml')
+    sources = {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in names}
+    inventory = {}
+    for alias, data in inputs.items():
+        if len(data.origins) != 1 or data.origins[0]['kind'] not in {'compiler', 'receipt'}:
+            raise ValueError('native composition requires a complete compiler/receipt input: ' + alias)
+        origin = data.origins[0]
+        if origin['kind'] == 'compiler':
+            source = native / origin['artifact']
+        else:
+            source = work / 'composition-inputs' / alias / origin['product']
+            source.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(destination / origin['product'], source)
+            receipt_path = ROOT / 'build' / ('soma-' + origin['owner'] + '.json')
+            receipt = json.loads(receipt_path.read_text())
+            # Capture the whole dependency closure already checked by the gate.
+            for name, digest in receipt['source'].items():
+                copied = source.parent / 'source' / name
+                copied.parent.mkdir(exist_ok=True)
+                shutil.copyfile(ROOT / 'soma' / name, copied)
+                sources[str(copied.relative_to(work))] = digest
+            copied = source.parent / 'receipt.json'
+            shutil.copyfile(receipt_path, copied)
+            sources[str(copied.relative_to(work))] = hashlib.sha256(copied.read_bytes()).hexdigest()
+        if source.read_bytes() != data:
+            raise ValueError('native composition input changed: ' + alias)
+        inventory[alias] = {'owner': origin['owner'], 'path': str(source.relative_to(work)),
+                            'sha256': hashlib.sha256(data).hexdigest()}
+    config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
+    lines = ['format = 1', 'config-sha256 = ' + json.dumps(config_hash), '[sources]']
+    lines += [json.dumps(path) + ' = ' + json.dumps(digest) for path, digest in sorted(sources.items())]
+    for alias, product in inventory.items():
+        lines.append('[products.' + json.dumps(alias) + ']')
+        lines += [key + ' = ' + json.dumps(value) for key, value in product.items()]
+    manifest = native / 'composition-inputs.toml'
+    manifest.write_text('\n'.join(lines) + '\n')
+    subprocess.run([compiler(), 'project', 'assemble', '--config', str(config),
+                    '--inventory', str(manifest), '--unit', unit], cwd=work, check=True)
+    recipe = tomllib.loads(config.read_text())['units'][unit]
+    output = (work / recipe['output']).read_bytes()
+    ordered = tomllib.loads((native / (unit + '.composition.toml')).read_text())
+    if (ordered['config-sha256'] != config_hash or ordered['inventory-sha256'] != hashlib.sha256(manifest.read_bytes()).hexdigest()
+            or ordered['sha256'] != hashlib.sha256(output).hexdigest()):
+        raise ValueError('native composition receipt differs')
+    origins, cursor = [], 0
+    for part in ordered['parts']:
+        if 'whitespace' in part:
+            data = artifact_origin.Product.whitespace(part['whitespace'].encode())
+        else:
+            data = inputs[part['product']]
+            if (part['owner'] != inventory[part['product']]['owner'] or part['size'] != len(data)
+                    or part['sha256'] != hashlib.sha256(data).hexdigest()):
+                raise ValueError('native composition input receipt differs')
+        if output[cursor:cursor + len(data)] != data:
+            raise ValueError('native output is not the recorded whole product')
+        cursor += len(data)
+        origins.extend(data.origins)
+    if cursor != len(output):
+        raise ValueError('unaccounted native composition bytes')
+    return artifact_origin.Product(output, origins)
+
+
 def compiler():
     configured = os.environ.get("SOMA")
     if configured:
@@ -3719,12 +3811,13 @@ def generate(destination, module="allocator"):
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
         compiler_options = ["-no-soma-prelude"] if module in {'kernel_log_source_root','kernel_logger_root', 'kernel_public_includes_root', 'kernel_public_bind_root', 'kernel_public_wait_root', 'kernel_public_filesystem_root', 'kernel_public_ret_root', 'shell_header_namespace_root', 'shell_header_types_root', 'shell_header_layout_root', 'shell_header_factory_root', 'shell_output_lines_root', 'shell_output_words_root', 'shell_output_format_root', 'shell_dispatch_parse_root', 'shell_dispatch_lookup_root', 'shell_dispatch_external_root', 'kernel_image_type_root', 'shell_storage_types_root', 'kernel_module_aliases_root', 'shell_entry_public_root', 'shell_entry_binding_root', 'shell_entry_body_root', 'shell_predicate_expr_root', 'shell_predicate_public_root', 'shell_predicate_with_root', 'kernel_execution_bootstrap_root', 'kernel_dump_bootstrap_root', 'kernel_startup_bootstrap_root', 'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
-        if module == "guest_public_facade":
-            subprocess.run([compiler(), "project", "build", "--config", "guest.build.toml"],
+        if module in NATIVE_PROJECTS:
+            config, extraction, _ = NATIVE_PROJECTS[module]
+            subprocess.run([compiler(), "project", "build", "--config", config],
                            cwd=work, env=extract_env, check=True)
             # Copy whole compiler outputs for the existing proof/provenance audit.
             # Soma's build graph owns selection, ordering and unit assembly.
-            shutil.copytree(native / ".extract/guest_source", native, dirs_exist_ok=True)
+            shutil.copytree(native / ".extract" / extraction, native, dirs_exist_ok=True)
         else:
             subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                            cwd=work, env=extract_env, check=True)
@@ -4092,6 +4185,9 @@ def generate(destination, module="allocator"):
                                      products[product + suffix], re.MULTILINE)
                 if aliases.count(expected_layout) != 1:
                     raise RuntimeError("Checked native storage alias differs: " + layout[0])
+        def compose(unit, inputs):
+            return compose_products(work, native, destination, module, unit, inputs, names)
+
         if module == "blk_public":
             # Authenticate the original upstream storage and the complete
             # Source-owned public view before copying either artifact.
@@ -4104,7 +4200,7 @@ def generate(destination, module="allocator"):
                 raise RuntimeError("Unexpected checked block record publication")
             for suffix in (".ml", ".mli"):
                 output = product + suffix
-                products[output] = prefix + products[output]
+                products[output] = compose(suffix[1:], {"prefix": prefix, "body": products[output]})
         if module == "findx_root_runtime":
             assembly = compiler_assembly(products, "findx_root_runtime", product)
             for row in products[product + "_native_binding_initializers.manifest"].decode().splitlines()[1:]:
@@ -4112,7 +4208,7 @@ def generate(destination, module="allocator"):
                 if namespace != "findx_publication" or products[filename] not in assembly:
                     raise RuntimeError("Checked Findx prefix capture differs: " + filename)
                 products.pop(filename)
-            products["findx.ml"] = assembly + checked_public_type_artifact(destination, "findx_public_types", "findx_public_tail.rendered")
+            products["findx.ml"] = compose("ml", {"body": assembly, "tail": checked_public_type_artifact(destination, "findx_public_types", "findx_public_tail.rendered")})
         if module == "elf_root_runtime":
             products["elf.ml"] = compiler_assembly(products, "elf_root_runtime")
         if module == "guest_public_facade":
@@ -4136,7 +4232,8 @@ def generate(destination, module="allocator"):
                     or projections[0][6] != "build,word_ok,spans,expand_replacement,replace_line,primitives,native,search_text_with,search_text,search_file_with,search_file,grep_with,rg_with,grep,rg"
                     or projections[0][8] != "5" or len(initializers) != 1 or initializers[0][0] != "search_publication"):
                 raise RuntimeError("Unexpected checked Search public declaration inventory")
-            products["search.ml"] = aliases + products[types[0][4]] + products.pop(initializers[0][3])
+            products["search.ml"] = compiler_products.read(native / "search.ml")
+            products.pop(initializers[0][3])
             for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
                 products.pop(module + suffix, None)
         if module == "workspace_public_facade":
@@ -4148,7 +4245,7 @@ def generate(destination, module="allocator"):
             values = checked_namespace_artifact(products, module, "value_reexports", "workspace_publication",
                 ["limit", "put_int", "encode", "decode", "parts", "entries", "guest_only", "snapshot", "apply",
                  "exchange_operations", "exchange", "control_operations", "create", "call", "fetch", "checkpoint"])
-            products["workspace.ml"] = products[rows[0][4]] + values
+            products["workspace.ml"] = compiler_products.read(native / "workspace.ml")
         if module == "sed_root_runtime":
             assembly = compiler_assembly(products, "sed_root_runtime")
             for row in products[module + "_native_binding_initializers.manifest"].decode().splitlines()[1:]:
@@ -4156,9 +4253,9 @@ def generate(destination, module="allocator"):
                 if namespace != "sed_publication" or products[filename] not in assembly:
                     raise RuntimeError("Checked Sed prefix capture differs: " + filename)
                 products.pop(filename)
-            products["sed.ml"] = (assembly
-                + checked_namespace_artifact_from_receipt(destination, "sed_public_types", "value_reexports", "sed_case_publication", ["apply_case"])
-                + checked_public_type_artifact(destination, "sed_public_types", "sed_public_result_types.rendered"))
+            products["sed.ml"] = compose("ml", {"body": assembly,
+                "case": checked_namespace_artifact_from_receipt(destination, "sed_public_types", "value_reexports", "sed_case_publication", ["apply_case"]),
+                "result": checked_public_type_artifact(destination, "sed_public_types", "sed_public_result_types.rendered")})
         if module == "cmd_public_facade":
             type_rows = [shlex.split(row) for row in products[module + "_native_source_type_reexports.manifest"].decode().splitlines()[1:]]
             if ([row[0] for row in type_rows] != ["cmd_publication.public_ctx", "cmd_publication.public_arg"]
@@ -4178,7 +4275,8 @@ def generate(destination, module="allocator"):
                     or projections[0][6] != "getopt" or projections[0][8] != "20"):
                 raise RuntimeError("Unexpected checked Cmd publication inventory")
             filename = initializers[0][3]
-            products["cmd.ml"] = types + products.pop(filename)
+            products["cmd.ml"] = compiler_products.read(native / "cmd.ml")
+            products.pop(filename)
             for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
                 products.pop(module + suffix, None)
         if module == "tty_public_facade":
@@ -4195,7 +4293,7 @@ def generate(destination, module="allocator"):
                     or [row[8]for row in ordered]!=list(map(str,range(len(ordered))))
                     or labels!=["blank","create","default_termios","flag","icanon","echo","icrnl","onlcr","screen_text","screen_contains","readable","scroll_up","scroll_down","clamp","linefeed","put_glyph","erase_line","resize","feed_byte","write","type_","read","reply","params","csi","osc"]):
                 raise RuntimeError("Unexpected terminal value/projection publications")
-            products["tty.ml"]=products[aliases[0][4]]+products[types[0][4]]+products[ordered[0][4]]
+            products["tty.ml"] = compiler_products.read(native / "tty.ml")
         if module == "net_state":
             path = native / "native_canonical_includes.manifest"
             if not path.is_file():
@@ -4236,7 +4334,7 @@ def generate(destination, module="allocator"):
                 raise RuntimeError("Unexpected checked Glob policy alias target")
             for suffix in (".ml", ".mli"):
                 output = product + suffix
-                products[output] += alias
+                products[output] = compose(suffix[1:], {"body": products[output], "alias": alias})
         if module == "tar_public":
             if module + ".assembly-interface" not in products:
                 raise RuntimeError("Missing checked Tar public assembly")
@@ -4254,7 +4352,7 @@ def generate(destination, module="allocator"):
                 raise RuntimeError("Checked public record exports differ: " + module)
             prefix = checked_namespace_artifact_from_receipt(destination, module + "_types", "module_aliases", module + "_aliases", aliases)
             for suffix in (".ml", ".mli"):
-                products[product + suffix] = prefix + products[product + suffix]
+                products[product + suffix] = compose(suffix[1:], {"prefix": prefix, "body": products[product + suffix]})
         if module == 'shell_entry_body_root':
             products['shell_entry_body_root.rendered'] = compiler_assembly(products, 'shell_entry_body_root')
         if module == 'shell_entry_binding_root':
@@ -4443,13 +4541,13 @@ def generate(destination, module="allocator"):
                     or [row[8]for row in types]!=list(map(str,range(len(types))))
                     or [row[8]for row in values]!=list(map(str,range(len(values))))):
                 raise RuntimeError("Unexpected Regex type/exception/value publications")
-            products["regex.ml"]=products[types[0][4]]+products[values[0][4]]
+            products["regex.ml"] = compiler_products.read(native / "regex.ml")
         if module == "textutil_root_runtime":
             public_modules = checked_namespace_artifact_from_receipt(destination, "textutil_public_types", "module_aliases", "textutil_publication",
                 ["P", "A", "S", "SA", "D", "SQ", "MT", "CS", "DC", "SC", "ST", "TC", "O"])
             public_values = checked_namespace_artifact_from_receipt(destination, "textutil_public_types", "value_reexports", "textutil_publication",
                 ["split_keep_last", "parse_key", "is_blank", "fields", "key_text", "leading_number", "human", "version_compare", "compare_by", "tr_set", "myers", "blocks", "iso_time", "range_u", "range_n", "format_normal", "digest"])
-            products["textutil.ml"] = public_modules + checked_public_type_artifact(destination, "textutil_public_types") + public_values + compiler_assembly(products, "textutil_root_runtime")
+            products["textutil.ml"] = compose("ml", {"modules": public_modules, "types": checked_public_type_artifact(destination, "textutil_public_types"), "values": public_values, "body": compiler_assembly(products, "textutil_root_runtime")})
         if module == "vfs_public_facade":
             storage = checked_public_type_artifact(destination, "vfs_storage", "vfs_storage.mli")
             storage_receipt = json.loads((ROOT / "build/soma-vfs_storage.json").read_text())
@@ -4478,7 +4576,8 @@ def generate(destination, module="allocator"):
                         "size,s_ifmt,dtype,normalize,resolve,lookup,parent,list_entries,add,mkdir_p,install,to_mem,read_string,pread_guest,ensure_cap,write_bytes,truncate,new_file,write_file"]
                     or len(initializers) != 1 or initializers[0][0] != "vfs_publication"):
                 raise RuntimeError("Unexpected checked VFS public declaration inventory")
-            products["vfs.ml"] = products[declarations[0][5]] + products.pop(initializers[0][3])
+            products["vfs.ml"] = compiler_products.read(native / "vfs.ml")
+            products.pop(initializers[0][3])
             for suffix in (".ml", ".mli", "_bindings.ml", "_bindings.mli"):
                 products.pop(module + suffix, None)
         if module in {"boot_outer_execution", "boot_outer_logging", "boot_outer_net", "boot_outer_setup", "boot_outer_services", "boot_outer_arguments", "boot_outer_coordinator"}:

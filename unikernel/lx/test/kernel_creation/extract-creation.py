@@ -6,18 +6,22 @@ independent boxed model retains the exact frozen creation assembly after
 validating the production Root's real native wiring; no unsafe conversion of
 its different process/context types is introduced.
 """
+import sys as _projection_sys
+from pathlib import Path as _ProjectionPath
+_projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
+import markerless_projection
 from hashlib import sha256
 from pathlib import Path
 import shlex
 import sys
 import re
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 mode=sys.argv[2]
 if mode=="types":
  if source.count("include Kernel_proc_layout.Layout\n") != 1:
   raise SystemExit("expected the generated process layout in Kernel")
  manifest=Path(sys.argv[6])
- header,entry=manifest.read_text().splitlines()
+ header,entry=markerless_projection.read_source(manifest).splitlines()
  symbol,_,_,name,digest=shlex.split(entry)
  if header!="soma-native-algebraic-v1" or symbol!="kernel_proc_layout_native.proc" or Path(name).name!=name:
   raise SystemExit("unexpected process layout receipt")
@@ -27,7 +31,7 @@ if mode=="types":
  layout=data.decode().split("\nlet ",1)[0]
  # The fixture boxes the raw Guest and descriptor handles to measure Weak lifetimes.
  layout=layout.replace("Kernel_objects.Layout.fd","fd").replace("Kernel_process.process_state","Process.process_state")
- result=Path(sys.argv[3]).read_text()+"\n"+layout+"\n"+Path(sys.argv[4]).read_text()
+ result=markerless_projection.read_source(Path(sys.argv[3]))+"\n"+layout+"\n"+markerless_projection.read_source(Path(sys.argv[4]))
  target=sys.argv[5]
 else:
  alias_begin='(* BEGIN SOMA GENERATED KERNEL MODULES CREATION *)'
@@ -79,7 +83,7 @@ end
   assert 'let (stack, factory) = Obj.magic creation_value0 in' in normalized
   assert 'let creation = factory counter0 procs0 signals0 descriptors0 in' in normalized
   assert 'let operations = Obj.magic operations_entry0 creation in' in normalized
-  original=Path(sys.argv[4]).read_text()
+  original=markerless_projection.read_source(Path(sys.argv[4]))
   production=original[original.index("module Creation=Kernel_creation"):]
  if "Kernel_creation_provider.operations creation_effects" not in production:
   raise SystemExit("expected the checked creation callable factory")

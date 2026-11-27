@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile the actual production command bridge, with no handwritten copy."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in source:
  from command_dispatch_projection import Dispatcher
  prelude,locals_,arms=Dispatcher(source).projected(['mkdir','rm','touch'])

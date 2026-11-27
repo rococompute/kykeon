@@ -2,11 +2,12 @@
 """Exercise checked high-memory entries against the frozen space model.
 The concrete root has separate native/bytecode coverage.
 """
+import markerless_projection
 from pathlib import Path
 import sys
-source = Path(sys.argv[1]).read_text()
+source = markerless_projection.read_source(Path(sys.argv[1]))
 from high_entry_projection import entries
-current_entries = entries(source, Path(sys.argv[4]).read_text())
+current_entries = entries(source, markerless_projection.read_source(Path(sys.argv[4])))
 header = """(* Generated from the current kernel.ml; test-only runtime boundaries. *)
 module Memory = Kernel_memory
 module Process = Kernel_process
@@ -18,5 +19,5 @@ module Hashtbl = R.Hashtbl
  type proc = { mutable process_state : (int,int,int,Guest.space,hvm,int) Process.process_state }
 let hvm_page p address = p.process_state.Process.proc_space + address
 """
-assembly = Path(sys.argv[2]).read_text()
+assembly = markerless_projection.read_source(Path(sys.argv[2]))
 Path(sys.argv[3]).write_text(header + assembly + current_entries)

@@ -1,7 +1,8 @@
-"""Marker-free whole-unit publication; order belongs to soma-units.toml.
+"""Marker-free whole-unit publication through Soma's native assembler.
 
-The proof/origin gate is read-only. This compatibility publisher will delegate
-materialization to Soma's native assembler, retaining independent byte auditing.
+Python checks proof/origin metadata and supplies a closed input inventory.
+Ordering belongs to soma-units.toml; source publication belongs to Soma.
+The read-only audit independently checks whole-byte coverage.
 """
 from __future__ import annotations
 import argparse
@@ -9,7 +10,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import sys
+import subprocess
+import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,17 +134,44 @@ def main(defaults):
     parser.add_argument('--part', choices=['shell', 'image'])
     args = parser.parse_args()
     names = (['shell' if args.part == 'shell' else 'kernel'] if args.part else defaults)
-    units, _ = authenticated(ROOT, names)
+    units, receipts = authenticated(ROOT, names)
     generator = load('unit_writer', ROOT / 'soma/generate-allocator.py')
-    # Validate every selected unit before publishing any of them.
-    outputs = [(ROOT / u['output'], materialize(ROOT, u)) for u in units.values()]
-    for path, data in outputs:
-        if path.read_bytes() != data and not args.write:
-            raise ValueError('complete unit is stale: ' + str(path))
-    for path, data in outputs:
-        if args.write:
-            generator.replace_if_changed(path, data)
-        print('Whole Soma unit matches declared layout:', path.name)
+    # Metadata only: Python neither constructs nor publishes OCaml bytes.
+    sources = {}
+    for owner, receipt in receipts.items():
+        for section, directory in [('source', 'soma'), ('products', 'unikernel/lx')]:
+            for name, digest in receipt[section].items():
+                sources[directory + '/' + name] = digest
+        path = 'build/soma-' + owner + '.json'
+        sources[path] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+    lines = ['format = 1', 'config-sha256 = ' + json.dumps(hashlib.sha256((ROOT / 'soma-units.toml').read_bytes()).hexdigest()), '[sources]']
+    lines.extend(json.dumps(path) + ' = ' + json.dumps(digest) for path, digest in sorted(sources.items()))
+    products = {}
+    for unit in units.values():
+        for p in unit['parts']:
+            if 'product' not in p:
+                continue
+            name, owner = p['product'], p['owner']
+            value = {'owner': owner, 'path': 'unikernel/lx/' + name,
+                     'sha256': receipts[owner]['products'][name]}
+            if name in products and products[name] != value:
+                raise ValueError('shared product ownership differs: ' + name)
+            products[name] = value
+    for name, product in products.items():
+        lines.append('[products.' + json.dumps(name) + ']')
+        lines.extend(key + ' = ' + json.dumps(value) for key, value in product.items())
+    with tempfile.NamedTemporaryFile(mode='w', dir=ROOT / 'build', prefix='soma-units-', suffix='.toml', delete=False) as stream:
+        manifest = Path(stream.name)
+        stream.write('\n'.join(lines) + '\n')
+    try:
+        command = [generator.compiler(), 'project', 'assemble', '--config', str(ROOT / 'soma-units.toml'), '--inventory', str(manifest)]
+        for name in units:
+            command += ['--unit', name]
+        if not args.write:
+            command += ['--check']
+        subprocess.run(command, check=True)
+    finally:
+        manifest.unlink()
 
 
 if __name__ == '__main__':

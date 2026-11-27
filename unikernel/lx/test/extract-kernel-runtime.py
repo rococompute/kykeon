@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Embed the actual authenticated runtime expression or frozen original wiring."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if sys.argv[5]=='current':
  begin='(* BEGIN SOMA GENERATED KERNEL RUNTIME ASSEMBLY *)'
  end='(* END SOMA GENERATED KERNEL RUNTIME ASSEMBLY *)'
@@ -11,4 +12,4 @@ if sys.argv[5]=='current':
  if not source.strip().startswith('let (runtime_config, (runtime_effects, (run, spawn_thread))) ='):raise ValueError('unexpected checked runtime export')
 else:
  if not source.startswith('let runtime_config ='):raise ValueError('unexpected frozen runtime export')
-Path(sys.argv[4]).write_text(Path(sys.argv[2]).read_text()+source+Path(sys.argv[3]).read_text())
+Path(sys.argv[4]).write_text(markerless_projection.read_source(Path(sys.argv[2]))+source+markerless_projection.read_source(Path(sys.argv[3])))

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
+import markerless_projection
 from pathlib import Path
 import sys
-s=Path(sys.argv[1]).read_text()
+s=markerless_projection.read_source(Path(sys.argv[1]))
 if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in s:
  from command_dispatch_projection import Dispatcher
  from command_runtime_projection import BEGIN,dictionaries

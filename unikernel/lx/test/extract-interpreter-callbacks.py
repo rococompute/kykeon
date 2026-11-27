@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Expose byte-exact private callback bodies, preserving each nominal backend."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 checked_parsed='(* BEGIN SOMA GENERATED SHELL PARSED INTERPRETER *)' in source
 start=0 if checked_parsed else (source.index('  and expand_marked ') if '  and expand_marked ' in source else source.index('  let rec expand_marked '))
 def body(header,from_index=None):

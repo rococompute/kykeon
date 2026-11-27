@@ -1,6 +1,7 @@
+import markerless_projection
 from pathlib import Path
 import sys
-shell=Path(sys.argv[1]).read_text();image=Path(sys.argv[2]).read_text()
+shell=markerless_projection.read_source(Path(sys.argv[1]));image=markerless_projection.read_source(Path(sys.argv[2]))
 if sys.argv[5]=='current':
  parts=[]
  for text,part,export in [(shell,'SHELL STORAGE TYPES','shell_storage_types_root'),(image,'KERNEL IMAGE TYPE','kernel_image_type_root')]:
@@ -13,4 +14,4 @@ if sys.argv[5]=='current':
  shell,image=parts
 else:
  if not shell.startswith('type data = Vfs.data =')or not image.startswith('type fimg = Kernel_image_provider.Layout.fimg ='):raise ValueError('unexpected frozen public type equations')
-Path(sys.argv[4]).write_text('module Fixture()=struct\n'+shell+'\n'+image+'\n'+Path(sys.argv[3]).read_text())
+Path(sys.argv[4]).write_text('module Fixture()=struct\n'+shell+'\n'+image+'\n'+markerless_projection.read_source(Path(sys.argv[3])))

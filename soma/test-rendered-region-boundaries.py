@@ -2,6 +2,7 @@
 """Complete-unit ownership replaces obsolete source-comment boundaries."""
 from pathlib import Path
 import hashlib
+import re
 import tempfile
 import unittest
 import unit_layout
@@ -47,6 +48,20 @@ class WholeUnitTests(unittest.TestCase):
         before = [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
         unit_layout.checked(ROOT)
         self.assertEqual(before, [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths])
+
+    def test_frozen_harness_uses_authenticated_native_spans(self):
+        projection = unit_layout.load('markerless_test_projection', ROOT / 'unikernel/lx/test/markerless_projection.py')
+        for name in ['kernel', 'shell']:
+            path = ROOT / 'unikernel/lx' / (name + '.ml')
+            view = projection.read_source(path)
+            restored = re.sub(r'(?m)^\(\* (?:BEGIN|END) SOMA GENERATED [^\r\n]* \*\)\n', '', view)
+            self.assertEqual(restored, path.read_text())
+            with tempfile.TemporaryDirectory() as temporary:
+                copied = Path(temporary) / path.name
+                copied.write_bytes(path.read_bytes() + b'\n')
+                Path(str(copied) + '.soma-parts.toml').write_bytes(Path(str(path) + '.soma-parts.toml').read_bytes())
+                with self.assertRaisesRegex(ValueError, 'stale native'):
+                    projection.read_source(copied)
 
 
 if __name__ == '__main__':

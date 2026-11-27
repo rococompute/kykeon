@@ -1,0 +1,16 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["tty"]
+
+[build.extract.source]
+file = "tty_public_facade.soma"
+bindings = "Tty_public_facade_bindings"
+
+[build.unit.tty]
+output = "tty.ml"
+parts = [
+  { extract = "source", kind = "aliases", namespace = "tty_publication" },
+  { extract = "source", kind = "source-types", namespace = "tty_publication" },
+  { extract = "source", kind = "bindings", namespace = "tty_publication" },
+]

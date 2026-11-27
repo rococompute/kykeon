@@ -1,0 +1,16 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["search"]
+
+[build.extract.source]
+file = "search_public_facade.soma"
+bindings = "Search_public_facade_bindings"
+
+[build.unit.search]
+output = "search.ml"
+parts = [
+  { extract = "source", kind = "aliases", namespace = "search_publication" },
+  { extract = "source", kind = "source-types", namespace = "search_publication" },
+  { extract = "source", kind = "initializers", namespace = "search_publication" },
+]

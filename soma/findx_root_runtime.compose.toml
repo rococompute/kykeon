@@ -1,0 +1,9 @@
+# Native Soma owns ordering; every part is a whole checked artifact.
+format = 1
+
+[units.ml]
+output = "native/findx.ml"
+parts = [
+  { owner = "findx_root_runtime", product = "body" },
+  { owner = "findx_public_types", product = "tail" },
+]

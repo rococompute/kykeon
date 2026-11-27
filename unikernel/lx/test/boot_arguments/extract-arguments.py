@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Load the checked argument factory under the instrumented platform bindings."""
+import sys as _projection_sys
+from pathlib import Path as _ProjectionPath
+_projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
+import markerless_projection
 from pathlib import Path
 import sys
 
 outer, factory, output = map(Path, sys.argv[1:])
-source = outer.read_text()
+source = markerless_projection.read_source(outer)
 start = source.index("let boot_arguments =")
 end = source.index("\nlet words =", start)
 allow = source.index("\nlet allow =", end)
@@ -23,7 +27,7 @@ module Make(Mirage_runtime : Boot_arguments_probe.Runtime) = struct
 module Boot_outer_arguments = struct
 """
 output.write_text(
-    header + factory.read_text() + "\nend\n"
+    header + markerless_projection.read_source(factory) + "\nend\n"
     + source[start:end] + "\n" + getters
     + "let () = Boot_arguments_probe.gap ()\n" + source[allow:stop]
     + "\nlet console_witness : unit -> [ `Raw | `Screen | `Quiet ] = console\nend\n"

@@ -1,0 +1,15 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["cmd"]
+
+[build.extract.source]
+file = "cmd_public_facade.soma"
+bindings = "Cmd_public_facade_bindings"
+
+[build.unit.cmd]
+output = "cmd.ml"
+parts = [
+  { extract = "source", kind = "source-types", namespace = "cmd_publication" },
+  { extract = "source", kind = "initializers", namespace = "cmd_publication" },
+]

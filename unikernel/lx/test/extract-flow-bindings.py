@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Extract actual socket storage and the exact checked close and queue entry expressions."""
+import markerless_projection
 from pathlib import Path
 import sys
 from descriptor_readiness_projection import component
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if source.count("include Kernel_objects.Layout\n") != 1:
  raise SystemExit("expected one checked kernel object layout include")
 close=component(source,[('close','async_close')])
@@ -16,8 +17,8 @@ if "Kernel_transport_provider.make" not in fragment or "Kernel_flow_provider.que
  raise SystemExit("expected checked transport and queue providers")
 # Compile the actual complete generated expression, without reconstructing its
 # queue wiring. The typed fixture's other I/O leaves stay unused in flow tests.
-root=(Path('kernel_io_root_prefix.txt').read_text()+'\n# 128 "kernel.ml"\n'+fragment+
-      Path('kernel_io_root_suffix.txt').read_text())
+root=(markerless_projection.read_source(Path('kernel_io_root_prefix.txt'))+'\n# 128 "kernel.ml"\n'+fragment+
+      markerless_projection.read_source(Path('kernel_io_root_suffix.txt')))
 Path(sys.argv[2]).write_text('(* The socket layout included by production Kernel. *)\ninclude Kernel_objects.Layout\n')
 body=('module Actual_root = struct\n'+root+'\nend\nmodule Current = Actual_root.Build()\n'+
  'open Lwt.Infix\nopen Kernel_flow_native\n'+close+

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Typecheck the complete compiled assembly against the frozen original."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
 if sys.argv[5]=='current':
  begin='(* BEGIN SOMA GENERATED KERNEL DESCRIPTOR READINESS ASSEMBLY *)';end='(* END SOMA GENERATED KERNEL DESCRIPTOR READINESS ASSEMBLY *)'
  if source.count(begin)!=1 or source.count(end)!=1:raise ValueError('expected one complete descriptor/readiness assembly')
@@ -27,4 +28,4 @@ if sys.argv[5]=='current':
  source=body+wrapper
 else:
  if not source.startswith('let reg, set_reg ='):raise ValueError('unexpected frozen assembly')
-Path(sys.argv[4]).write_text(Path(sys.argv[2]).read_text()+'\n# 75 "kernel.ml"\n'+source+Path(sys.argv[3]).read_text())
+Path(sys.argv[4]).write_text(markerless_projection.read_source(Path(sys.argv[2]))+'\n# 75 "kernel.ml"\n'+source+markerless_projection.read_source(Path(sys.argv[3])))

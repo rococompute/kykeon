@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Extract current exact prefix; observe leaves, replace only checked body dispatch."""
+import markerless_projection
 from pathlib import Path
 import sys
 import re
@@ -36,7 +37,7 @@ def path_assembly(source):
  return source[start:source.index('let scope_source_effects io',start)]
 
 if __name__=='__main__':
- source=Path(sys.argv[1]).read_text()
+ source=markerless_projection.read_source(Path(sys.argv[1]))
  if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in source:
   import re
   from command_dispatch_projection import BEGIN,END,parenthesized_end

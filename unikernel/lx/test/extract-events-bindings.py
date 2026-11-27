@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Replay the frozen events record with the instrumented native resources."""
+import markerless_projection
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
-bridge=Path(sys.argv[2]).read_text()
+source=markerless_projection.read_source(Path(sys.argv[1]))
+bridge=markerless_projection.read_source(Path(sys.argv[2]))
 assert bridge.startswith("module Events_runtime = Events.NativeBindings")
 if '(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)' in source:
  assembly=source.split('(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)',1)[1].split('(* END SOMA GENERATED KERNEL SYSCALL ROUTING *)',1)[0]

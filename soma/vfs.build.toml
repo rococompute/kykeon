@@ -1,0 +1,15 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["vfs"]
+
+[build.extract.source]
+file = "vfs_public_facade.soma"
+bindings = "Vfs_public_facade_bindings"
+
+[build.unit.vfs]
+output = "vfs.ml"
+parts = [
+  { extract = "source", kind = "modules", namespace = "vfs_publication" },
+  { extract = "source", kind = "initializers", namespace = "vfs_publication" },
+]

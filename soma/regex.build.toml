@@ -1,0 +1,15 @@
+# Source-owned whole artifacts, in the original initialization order.
+[build]
+directory = "native"
+targets = ["regex"]
+
+[build.extract.source]
+file = "regex_public_facade.soma"
+bindings = "Regex_public_facade_bindings"
+
+[build.unit.regex]
+output = "regex.ml"
+parts = [
+  { extract = "source", kind = "source-types", namespace = "regex_publication" },
+  { extract = "source", kind = "values", namespace = "regex_publication" },
+]

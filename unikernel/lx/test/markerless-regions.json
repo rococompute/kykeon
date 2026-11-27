@@ -1,0 +1,430 @@
+{
+  "kernel.ml": [
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL LOGGER *)",
+      "end": "(* END SOMA GENERATED KERNEL LOGGER *)",
+      "first": "kernel_log_source_root.rendered",
+      "last": "kernel_logger_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES HEADER *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES HEADER *)",
+      "first": "kernel_module_aliases_root_header.rendered",
+      "last": "kernel_module_aliases_root_header.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC BIND *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC BIND *)",
+      "first": "kernel_public_bind_root.rendered",
+      "last": "kernel_public_bind_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC PUBLIC *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC PUBLIC *)",
+      "first": "kernel_public_includes_root_public.rendered",
+      "last": "kernel_public_includes_root_public.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC OBJECTS *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC OBJECTS *)",
+      "first": "kernel_public_includes_root_objects.rendered",
+      "last": "kernel_public_includes_root_objects.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC PROCESSES *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC PROCESSES *)",
+      "first": "kernel_public_includes_root_processes.rendered",
+      "last": "kernel_public_includes_root_processes.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL EARLY ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL EARLY ASSEMBLY *)",
+      "first": "kernel_early_root.rendered",
+      "last": "kernel_early_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES SYSIO *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES SYSIO *)",
+      "first": "kernel_module_aliases_root_sysio.rendered",
+      "last": "kernel_module_aliases_root_sysio.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL DESCRIPTOR READINESS ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL DESCRIPTOR READINESS ASSEMBLY *)",
+      "first": "kernel_descriptor_readiness_root.rendered",
+      "last": "kernel_descriptor_readiness_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC WAIT *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC WAIT *)",
+      "first": "kernel_public_wait_root.rendered",
+      "last": "kernel_public_wait_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES OBJECTIO *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES OBJECTIO *)",
+      "first": "kernel_module_aliases_root_objectio.rendered",
+      "last": "kernel_module_aliases_root_objectio.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL IO ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL IO ASSEMBLY *)",
+      "first": "kernel_io_root.rendered",
+      "last": "kernel_io_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES FILESYSTEM *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES FILESYSTEM *)",
+      "first": "kernel_module_aliases_root_filesystem.rendered",
+      "last": "kernel_module_aliases_root_filesystem.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL FILESYSTEM ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL FILESYSTEM ASSEMBLY *)",
+      "first": "kernel_filesystem_root.rendered",
+      "last": "kernel_filesystem_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)",
+      "first": "kernel_public_filesystem_root.rendered",
+      "last": "kernel_public_filesystem_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL IMAGE TYPE *)",
+      "end": "(* END SOMA GENERATED KERNEL IMAGE TYPE *)",
+      "first": "kernel_image_type_root.rendered",
+      "last": "kernel_image_type_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL IMAGE MAPPING ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL IMAGE MAPPING ASSEMBLY *)",
+      "first": "kernel_image_mapping_root.rendered",
+      "last": "kernel_image_mapping_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES CREATION *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES CREATION *)",
+      "first": "kernel_module_aliases_root_creation.rendered",
+      "last": "kernel_module_aliases_root_creation.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL LIFECYCLE ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL LIFECYCLE ASSEMBLY *)",
+      "first": "kernel_lifecycle_root.rendered",
+      "last": "kernel_lifecycle_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES EXEC *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES EXEC *)",
+      "first": "kernel_module_aliases_root_exec.rendered",
+      "last": "kernel_module_aliases_root_exec.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL EXECUTION BOOTSTRAP *)",
+      "end": "(* END SOMA GENERATED KERNEL EXECUTION BOOTSTRAP *)",
+      "first": "kernel_execution_bootstrap_root.rendered",
+      "last": "kernel_execution_bootstrap_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES PROGRAM *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES PROGRAM *)",
+      "first": "kernel_module_aliases_root_program.rendered",
+      "last": "kernel_module_aliases_root_program.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PROGRAM ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL PROGRAM ASSEMBLY *)",
+      "first": "kernel_program_root.rendered",
+      "last": "kernel_program_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL EXEC CLONE ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL EXEC CLONE ASSEMBLY *)",
+      "first": "kernel_exec_clone_root.rendered",
+      "last": "kernel_exec_clone_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES EVENTS *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES EVENTS *)",
+      "first": "kernel_module_aliases_root_events.rendered",
+      "last": "kernel_module_aliases_root_events.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL PUBLIC RET *)",
+      "end": "(* END SOMA GENERATED KERNEL PUBLIC RET *)",
+      "first": "kernel_public_ret_root.rendered",
+      "last": "kernel_public_ret_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL SYSCALL EFFECTS ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL SYSCALL EFFECTS ASSEMBLY *)",
+      "first": "kernel_syscall_effects_root.rendered",
+      "last": "kernel_syscall_effects_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)",
+      "end": "(* END SOMA GENERATED KERNEL SYSCALL ROUTING *)",
+      "first": "kernel_routing_root.rendered",
+      "last": "kernel_routing_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL DUMP BOOTSTRAP *)",
+      "end": "(* END SOMA GENERATED KERNEL DUMP BOOTSTRAP *)",
+      "first": "kernel_dump_bootstrap_root.rendered",
+      "last": "kernel_dump_bootstrap_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL MODULES RUNTIME *)",
+      "end": "(* END SOMA GENERATED KERNEL MODULES RUNTIME *)",
+      "first": "kernel_module_aliases_root_runtime.rendered",
+      "last": "kernel_module_aliases_root_runtime.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL RUNTIME ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED KERNEL RUNTIME ASSEMBLY *)",
+      "first": "kernel_runtime_root.rendered",
+      "last": "kernel_runtime_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED KERNEL STARTUP BOOTSTRAP *)",
+      "end": "(* END SOMA GENERATED KERNEL STARTUP BOOTSTRAP *)",
+      "first": "kernel_startup_bootstrap_root.rendered",
+      "last": "kernel_startup_bootstrap_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    }
+  ],
+  "shell.ml": [
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL STORAGE TYPES *)",
+      "end": "(* END SOMA GENERATED SHELL STORAGE TYPES *)",
+      "first": "shell_storage_types_root.rendered",
+      "last": "shell_storage_types_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL HEADER *)",
+      "end": "(* END SOMA GENERATED SHELL HEADER *)",
+      "first": "shell_header_namespace_root.rendered",
+      "last": "shell_header_factory_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL STATE ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL STATE ASSEMBLY *)",
+      "first": "shell_state_root.rendered",
+      "last": "shell_state_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL ARITHMETIC ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL ARITHMETIC ASSEMBLY *)",
+      "first": "shell_arithmetic_tokens_root.rendered",
+      "last": "shell_arithmetic_parameter_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL SCANNER ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL SCANNER ASSEMBLY *)",
+      "first": "shell_scanner_root.rendered",
+      "last": "shell_scanner_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL CATALOG: builtins *)",
+      "end": "(* END SOMA GENERATED SHELL CATALOG: builtins *)",
+      "first": "soma_literal_9806b6e2eec2e1b6831a878d1d4bbf373f41491490fba24a893017897ca98211.declaration",
+      "last": "soma_literal_9806b6e2eec2e1b6831a878d1d4bbf373f41491490fba24a893017897ca98211.declaration",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL CATALOG: shell_builtins *)",
+      "end": "(* END SOMA GENERATED SHELL CATALOG: shell_builtins *)",
+      "first": "soma_literal_fcb60ba30a1dfa466eed6673e8ce51a7d10152505a050a663064f2b312cf1d7d.declaration",
+      "last": "soma_literal_fcb60ba30a1dfa466eed6673e8ce51a7d10152505a050a663064f2b312cf1d7d.declaration",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL OUTPUT LINES *)",
+      "end": "(* END SOMA GENERATED SHELL OUTPUT LINES *)",
+      "first": "shell_output_lines_root.rendered",
+      "last": "shell_output_lines_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL PATH ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL PATH ASSEMBLY *)",
+      "first": "shell_path_root.rendered",
+      "last": "shell_path_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL OUTPUT WORDS *)",
+      "end": "(* END SOMA GENERATED SHELL OUTPUT WORDS *)",
+      "first": "shell_output_words_root.rendered",
+      "last": "shell_output_words_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL SCOPE ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL SCOPE ASSEMBLY *)",
+      "first": "shell_scope_root.rendered",
+      "last": "shell_scope_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL OUTPUT FORMAT *)",
+      "end": "(* END SOMA GENERATED SHELL OUTPUT FORMAT *)",
+      "first": "shell_output_format_root.rendered",
+      "last": "shell_output_format_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL PREDICATE WITH *)",
+      "end": "(* END SOMA GENERATED SHELL PREDICATE WITH *)",
+      "first": "shell_predicate_with_root.rendered",
+      "last": "shell_predicate_with_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL PREDICATE PUBLIC *)",
+      "end": "(* END SOMA GENERATED SHELL PREDICATE PUBLIC *)",
+      "first": "shell_predicate_public_root.rendered",
+      "last": "shell_predicate_public_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL PREDICATE EXPR *)",
+      "end": "(* END SOMA GENERATED SHELL PREDICATE EXPR *)",
+      "first": "shell_predicate_expr_root.rendered",
+      "last": "shell_predicate_expr_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL FILESYSTEM ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL FILESYSTEM ASSEMBLY *)",
+      "first": "shell_filesystem_root.rendered",
+      "last": "shell_filesystem_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL COMMAND RUNTIME ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL COMMAND RUNTIME ASSEMBLY *)",
+      "first": "shell_command_runtime_root.rendered",
+      "last": "shell_command_runtime_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL DISPATCH HELPERS *)",
+      "end": "(* END SOMA GENERATED SHELL DISPATCH HELPERS *)",
+      "first": "shell_dispatch_parse_root.rendered",
+      "last": "shell_dispatch_external_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL COMMAND DISPATCH *)",
+      "end": "(* END SOMA GENERATED SHELL COMMAND DISPATCH *)",
+      "first": "shell_command_dispatch.rendered",
+      "last": "shell_command_dispatch.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL PARSED INTERPRETER *)",
+      "end": "(* END SOMA GENERATED SHELL PARSED INTERPRETER *)",
+      "first": "shell_parsed.rendered",
+      "last": "shell_parsed.rendered",
+      "leading": 0,
+      "trailing": 0
+    },
+    {
+      "begin": "(* BEGIN SOMA GENERATED SHELL ENTRY ASSEMBLY *)",
+      "end": "(* END SOMA GENERATED SHELL ENTRY ASSEMBLY *)",
+      "first": "shell_entry_body_root.rendered",
+      "last": "shell_entry_public_root.rendered",
+      "leading": 0,
+      "trailing": 0
+    }
+  ]
+}

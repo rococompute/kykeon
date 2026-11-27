@@ -1,0 +1,16 @@
+# Native Soma owns ordering; every part is a whole checked artifact.
+format = 1
+
+[units.ml]
+output = "native/blk.ml"
+parts = [
+  { owner = "blk_public_types", product = "prefix" },
+  { owner = "blk_public", product = "body" },
+]
+
+[units.mli]
+output = "native/blk.mli"
+parts = [
+  { owner = "blk_public_types", product = "prefix" },
+  { owner = "blk_public", product = "body" },
+]

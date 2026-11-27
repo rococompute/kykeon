@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile the complete unchanged public module under identical leaf hooks."""
+import markerless_projection
 from pathlib import Path
 import sys
 prefix='\n'.join('module '+name+'=Textutil_frontend_probe.'+replacement for name,replacement in [
@@ -12,5 +13,5 @@ prefix='\n'.join('module '+name+'=Textutil_frontend_probe.'+replacement for name
 tail=''
 if len(sys.argv)>3:
  if sys.argv[3]!='--plain':raise SystemExit('unknown fixture mode')
- prefix='';tail=Path(sys.argv[4]).read_text()
-Path(sys.argv[2]).write_text(prefix+Path(sys.argv[1]).read_text()+tail)
+ prefix='';tail=markerless_projection.read_source(Path(sys.argv[4]))
+Path(sys.argv[2]).write_text(prefix+markerless_projection.read_source(Path(sys.argv[1]))+tail)
