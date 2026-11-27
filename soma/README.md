@@ -1996,3 +1996,10 @@ objects and complete APIs are preserved; `render_search_root` is removed.
 [remaining Python emission inventory](../docs/PYTHON-OCAML-REMAINING.md) record
 what remains. Named facade renderers are gone; inline emitters and dormant
 bootstrap paths still prevent Soma-only generation.
+
+Syscall variant and route-record nominal equations now come from in-place
+Source type-equation directives, preserving complete constructor/field APIs and
+brand initialization. The old Python share_syscall_variant/share_syscall_routes
+rewriters are removed. Python authenticates the full compiler ML/Mli and upstream
+Source/interface receipts; [validation](../docs/VALIDATION-2026-11-26-SYSCALL-TYPE-EQUATIONS.md)
+records exact compatibility and the remaining 103 -> 130 active emission count.

@@ -3598,63 +3598,6 @@ def prepare_dune_project(project):
     replace_if_changed(project, updated.encode())
 
 
-def share_syscall_routes(destination, products):
-    name = "kernel_syscall_dispatch.mli"
-    receipt = json.loads((ROOT / "build/soma-kernel_syscall_dispatch.json").read_text())
-    for source, expected in receipt["source"].items():
-        if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != expected:
-            raise RuntimeError("Stale checked syscall dispatcher: " + source)
-    path = destination / name
-    if not path.is_file():
-        path = ROOT / "unikernel/lx" / name
-    interface = path.read_bytes()
-    if hashlib.sha256(interface).hexdigest() != receipt["products"][name]:
-        raise RuntimeError("Syscall dispatcher interface provenance differs")
-    declaration = re.compile(rb"^type \(([^)]+)\)\s+routes = \{([^}]+)\}", re.MULTILINE)
-    old = declaration.search(interface)
-    if old is None:
-        raise RuntimeError("Expected the checked syscall routes record")
-    def compact(text):
-        return re.sub(rb"\s+", b"", text)
-    for suffix in (".ml", ".mli"):
-        name = "kernel_syscall_providers" + suffix
-        output = products[name]
-        view = declaration.search(output)
-        if view is None or any(compact(new) != compact(prior)
-                               for new, prior in zip(view.groups(), old.groups())):
-            raise RuntimeError("Checked syscall routes record differs in " + name)
-        alias = (b"type (" + view[1] + b") routes = (" + view[1]
-                 + b") Kernel_syscall_dispatch.routes = {" + view[2] + b"}")
-        products[name] = output[:view.start()] + alias + output[view.end():]
-
-
-def share_syscall_variant(destination, products):
-    name = "kernel_syscall.mli"
-    receipt = json.loads((ROOT / "build/soma-kernel_syscall.json").read_text())
-    for source, expected in receipt["source"].items():
-        if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != expected:
-            raise RuntimeError("Stale syscall selector: " + source)
-    path = destination / name
-    if not path.is_file():
-        path = ROOT / "unikernel/lx" / name
-    interface = path.read_bytes()
-    if hashlib.sha256(interface).hexdigest() != receipt["products"][name]:
-        raise RuntimeError("Syscall selector interface provenance differs")
-    variant = re.compile(rb"^type syscall_kind =\n(?:\| [^\n]+\n)+", re.MULTILINE)
-    old = variant.search(interface)
-    if old is None:
-        raise RuntimeError("Expected the checked syscall selector's variant")
-    for suffix in (".ml", ".mli"):
-        product = "kernel_syscall_dispatch" + suffix
-        extraction = products[product]
-        current = variant.search(extraction)
-        if current is None or current[0] != old[0]:
-            raise RuntimeError("Checked syscall variant differs in " + product)
-        declaration = current[0].replace(b"type syscall_kind =",
-            b"type syscall_kind = Kernel_syscall.syscall_kind =", 1)
-        products[product] = extraction[:current.start()] + declaration + extraction[current.end():]
-
-
 def checked_public_type_artifact(destination, module, artifact=None):
     receipt = json.loads((ROOT / "build" / ("soma-" + module + ".json")).read_text())
     for source, digest in receipt["source"].items():
@@ -3789,6 +3732,48 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Incomplete compiler-owned public implementation/interface")
                 products[product + ".ml"] = products[module + ".assembly"]
                 products[product + ".mli"] = products[module + ".assembly-interface"]
+        required_equations = {
+            "kernel_syscall_dispatch": ("kernel_syscall", "syscall_kind", "0"),
+            "kernel_syscall_providers": ("kernel_syscall_dispatch", "routes", "14"),
+        }
+        type_equations = native / "native_type_equations.manifest"
+        if module in required_equations and not type_equations.is_file():
+            raise RuntimeError("Missing checked native type equation: " + module)
+        if type_equations.is_file():
+            data = type_equations.read_bytes()
+            lines = data.decode().splitlines()
+            if lines[0] != "soma-native-type-equations-v1":
+                raise RuntimeError("Unknown native type equation manifest")
+            abi = (native / "native_abi.manifest").read_bytes()
+            abi_rows = [shlex.split(line) for line in abi.decode().splitlines()[1:]]
+            seen = set()
+            for row in lines[1:]:
+                owner, source, source_hash, original, target, name, arity, program_hash, interface_hash, identity_hash = shlex.split(row)
+                if owner != module + ".main" or original in seen or not arity.isdecimal():
+                    raise RuntimeError("Invalid native type equation ownership")
+                seen.add(original)
+                if module not in required_equations:
+                    raise RuntimeError("Unregistered native type equation dependency")
+                upstream, expected_name, expected_arity = required_equations[module]
+                expected_target = MODULES[upstream][0].capitalize() + "." + expected_name
+                if (original, target, name, arity) != (upstream + "." + expected_name, expected_target, expected_name, expected_arity):
+                    raise RuntimeError("Unexpected checked native type equation inventory")
+                checked_public_type_artifact(destination, upstream, MODULES[upstream][0] + ".mli")
+                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    raise RuntimeError("Native type equation Source differs")
+                if (hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != program_hash
+                        or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != interface_hash):
+                    raise RuntimeError("Native type equation complete products differ")
+                identities = [identity.replace("\\n", "\n") for symbol, namespace, captured_source, identity in abi_rows
+                              if symbol == owner and namespace == module and captured_source == source_hash
+                              and identity.startswith("native-extraction-type-equation-v1\\n")]
+                identities = [identity for identity in identities if hashlib.sha256(identity.encode()).hexdigest() == identity_hash]
+                if len(identities) != 1 or identities[0].splitlines()[2:] != [original, target, arity]:
+                    raise RuntimeError("Native type equation ABI identity differs")
+            if len(seen) != 1:
+                raise RuntimeError("Incomplete checked native type equation inventory")
+            products[product + "_native_type_equations.manifest"] = data
+            products[product + "_native_abi.manifest"] = abi
         # Shared execution code is compiler output, never a handwritten
         # project adapter. Bind it to the same checked product receipt.
         for support in ("soma_effect.ml", "soma_handles.ml", "soma_word64.ml", "float64.ml"):
@@ -4380,10 +4365,6 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Checked lexical publication capture is missing: "+filename)
                     products.pop(filename)
             products[module + ".rendered"] = assembly
-        if module == "kernel_syscall_providers":
-            share_syscall_routes(destination, products)
-        if module == "kernel_syscall_dispatch":
-            share_syscall_variant(destination, products)
         type_publishers = {
             "pinbox_public_types": [("pinbox_public_types_primitives", ["json_value", "json", "inbox", "entry"], "pinbox_public_types.rendered")],
             "findx_public_types": [("findx_public_types_primitives", ["entry", "expression", "expr"], "findx_public_types.rendered")],

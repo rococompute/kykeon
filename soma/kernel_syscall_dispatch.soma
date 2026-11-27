@@ -235,3 +235,6 @@ Definition dispatch_with {P T R F I D E W C S Y N M MS}
   end.
 
 Definition main := @dispatch_with.
+
+From Soma Require Import OCaml.
+OCaml Native Type Equation main Reuse kernel_syscall.syscall_kind As "Kernel_syscall.syscall_kind".

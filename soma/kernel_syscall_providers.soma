@@ -389,3 +389,6 @@ Definition assemble
   |}).
 
 Definition main := assemble.
+
+From Soma Require Import OCaml.
+OCaml Native Type Equation main Reuse kernel_syscall_dispatch.routes As "Kernel_syscall_dispatch.routes".
