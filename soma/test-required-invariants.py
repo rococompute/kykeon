@@ -15,6 +15,16 @@ generation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generation)
 CASES = {
     "allocator": ("invalid_reservation_has_no_plan",),
+    "kernel_lifecycle": (
+        "futex_scan_history_exists",
+        "futex_scan_history_is_prefix",
+        "futex_scan_history_has_action_execution",
+        "actual_finite_futex_scan_has_history",
+        "futex_scan_preserves_waiter_accounting",
+        "futex_scan_never_wakes_more_entries_than_present",
+        "futex_table_keeps_original_survivor_order",
+        "actual_futex_scan_conserves_waiters",
+    ),
     "kernel_mapping": ("mmap_requires_valid_rounded_length",),
     "boot_policy": ("restricted_egress_monotone",),
     "kernel_transport": ("denied_datagram_never_reaches_send",),

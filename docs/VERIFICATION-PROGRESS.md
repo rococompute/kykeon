@@ -283,3 +283,58 @@ checks pass, including the five new gates. Logs are in ignored
 `build/verification-pinbox-*`. The source-ownership audit passes with 372
 receipts and 3,046 local contracts; Soma-only generation remains incomplete.
 No guest image or marketplace was rebuilt, restarted or changed.
+
+## Fifth pass: finite futex wake scans
+
+The Findx generation migration was merged and pushed first: Kykeon `b7c6bd0`
+on `main`, with Soma compiler support `38ac6216ae` on `gradual`. The
+`verification-plan` branch still points to its original `191d554`; its planning
+file was never tracked on that branch. This pass reviewed the preserved
+`docs/VERIFICATION-PLAN.md`, especially A10 and S6, and the earlier progress
+notes. The plan branch was left untouched.
+
+`kernel_lifecycle.exp` now describes a completed finite futex scan directly by
+the output of the actual `futex_scan_step`: each wake request consumes one
+pending entry, and remove/store is the stopping boundary before the subsequent
+continuation. A separate logical history uses the production signed comparison
+and wrapping count increment. Checked proofs relate those two descriptions in
+both directions. A checked native transition equation also connects the scan
+action to its production `execution_step` expansion.
+
+The new quantified properties establish that:
+
+- Every finite pending list has a completed scan history, for arbitrary machine
+  count and limit values. Structural induction is a proof device, not production
+  fuel or an input bound.
+- Fired entries form exactly a prefix of the scan list; the remainder accounts
+  for every other entry.
+- Every completed operational observation has exactly as many pending entries
+  as wake requests plus survivors. Wake requests cannot exceed entries present.
+- Reversing the scan remainder back into the table preserves the original
+  survivor order. Original table entries equal survivors followed by the
+  reversed fired prefix, so scanning drops no unprocessed entries.
+
+Nine checked theorems add eight required invariants, bringing the classified
+invariant total to 48 across 12 modules. All eight new invariants have deletion
+tests that reject before publication, with dependent references renamed to
+exercise the named gate. The full gate suite now contains 32 deletion checks.
+
+These are Source action/request properties, not verification of the native
+wake callback, host scheduling, table updates under concurrent/reentrant
+mutation, or exceptions before a callback returns. Duplicate waiter handles
+already present in different entries are not ruled out. The numeric statement
+“FUTEX_WAKE n wakes at most n” is still open: it requires relating signed
+comparison, wrapping machine-word increments and the requested value to a
+mathematical bound. No arithmetic law or trusted assumption was introduced.
+The plan's SIGSTOP masking, signal-frame, single-reaping and shared checked
+arithmetic obligations also remain open.
+
+All eight existing runtime product hashes, all 18 previously required proof
+contracts/witnesses and the trusted assumption set are unchanged. No production
+Source implementation, native binding, adapter, frozen oracle or runtime test
+assertion changed. Native and bytecode each pass the existing 246,817
+lifecycle/futex/handler comparisons, exact frozen translation/iteration scopes,
+result/exception identities and live process/wait-queue/fd/signal storage checks.
+The complete source-ownership audit passes; Soma-only generation remains
+incomplete. Logs are in ignored `build/verification-futex-*`. No guest image or
+marketplace was rebuilt, installed, restarted or changed.

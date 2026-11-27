@@ -37,6 +37,16 @@ INVARIANT_PROPERTIES = {
         "reservation_checks_request", "reservation_inside_bounds", "reservation_nonnegative_size",
         "reservation_arithmetic_monotone", "reservation_signed_bounds", "invalid_reservation_has_no_plan",
     },
+    "kernel_lifecycle": {
+        "futex_scan_history_exists",
+        "futex_scan_history_is_prefix",
+        "futex_scan_history_has_action_execution",
+        "actual_finite_futex_scan_has_history",
+        "futex_scan_preserves_waiter_accounting",
+        "futex_scan_never_wakes_more_entries_than_present",
+        "futex_table_keeps_original_survivor_order",
+        "actual_futex_scan_conserves_waiters",
+    },
     "kernel_mapping": {"wrapped_mmap_has_no_effect", "mmap_requires_valid_rounded_length"},
     "boot_policy": {
         "restricted_egress_exactly_matching_rule", "malformed_egress_address_denied",
@@ -2967,7 +2977,7 @@ MODULES = {
         "ioctl_cloexec_precedes_kind_lookup", "terminal_resize_keeps_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_lifecycle": ("kernel_lifecycle", {
-        "native_lifecycle_translation_scope", "native_lifecycle_processes_scope",
+        "native_lifecycle_translation_scope", "native_lifecycle_processes_scope", "native_futex_scan_expands_actual_step",
         "missing_handler_disabled", "short_handler_disabled", "default_handler_disabled", "ignored_handler_disabled",
         "negative_handler_disabled", "user_handler_enabled", "zero_mask_unblocked", "futex_translates_before_lookup",
         "futex_empty_removes_entry", "exited_process_has_no_effect", "vfork_clears_before_wakeup",

@@ -77,3 +77,143 @@ Theorem native_lifecycle_processes_scope : forall P T W I A (ops : @effects P T 
   Native.Bind (Native.New_callback (fun _ process => Native.Call_callback unit_step (body process)))
     (fun visit => advance (fun _ => processes ops visit) (fun _ => next)).
 Proof. reflexivity. Qed.
+
+Theorem native_futex_scan_expands_actual_step : forall P T W I A
+    (ops : @effects P T W I) (unit_step : Native.callback (@action P T W I unit) unit)
+    address limit count waiters (next : PrimInt63.int -> @action P T W I A),
+  execution_step ops unit_step (Lifecycle_futex_scan address limit count waiters next) =
+  Native.Return (Native.Continue (futex_scan_step address limit count waiters next)).
+Proof. reflexivity. Qed.
+
+(** Finite scan histories use the actual signed guard and wrapping increment.
+    No numeric law for either primitive is assumed. These definitions live only
+    in the proof file and cannot introduce a bound or evaluator into production. *)
+From Stdlib Require Import Lia.
+Section FutexHistories.
+Context {P T W I A : Type}.
+Variable address limit : PrimInt63.int.
+Variable continue : PrimInt63.int -> @lifecycle_action P T W I A.
+
+Inductive futex_scan_history : PrimInt63.int -> list (T*W) ->
+    list (T*W) -> list (T*W) -> PrimInt63.int -> Prop :=
+| Scan_empty : forall count, futex_scan_history count [] [] [] count
+| Scan_stopped : forall count thread waiter rest,
+    le limit count = true ->
+    futex_scan_history count ((thread,waiter)::rest) [] ((thread,waiter)::rest) count
+| Scan_woke : forall count thread waiter rest fired remaining final,
+    le limit count = false ->
+    futex_scan_history (add count one) rest fired remaining final ->
+    futex_scan_history count ((thread,waiter)::rest) ((thread,waiter)::fired) remaining final.
+
+(** An operational observation is defined by the actual scan step output,
+    ending at its table update before continue runs. Wake requests are recorded
+    after their callback returns. Exceptions/host callback internals are outside
+    this finite observation, as are other actions after the table update. *)
+Inductive futex_scan_observation : PrimInt63.int -> list (T*W) -> list W ->
+    list (T*W) -> PrimInt63.int -> Prop :=
+| Observed_empty : forall count pending,
+    futex_scan_step address limit count pending continue =
+      Lifecycle_futex_remove address (continue count) ->
+    futex_scan_observation count pending [] [] count
+| Observed_stopped : forall count pending remaining,
+    remaining <> [] ->
+    futex_scan_step address limit count pending continue =
+      Lifecycle_futex_store address (reverse remaining) (continue count) ->
+    futex_scan_observation count pending [] remaining count
+| Observed_woke : forall count pending waiter next_count rest fired remaining final,
+    futex_scan_step address limit count pending continue =
+      Lifecycle_wake waiter (Lifecycle_futex_scan address limit next_count rest continue) ->
+    futex_scan_observation next_count rest fired remaining final ->
+    futex_scan_observation count pending (waiter::fired) remaining final.
+
+Theorem futex_scan_history_exists : forall pending count,
+  exists fired remaining final, futex_scan_history count pending fired remaining final.
+Proof.
+  intros pending. induction pending as [|[thread waiter] rest IH]; intros count.
+  - exists [], [], count. constructor.
+  - destruct (le limit count) eqn:Guard.
+    + exists [], ((thread,waiter)::rest), count. now constructor.
+    + destruct (IH (add count one)) as [fired [remaining [final Run]]].
+      exists ((thread,waiter)::fired), remaining, final. now constructor.
+Qed.
+
+Theorem futex_scan_history_is_prefix : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final -> pending = fired ++ remaining.
+Proof.
+  intros count pending fired remaining final Run. induction Run; cbn; congruence.
+Qed.
+
+Theorem futex_scan_history_has_action_execution : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final ->
+  futex_scan_observation count pending (map snd fired) remaining final.
+Proof.
+  intros count pending fired remaining final Run. induction Run.
+  - apply Observed_empty. reflexivity.
+  - apply Observed_stopped; [discriminate|]. cbn [futex_scan_step]. now rewrite H.
+  - cbn [map]. eapply Observed_woke; [cbn [futex_scan_step]; now rewrite H|exact IHRun].
+Qed.
+
+Theorem actual_finite_futex_scan_has_history : forall count pending wakes remaining final,
+  futex_scan_observation count pending wakes remaining final ->
+  exists fired, futex_scan_history count pending fired remaining final /\ wakes = map snd fired.
+Proof.
+  intros count pending wakes remaining final Run.
+  induction Run as [count items Eq|count items remaining Nonempty Eq|
+    count items waiter next_count rest wakes remaining final Eq Run IH].
+  - destruct items as [|[thread waiter] rest].
+    + exists []. split; [constructor|reflexivity].
+    + cbn [futex_scan_step] in Eq. destruct (le limit count); discriminate.
+  - destruct items as [|[thread waiter] rest].
+    + discriminate Eq.
+    + cbn [futex_scan_step] in Eq. destruct (le limit count) eqn:Guard; [|discriminate Eq].
+      injection Eq as Equal.
+      unfold reverse in Equal. repeat rewrite rev_append_rev, app_nil_r in Equal.
+      apply (f_equal (@rev (T*W))) in Equal. repeat rewrite rev_involutive in Equal.
+      subst remaining. exists []. split; [now constructor|reflexivity].
+  - destruct items as [|[thread original] pending].
+    + discriminate Eq.
+    + cbn [futex_scan_step] in Eq. destruct (le limit count) eqn:Guard; [discriminate Eq|].
+      inversion Eq; subst.
+      destruct IH as [fired [History Equal]].
+      eexists. split; [eapply Scan_woke; [exact Guard|exact History]|cbn [map]; now rewrite Equal].
+Qed.
+
+Theorem futex_scan_preserves_waiter_accounting : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final ->
+  (List.length (map snd fired) + List.length remaining = List.length pending)%nat.
+Proof.
+  intros count pending fired remaining final Run.
+  rewrite (futex_scan_history_is_prefix _ _ _ _ _ Run), length_app, length_map.
+  reflexivity.
+Qed.
+
+Theorem futex_scan_never_wakes_more_entries_than_present : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final ->
+  (List.length (map snd fired) <= List.length pending)%nat.
+Proof.
+  intros count pending fired remaining final Run.
+  pose proof (futex_scan_preserves_waiter_accounting _ _ _ _ _ Run). lia.
+Qed.
+
+Theorem futex_table_keeps_original_survivor_order : forall count original fired remaining final,
+  futex_scan_history count (reverse original) fired remaining final ->
+  original = reverse remaining ++ reverse fired.
+Proof.
+  intros count original fired remaining final Run.
+  pose proof (futex_scan_history_is_prefix _ _ _ _ _ Run) as Partition.
+  unfold reverse in *. repeat rewrite rev_append_rev, app_nil_r in *.
+  apply (f_equal (@rev (T*W))) in Partition.
+  now rewrite rev_involutive, rev_app_distr in Partition.
+Qed.
+Theorem actual_futex_scan_conserves_waiters : forall count pending wakes remaining final,
+  futex_scan_observation count pending wakes remaining final ->
+  (List.length wakes + List.length remaining = List.length pending)%nat /\
+  (List.length wakes <= List.length pending)%nat.
+Proof.
+  intros count pending wakes remaining final Run.
+  destruct (actual_finite_futex_scan_has_history _ _ _ _ _ Run) as [fired [History Equal]].
+  rewrite Equal. split.
+  - eapply futex_scan_preserves_waiter_accounting; exact History.
+  - eapply futex_scan_never_wakes_more_entries_than_present; exact History.
+Qed.
+End FutexHistories.

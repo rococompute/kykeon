@@ -46,7 +46,7 @@ Validation:
   with saved stdin rejection/scope checks. Existing oracles and assertions
   are unchanged.
 - A new fixture retains the entire prior facade, authenticated against its old
-  receipt. Both complete APIs, all fourteen borrowed public helper objects,
+  receipt. Both complete APIs, all fifteen borrowed public helper objects,
   successful/error/throwing parsers and six exact allocation comparisons pass
   per backend. Full facade initialization over 1,000 applications allocates
   exactly 2,507,776 bytes for both native versions and 2,251,824 for both
