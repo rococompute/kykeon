@@ -3746,6 +3746,8 @@ def generate(destination, module="allocator"):
         if missing or unexpected:
             raise RuntimeError(f"Soma policy proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
         banner = f"(* Generated from soma/{module}.soma and its checked .exp; do not edit. *)\n".encode()
+        if module == "shell_catalog":
+            banner = b""
         products = {
             "uint63.ml": (native / "uint63.ml").read_bytes(),
             "soma_nat.ml": (native / "soma_nat.ml").read_bytes(),
@@ -3792,6 +3794,44 @@ def generate(destination, module="allocator"):
                     raise RuntimeError("Incomplete compiler-owned public implementation/interface")
                 products[product + ".ml"] = products[module + ".assembly"]
                 products[product + ".mli"] = products[module + ".assembly-interface"]
+        literal_contracts = {}
+        literals = native / "native_literal_declarations.manifest"
+        if module == "shell_catalog" and not literals.is_file():
+            raise RuntimeError("Missing checked catalog literal declarations")
+        if literals.is_file():
+            data = literals.read_bytes()
+            lines = data.decode().splitlines()
+            if lines[0] != "soma-native-literal-declarations-v1":
+                raise RuntimeError("Unknown literal declaration manifest")
+            rows = [shlex.split(line) for line in lines[1:]]
+            if module == "shell_catalog" and [(row[3], row[4]) for row in rows] != [("shell_catalog." + name, name) for name in ("builtins", "shell_builtins")]:
+                raise RuntimeError("Unexpected checked catalog declaration inventory")
+            abi = (native / "native_abi.manifest").read_bytes()
+            abi_rows = [shlex.split(line) for line in abi.decode().splitlines()[1:]]
+            seen = set()
+            for owner, source, source_hash, symbol, name, filename, digest, signature_hash, ml, mli, identity_hash, contract in rows:
+                if owner != module + ".main" or not symbol.startswith(module + ".") or symbol in seen:
+                    raise RuntimeError("Invalid literal declaration owner")
+                seen.add(symbol)
+                if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                    raise RuntimeError("Literal declaration Source differs")
+                if not re.fullmatch(r"soma_literal_[0-9a-f]{64}\.declaration", filename):
+                    raise RuntimeError("Invalid literal declaration filename")
+                if hashlib.sha256((native / "prog.ml").read_bytes()).hexdigest() != ml or hashlib.sha256((native / "prog.mli").read_bytes()).hexdigest() != mli:
+                    raise RuntimeError("Literal declaration complete inputs differ")
+                identity = "\n".join(("native-literal-declaration-v1", module, symbol))
+                if hashlib.sha256(identity.encode()).hexdigest() != identity_hash or not any(row[:3] == [owner, module, source_hash] and row[3].replace("\\n", "\n") == identity for row in abi_rows):
+                    raise RuntimeError("Literal declaration ABI identity differs")
+                if definitions.get(owner, {}).get("contract") != contract:
+                    raise RuntimeError("Literal declaration owner contract differs")
+                literal_contracts[symbol] = {"owner": owner, "contract": contract, "name": name, "artifact": filename}
+                for suffix, expected in (("", digest), ("-interface", signature_hash)):
+                    contents = (native / (filename + suffix)).read_bytes()
+                    if hashlib.sha256(contents).hexdigest() != expected:
+                        raise RuntimeError("Literal declaration artifact differs")
+                    products[filename + suffix] = contents
+            products[product + "_native_literal_declarations.manifest"] = data
+            products[product + "_native_abi.manifest"] = abi
         expected_view = {
             "mem_public": ("mem_public_native.range", "mem_public_view.range_view", "Allocator_policy.range", "range"),
             "stubs_public": ("stubs_public_primitives.rule", "stubs_public_view.rule_view", "Stubs_policy.rule", "rule"),
@@ -4511,6 +4551,8 @@ def generate(destination, module="allocator"):
         }
         if verified_policy_dependencies:
             manifest["verified_policy_dependencies"] = verified_policy_dependencies
+        if literal_contracts:
+            manifest["literal_declarations"] = literal_contracts
         if invariants:
             manifest["invariants"] = {name: definitions[module + "." + name] for name in sorted(invariants)}
             manifest["invariant_count"] = len(invariants)

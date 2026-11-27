@@ -12,6 +12,20 @@ spec = importlib.util.spec_from_file_location("renderer", ROOT / "soma/render-sh
 renderer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(renderer)
 
+def audited_paths():
+    receipt = json.loads((ROOT / 'build/soma-shell_catalog.json').read_text())
+    products = ['shell_catalog.ml', 'shell_catalog.mli',
+                'shell_catalog_native_literal_declarations.manifest', 'shell_catalog_native_abi.manifest']
+    products += [name for name in receipt['products'] if '.declaration' in name]
+    return ['soma/shell_catalog.soma', 'soma/shell_catalog.exp'] + [
+        'unikernel/lx/' + name for name in products] + ['build/soma-shell_catalog.json']
+
+def copy_audit(root):
+    for relative in audited_paths():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((ROOT / relative).read_bytes())
+
 class RendererTests(unittest.TestCase):
     def test_actual_product_renders_idempotently_without_touching_other_regions(self):
         shell = (ROOT / "unikernel/lx/shell.ml").read_text()
@@ -22,6 +36,7 @@ class RendererTests(unittest.TestCase):
             expression = values[name].split("=\n", 1)[1]
             product = (ROOT / "unikernel/lx/shell_catalog.ml").read_text()
             self.assertIn(expression, product)
+            self.assertIn(values[name], product)
         annotated = "(* prefix sentinel *)\n" + shell + "\n(* suffix sentinel *)"
         self.assertEqual(renderer.rendered(annotated, values), annotated)
 
@@ -43,9 +58,7 @@ class RendererTests(unittest.TestCase):
                 renderer.declarations(changed)
 
     def test_audit_authenticates_sources_products_contract_set_and_assumptions(self):
-        paths = ['soma/shell_catalog.soma', 'soma/shell_catalog.exp',
-                 'unikernel/lx/shell_catalog.ml', 'unikernel/lx/shell_catalog.mli',
-                 'build/soma-shell_catalog.json']
+        paths = audited_paths()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for relative in paths:
@@ -76,12 +89,7 @@ class RendererTests(unittest.TestCase):
     def test_rejects_a_rehashed_product_with_the_wrong_names(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for relative in ['soma/shell_catalog.soma', 'soma/shell_catalog.exp',
-                             'unikernel/lx/shell_catalog.ml', 'unikernel/lx/shell_catalog.mli',
-                             'build/soma-shell_catalog.json']:
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes((ROOT / relative).read_bytes())
+            copy_audit(root)
             path = root / 'unikernel/lx/shell_catalog.ml'
             path.write_text(path.read_text().replace('"sh" ::', '"unexpected" ::', 1))
             manifest = root / 'build/soma-shell_catalog.json'
@@ -90,6 +98,40 @@ class RendererTests(unittest.TestCase):
             manifest.write_text(json.dumps(data))
             with self.assertRaisesRegex(renderer.CatalogError, 'disagrees'):
                 renderer.audited_declarations(root)
+
+    def test_rejects_rehashed_declaration_corruption(self):
+        for case in ['value', 'extra_code', 'name', 'signature', 'input', 'identity', 'contract', 'filename', 'inventory', 'malformed']:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                copy_audit(root)
+                receipt_path = root / 'build/soma-shell_catalog.json'
+                receipt = json.loads(receipt_path.read_text())
+                metadata = root / 'unikernel/lx/shell_catalog_native_literal_declarations.manifest'
+                lines = metadata.read_text().splitlines()
+                rows = [renderer.shlex.split(line) for line in lines[1:]]
+                row = rows[0]
+                if case in ['value', 'extra_code', 'name', 'signature']:
+                    suffix, index = ('-interface', 7) if case == 'signature' else ('', 6)
+                    path = root / 'unikernel/lx' / (row[5] + suffix)
+                    text = path.read_text()
+                    if case == 'value': text = text.replace('"sh" ::', '"unexpected" ::', 1)
+                    elif case == 'extra_code': text += 'let sneaky = failwith "side effect"\n'
+                    elif case == 'name': text = text.replace('let builtins =', 'let renamed =')
+                    else: text = text.replace('string list', 'bool list')
+                    path.write_text(text)
+                    row[index] = renderer.digest(path.read_bytes())
+                    receipt['products'][path.name] = row[index]
+                elif case == 'input': row[8] = '0' * 64
+                elif case == 'identity': row[10] = '0' * 64
+                elif case == 'contract': row[11] = '0' * 64
+                elif case == 'filename': row[5] = '../escape.declaration'
+                elif case == 'inventory': rows.reverse()
+                metadata.write_text(lines[0] + '\n' + '\n'.join(' '.join(renderer.shlex.quote(value) for value in item) for item in rows) + '\n')
+                if case == 'malformed': metadata.write_text('soma-native-literal-declarations-v1\n"unclosed\n')
+                receipt['products'][metadata.name] = renderer.digest(metadata.read_bytes())
+                receipt_path.write_text(json.dumps(receipt))
+                with self.assertRaises(renderer.CatalogError):
+                    renderer.audited_declarations(root)
 
     def test_requires_unique_ordered_regions_and_unique_public_definitions(self):
         shell = (ROOT / "unikernel/lx/shell.ml").read_text()

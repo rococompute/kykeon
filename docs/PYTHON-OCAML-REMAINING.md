@@ -1,8 +1,13 @@
 # Remaining Python OCaml emission, 2026-11-26
 
-After the Network canonical-include migration, the measured active production
-remainder is 16 nonblank Python emitter-block lines producing or rewriting
-4 nonblank OCaml declaration lines. The preceding Kernel bind milestone
+After the shell catalog whole-declaration migration, the measured active
+production remainder is four nonblank Python emitter-block lines producing
+two nonblank OCaml declaration lines, both Glob policy aliases. The preceding
+Network milestone (`71074e9`) measured 16 -> 4. Moving the complete catalog
+bindings into Soma removed 12 Python emitter-block lines -> two OCaml binding
+headers. Python now authenticates and copies whole compiler declaration
+artifacts; it neither reconstructs headers nor slices expressions for output.
+The original full Shell unit stays byte-identical. The preceding Kernel bind milestone
 (`0372428`) measured 33 -> 6. Moving the complete canonical schema include
 and alias suppression into Soma removed 17 Python emitter-block lines ->
 2 OCaml declaration lines. Python now authenticates the whole fresh compiler
@@ -17,8 +22,7 @@ Earlier milestones measured 47 -> 13 (`9e8a140`), 80 -> 23 (`d84c041`),
 | Active emission group | Python block lines | OCaml declaration lines |
 |---|---:|---:|
 | Glob policy aliases | 4 | 2 |
-| Shell catalog binding headers | 12 | 2 |
-| **Total** | **16** | **4** |
+| **Total** | **4** | **2** |
 
 Python counts cover the complete selected implementation blocks, including
 validation/control flow, rather than only string literals. They exclude blank
@@ -27,9 +31,8 @@ orchestrator. OCaml counts include both implementation and interface outputs,
 counting a declaration in each output separately. Complete declarations that
 Python rewrites are counted, even if their fields/cases came from Soma. Whole
 unchanged Soma bodies merely copied/concatenated into products are excluded;
-only the Python-authored catalog binding headers are counted, not their copied
-Soma list expressions. Generated comment banners and region-marker comments
-are also excluded.
+the catalog's complete declarations are now compiler artifacts and excluded.
+Generated comment banners and region-marker comments are also excluded.
 
 These are **active-path measurements, not a complete zero-emission audit**.
 Dormant first-migration bootstrap branches in the render scripts still contain
@@ -41,14 +44,12 @@ completion percentage is claimed from these numbers.
 The measurements use AST-located function/if-block spans and verify each counted
 OCaml fragment against the current generated artifact. The local reproducible
 measurement and exact per-output breakdown are in ignored
-build/python-emission-count.py, .json and .log. The named driver blocks are
-glob_public in soma/generate-allocator.py; the remaining
-catalog header reconstruction is declarations in soma/render-shell-catalog.py.
+build/python-emission-count.py, .json and .log. The remaining named driver block
+is glob_public in soma/generate-allocator.py.
 
-The two remaining active groups each affect two OCaml declaration lines:
-Glob policy aliases and shell catalog binding headers. Catalog headers contain
-the largest remaining Python implementation block (12 lines). Network includes,
-the Kernel bind frame and all previously migrated groups are now emitted by
+The remaining active group affects two OCaml declaration lines: Glob policy
+aliases. Whole catalog declarations, Network includes, the Kernel bind frame
+and all previously migrated groups are now emitted by
 Soma. Replacing the remaining groups must retain nominal type relationships,
 all public fields/functions, proof contracts, allocation and lifetimes; reducing
 a count alone is not a completion criterion. Dormant bootstrap emitters and

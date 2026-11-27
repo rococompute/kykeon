@@ -8,6 +8,7 @@
     static initializer expressions are rendered into the Shell compilation unit
     to preserve its original string pools and static list-cell identities. *)
 From Stdlib Require Import List Bool Strings.String.
+From Soma Require Import OCaml.
 Import ListNotations.
 Local Open Scope string_scope.
 Definition builtins:=[
@@ -32,3 +33,6 @@ Definition has_name name values:=existsb(String.eqb name)values.
 Fixpoint unique_names values:=match values with []=>true|first::rest=>negb(has_name first rest)&&unique_names rest end.
 Definition overlap:=filter(fun name=>has_name name shell_builtins)builtins.
 Definition main:=(builtins,shell_builtins).
+
+OCaml Native Literal Declaration main From builtins.
+OCaml Native Literal Declaration main From shell_builtins.

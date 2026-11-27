@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Render checked static catalog expressions into their original Shell unit.
+"""Copy whole checked literal declarations into their original Shell unit.
 
 These two tracked regions are compiler output, not a second policy authority.
 A separate imported module changes native literal pools; runtime reconstruction
-changes static list cells.  Copy the extracted expressions verbatim instead.
+changes static list cells. Copy the compiler's complete declarations verbatim.
 """
 from __future__ import annotations
 import argparse
@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +79,8 @@ def source_names(source: str, name: str) -> list[str]:
         raise CatalogError("duplicate Source catalog name: " + name)
     return values
 
-def declarations(product: str) -> dict[str, str]:
+def declarations(product: str) -> dict[str, list[str]]:
+    """Read-only validation of the complete compiler program's catalog values."""
     result = {}
     for name in NAMES:
         pattern = re.compile(r'^\(\*\* val ' + name + r' : string list \*\*\)\n\nlet ' + name + r' =\n(?P<expression>.*?)(?=\n\n\(\*\* val |\Z)', re.M | re.S)
@@ -86,9 +88,7 @@ def declarations(product: str) -> dict[str, str]:
         if len(matches) != 1 or len(re.findall(r'^let ' + name + r'\b', product, re.M)) != 1:
             raise CatalogError("unexpected exported declaration shape: " + name)
         match = matches[0]
-        expression = match.group("expression").rstrip()
-        static_names(expression)
-        result[name] = "let " + name + " =\n" + expression + "\n"
+        result[name] = static_names(match.group("expression"))
     return result
 
 def audited_declarations(root: Path = ROOT) -> dict[str, str]:
@@ -105,12 +105,52 @@ def audited_declarations(root: Path = ROOT) -> dict[str, str]:
             data = (root / "unikernel/lx" / name).read_bytes()
             if digest(data) != manifest["products"][name]:
                 raise CatalogError("catalog compiler product does not match extraction audit: " + name)
-        values = declarations((root / "unikernel/lx/shell_catalog.ml").read_text())
-        for name, declaration in values.items():
-            if static_names(declaration.split("=\n", 1)[1]) != source_names(source_paths[0].read_text(), name):
+        actual = declarations((root / "unikernel/lx/shell_catalog.ml").read_text())
+        for name in NAMES:
+            if actual[name] != source_names(source_paths[0].read_text(), name):
                 raise CatalogError("extracted catalog disagrees with its direct Source definition: " + name)
+        path = root / "unikernel/lx/shell_catalog_native_literal_declarations.manifest"
+        if digest(path.read_bytes()) != manifest["products"][path.name]:
+            raise CatalogError("catalog declaration manifest differs from extraction audit")
+        lines = path.read_text().splitlines()
+        if lines[0] != "soma-native-literal-declarations-v1":
+            raise CatalogError("unknown catalog declaration manifest")
+        rows = [shlex.split(line) for line in lines[1:]]
+        if [(row[3], row[4]) for row in rows] != [("shell_catalog." + name, name) for name in NAMES]:
+            raise CatalogError("catalog declaration inventory differs")
+        abi_path = root / "unikernel/lx/shell_catalog_native_abi.manifest"
+        if digest(abi_path.read_bytes()) != manifest["products"][abi_path.name]:
+            raise CatalogError("catalog ABI differs from extraction audit")
+        abi = [shlex.split(line) for line in abi_path.read_text().splitlines()[1:]]
+        values = {}
+        for owner, source, source_hash, symbol, name, filename, product_hash, signature_hash, ml, mli, identity_hash, contract in rows:
+            if manifest['literal_declarations'][symbol] != {'owner': owner, 'contract': contract, 'name': name, 'artifact': filename}:
+                raise CatalogError("catalog declaration checked owner contract differs")
+            if (owner, source, source_hash) != ("shell_catalog.main", "shell_catalog.soma", expected_sources["shell_catalog.soma"]):
+                raise CatalogError("catalog declaration Source differs")
+            if not re.fullmatch(r"soma_literal_[0-9a-f]{64}\.declaration", filename):
+                raise CatalogError("invalid catalog declaration filename")
+            identity = "\n".join(("native-literal-declaration-v1", "shell_catalog", symbol))
+            if digest(identity.encode()) != identity_hash or not any(row[:3] == [owner, "shell_catalog", source_hash] and row[3].replace("\\n", "\n") == identity for row in abi):
+                raise CatalogError("catalog declaration ABI identity differs")
+            if (manifest["products"]["shell_catalog.ml"], manifest["products"]["shell_catalog.mli"]) != (ml, mli):
+                raise CatalogError("catalog declaration compiler input differs")
+            for suffix, expected in (("", product_hash), ("-interface", signature_hash)):
+                data = (root / "unikernel/lx" / (filename + suffix)).read_bytes()
+                if digest(data) != expected or expected != manifest["products"][filename + suffix]:
+                    raise CatalogError("catalog declaration artifact differs")
+            declaration = (root / "unikernel/lx" / filename).read_text()
+            match = re.fullmatch(r"let " + name + r" =\n(?P<expression>.*)\n", declaration, re.S)
+            signature = (root / "unikernel/lx" / (filename + "-interface")).read_text()
+            if match is None or re.fullmatch(r"val " + name + r" : string list\n", signature) is None:
+                raise CatalogError("catalog declaration shape differs")
+            if static_names(match.group("expression")) != actual[name] or actual[name] != source_names(source_paths[0].read_text(), name):
+                raise CatalogError("extracted catalog disagrees with its direct Source definition: " + name)
+            values[name] = declaration
         return values
-    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+    except CatalogError:
+        raise
+    except (OSError, KeyError, TypeError, ValueError, IndexError) as error:
         raise CatalogError("missing or malformed catalog extraction audit: " + str(error)) from error
 
 def rendered(shell: str, values: dict[str, str]) -> str:

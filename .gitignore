@@ -545,6 +545,8 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/soma_callable_*.ml
 
 /unikernel/lx/*_native_*.manifest
+/unikernel/lx/soma_literal_*.declaration
+/unikernel/lx/soma_literal_*.declaration-interface
 
 # Generated primitive float runtime emitted with native file schemas.
 /unikernel/lx/float64.ml
