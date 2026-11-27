@@ -1,5 +1,5 @@
 (** Preserve the public image and exception layout and the native ELF readers. *)
-From Soma Require Import Native.
+From Soma Require Import Native OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import elf_layout_native.
@@ -33,3 +33,6 @@ Definition pt_load := 1%uint63.
 Definition pt_interp := 3%uint63.
 Definition pt_phdr := 6%uint63.
 Definition main := (u16,u32,u64,copy_image,pt_load,pt_interp,pt_phdr).
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := elf_layout_native.image].

@@ -1,7 +1,7 @@
 (* ---------------- processes and threads ---------------- *)
 
 (** Process/thread storage and the owned guest memory span. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 Import kernel_proc_layout_native.
 
@@ -20,3 +20,6 @@ Definition process_owned (process : proc) := Native.Export (
   span <- Native.Call_callback read_owned_span state ;;
   Native.Return (flatten_span span)).
 Definition main := process_owned.
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := kernel_proc_layout_native.proc].

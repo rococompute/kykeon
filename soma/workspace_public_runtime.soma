@@ -1,5 +1,5 @@
 (** Borrow the actual workspace values and preserve the external promises. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import workspace_public_primitives.
@@ -32,3 +32,6 @@ Definition assemble_operations
         (token,(root,(mutex,(apply,(snapshot,with_lock)))))))))))).
 
 Definition main := assemble_operations.
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := workspace_public_primitives.t].

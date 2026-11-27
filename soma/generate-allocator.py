@@ -3654,6 +3654,7 @@ def generate(destination, module="allocator"):
         raise RuntimeError("Invariant classification must not be empty: " + module)
     required = required | invariants
     layout = NATIVE_LAYOUTS.get(module)
+    expected_layout = None
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
         names = tuple(name + suffix for name in [*DEPENDENCIES.get(module, []), module]
@@ -3815,12 +3816,7 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Native schema product provenance differs: " + symbol)
                     products[filename] = contents
                     if layout is not None and symbol == layout[0]:
-                        # Preserve the nominal identity of constructors, records and exceptions.
-                        owner = Path(filename).stem.capitalize()
-                        export = f"module {layout[1]} = {owner}\n".encode()
-                        for suffix in (".ml", ".mli"):
-                            output = product + suffix
-                            products[output] = banner + export + products[output][len(banner):]
+                        expected_layout = (layout[1].encode(), Path(filename).stem.capitalize().encode())
                 products[product + "_" + manifest_name] = data
             projection_manifest = native / "native_binding_projections.manifest"
             if projection_manifest.is_file():
@@ -3943,8 +3939,14 @@ def generate(destination, module="allocator"):
                     products[filename] = contents
                 products[product + "_native_module_aliases.manifest"] = data
             products[product + "_native_abi.manifest"] = (native / "native_abi.manifest").read_bytes()
-        if layout is not None and not products[product + ".ml"].startswith(banner + f"module {layout[1]} = ".encode()):
-            raise RuntimeError("Missing checked native storage group: " + layout[0])
+        if layout is not None:
+            if expected_layout is None or module + ".assembly-interface" not in products:
+                raise RuntimeError("Missing checked native storage publication: " + layout[0])
+            for suffix in (".ml", ".mli"):
+                aliases = re.findall(rb"^module ([A-Z][A-Za-z0-9_']*) = ([A-Z][A-Za-z0-9_']*)$",
+                                     products[product + suffix], re.MULTILINE)
+                if aliases.count(expected_layout) != 1:
+                    raise RuntimeError("Checked native storage alias differs: " + layout[0])
         if module == "blk_public":
             # Re-export the checked record under its original public name.
             receipt = json.loads((ROOT / "build/soma-blk_policy.json").read_text())

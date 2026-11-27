@@ -1,5 +1,5 @@
 (** The live VFS storage layouts shared by path, content and public callers. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 Import vfs_storage_native.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -12,3 +12,6 @@ Definition inode_error errno := Native.Export (Native.Call_callback make_error e
 Definition inode_errno error := Native.Export (Native.Call_callback classify_error error).
 Definition node_factory := Native.Export (Native.Call_callback raw_node tt).
 Definition main := (memory_file,inode_error,inode_errno,node_factory).
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Storage" := vfs_storage_native.data].

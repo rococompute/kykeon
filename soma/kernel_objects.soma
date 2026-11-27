@@ -1,10 +1,13 @@
 (* ---------------- open file objects ---------------- *)
 
 (** Linux open objects and their associated mutable native storage. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 From Corelib Require Import PrimInt63.
 Import kernel_objects_native.
 
 Definition open_read_write := 2%uint63.
 Definition null_kind := Native.Export (Native.Call_callback null_object tt).
 Definition main := (open_read_write, null_kind).
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := kernel_objects_native.okind].

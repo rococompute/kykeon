@@ -1,6 +1,6 @@
 (** A guest address-space record and its implicit Lwt scope. The runtime
     registers the original exception spelling with the existing C primitives. *)
-From Soma Require Import Native.
+From Soma Require Import Native OCaml.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Strings.String.
 Import guest_layout_native.
@@ -27,3 +27,6 @@ Definition current_space (key : scope_key space) (_ : unit) :=
 Definition high_base := 8589934592%uint63.
 Definition high_top := 1099511627776%uint63.
 Definition main := (register,space_key,@with_space,current_space,high_base,high_top).
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := guest_layout_native.space].

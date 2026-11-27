@@ -1,5 +1,5 @@
 (** Shell I/O state retains the native record layout and labelled callbacks. *)
-From Soma Require Import Native Handles.
+From Soma Require Import Native Handles OCaml.
 Import shell_io_native.
 
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
@@ -15,3 +15,6 @@ Definition make_io := Native.Export (
     Native.New_callback (fun _ _ => assemble initial spawn read write cwd env action)) ;;
   Native.Call_callback label_io_factory factory).
 Definition main := make_io.
+
+(** Publish the original complete canonical native layout module. *)
+OCaml Native Public Modules main With [Module "Layout" := shell_io_native.channel].
