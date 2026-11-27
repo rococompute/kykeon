@@ -30,11 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(kernel,fragment):
-    if BEGIN not in kernel and END not in kernel:
-        # Bootstrap only the complete original filesystem group.
-        start=kernel.index('(* Individual effects for syscall I/O;')
-        end=kernel.index('(* ---------------- fixed-address images',start)
-        kernel=kernel[:start]+'module Filesystem_runtime = Kernel_filesystem.NativeBindings\n'+BEGIN+'\n'+END+'\n\nlet filesystem_perform action = Filesystem.native_perform filesystem_effects action\n\n(* ---------------- memory ---------------- *)\n\n'+kernel[end:]
     if kernel.count(BEGIN)!=1 or kernel.count(END)!=1:
         raise ValueError('expected one complete filesystem region')
     start=kernel.index(BEGIN)+len(BEGIN)

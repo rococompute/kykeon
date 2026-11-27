@@ -20,10 +20,6 @@ def audited_fragment(root=ROOT):
  return '\n'.join(fragments)
 
 def rendered(kernel,fragment):
- if BEGIN not in kernel and END not in kernel:
-  first='let src = Logs.Src.create "lx" ~doc:"Linux personality"\n';last='module Log = (val Logs.src_log src : Logs.LOG)\n'
-  if kernel.count(first)!=1 or kernel.count(last)!=1:raise ValueError('expected one original logger initializer')
-  a=kernel.index(first);b=kernel.index(last,a)+len(last);kernel=kernel[:a]+BEGIN+'\n'+END+'\n'+kernel[b:]
  if kernel.count(BEGIN)!=1 or kernel.count(END)!=1:raise ValueError('expected one logger region')
  a=kernel.index(BEGIN)+len(BEGIN);b=kernel.index(END)
  if a>=b:raise ValueError('reversed logger region')

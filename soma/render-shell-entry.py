@@ -27,10 +27,6 @@ def audited_fragment(root=ROOT):
   fragments.append(fragment)
  return '\n'.join(fragments)
 def rendered(shell,fragment):
- if BEGIN not in shell and END not in shell:
-  anchor='let script_body command run_script io (src : string) stdin out : int Lwt.t =\n'
-  if shell.count(anchor)!=1:raise ValueError('expected one original script entry group')
-  shell=shell[:shell.index(anchor)]+BEGIN+'\n'+END+'\n'
  if shell.count(BEGIN)!=1 or shell.count(END)!=1:raise ValueError('expected one script entry region')
  first=shell.index(BEGIN)+len(BEGIN);last=shell.index(END)
  if first>=last or shell[last+len(END):].strip():raise ValueError('script entry must remain the final ordered group')

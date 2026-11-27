@@ -30,14 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(shell,fragment):
-    if BEGIN not in shell and END not in shell:
-        # Bootstrap only the complete original command-runtime group.
-        start=shell.index('(* stdin sources that `read` consumes')
-        end=shell.index('(* BEGIN SOMA GENERATED SHELL COMMAND DISPATCH *)',start)
-        original=shell[start:end]
-        parser=original[original.index('let parse_tokens toks ='):original.index('let command_name_native =')]
-        helpers=original[original.index('let lookup_effects io out lookup ='):original.index('let source_command,')]
-        shell=shell[:start]+BEGIN+'\n'+END+'\n\n'+parser+helpers+shell[end:]
     if shell.count(BEGIN)!=1 or shell.count(END)!=1:
         raise ValueError('expected one complete command-runtime region')
     start=shell.index(BEGIN)+len(BEGIN)

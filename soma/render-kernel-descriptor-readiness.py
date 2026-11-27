@@ -30,13 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(kernel,fragment):
-    if BEGIN not in kernel and END not in kernel:
-        # Bootstrap only the complete original descriptor/readiness group.
-        start=kernel.index('let reg, set_reg =')
-        end=kernel.index('module Object_io=Kernel_object_io',start)
-        original=kernel[start:end]
-        wait=original[original.index('let wait_until ?deadline'):original.index('let (apply_abi_writes, ts_ns)')]
-        kernel=kernel[:start]+'module Sysio = Kernel_sysio\nmodule Sysio_runtime = Kernel_sysio\n'+BEGIN+'\n'+END+'\n\n'+wait+kernel[end:]
     if kernel.count(BEGIN)!=1 or kernel.count(END)!=1:
         raise ValueError('expected one complete descriptor/readiness region')
     start=kernel.index(BEGIN)+len(BEGIN)

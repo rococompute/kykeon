@@ -30,11 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(shell,fragment):
-    if BEGIN not in shell and END not in shell:
-        # Bootstrap only the complete original scope group.
-        start=shell.index('(* Canonical data stays in this compilation unit:')
-        end=shell.index('(* printf FORMAT ARGS:',start)
-        shell=shell[:start]+BEGIN+'\n'+END+'\n\n'+shell[end:]
     if shell.count(BEGIN)!=1 or shell.count(END)!=1:
         raise ValueError('expected one complete scope region')
     start=shell.index(BEGIN)+len(BEGIN)

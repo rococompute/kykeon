@@ -30,11 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(shell,fragment):
-    if BEGIN not in shell and END not in shell:
-        # Bootstrap only the complete original syscall effects group.
-        start=shell.index('module Events = Kernel_events\n')
-        end=shell.index('(* BEGIN SOMA GENERATED KERNEL SYSCALL ROUTING *)',start)
-        shell=shell[:start]+'module Events = Kernel_events\nmodule Network = Kernel_network\nmodule Network_runtime = Kernel_network\nmodule Process_calls = Kernel_process_calls\nmodule Process_calls_runtime = Kernel_process_calls.NativeBindings\nmodule Signal_calls = Kernel_signal_calls\nmodule Signal_calls_runtime = Kernel_signal_calls\nlet ret v = Lwt.return v\n'+BEGIN+'\n'+END+'\n\n'+shell[end:]
     if shell.count(BEGIN)!=1 or shell.count(END)!=1:
         raise ValueError('expected one complete syscall effects region')
     start=shell.index(BEGIN)+len(BEGIN)

@@ -30,11 +30,6 @@ def audited_fragment(root=ROOT):
     return fragment
 
 def rendered(shell,fragment):
-    if BEGIN not in shell and END not in shell:
-        # Bootstrap only the existing complete function, ending at its next section.
-        start=shell.index('let runtime_config =')
-        end=shell.index('(* Publish the runtime providers',start)
-        shell=shell[:start]+BEGIN+'\n'+END+'\n\n'+shell[end:]
     if shell.count(BEGIN)!=1 or shell.count(END)!=1:
         raise ValueError('expected one complete routing region')
     start=shell.index(BEGIN)+len(BEGIN)

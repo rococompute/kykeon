@@ -27,17 +27,6 @@ def audited_fragments(root=ROOT):
 def rendered(kernel,fragments):
  for part in EXPORTS:
   begin,end=REGIONS[part]
-  if begin not in kernel and end not in kernel:
-   if part=='execution':
-    start=kernel.index('let builtin_of_node =')
-    stop=kernel.index("(* The dummy shell's [spawn]",start)
-    kernel=kernel[:start]+'module Exec = Kernel_exec\nmodule Exec_runtime = Kernel_exec\n'+begin+'\n'+end+'\n\n'+kernel[stop:]
-   elif part=='dump':
-    start=kernel.index('let dump = Kernel_runtime_logging.dump');stop=kernel.index('\n',start)
-    kernel=kernel[:start]+begin+'\n'+end+kernel[stop:]
-   else:
-    start=kernel.index('let start_init =\n')
-    kernel=kernel[:start]+begin+'\n'+end+'\n'
   if kernel.count(begin)!=1 or kernel.count(end)!=1:raise ValueError('expected one complete bootstrap phase: '+part)
   start=kernel.index(begin)+len(begin);stop=kernel.index(end)
   if start>=stop:raise ValueError('reversed bootstrap phase: '+part)

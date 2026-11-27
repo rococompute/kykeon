@@ -34,10 +34,6 @@ def audited_fragment(root=ROOT):
   fragments.append(fragment)
  return '\n'.join(fragments)
 def rendered(shell,fragment):
- if BEGIN not in shell and END not in shell:
-  first='module State = Shell_state\n';last='let make_io = Shell_io.make_io\n'
-  if shell.count(first)!=1 or shell.count(last)!=1:raise ValueError('expected one original public Shell header')
-  a=shell.index(first);b=shell.index(last,a)+len(last);shell=shell[:a]+BEGIN+'\n'+END+'\n'+shell[b:]
  if shell.count(BEGIN)!=1 or shell.count(END)!=1:raise ValueError('expected one Shell header region')
  a=shell.index(BEGIN)+len(BEGIN);b=shell.index(END)
  if a>=b:raise ValueError('reversed public Shell header')

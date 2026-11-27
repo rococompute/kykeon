@@ -8,19 +8,18 @@ import os
 from pathlib import Path
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
-PARTS={
- 'bind':('kernel_public_bind_root','let ( let* ) = Lwt.bind\n','( let* )'),
- 'public':('kernel_public_includes_root','include Kernel_public_object\n',None),
- 'objects':('kernel_public_includes_root','include Kernel_objects.Layout\n',None),
- 'processes':('kernel_public_includes_root','include Kernel_proc_layout.Layout\n',None),
- 'wait':('kernel_public_wait_root','let wait_until ?deadline th condition =\n  Kernel_wait_root.wait_until wait_effects ?deadline th condition\n','wait_until'),
- 'filesystem':('kernel_public_filesystem_root','let filesystem_perform action = Filesystem.native_perform filesystem_effects action\n','filesystem_perform'),
- 'ret':('kernel_public_ret_root','let ret v = Lwt.return v\n','ret')}
+PARTS={'bind': ('kernel_public_bind_root', '( let* )'),
+ 'public': ('kernel_public_includes_root', None),
+ 'objects': ('kernel_public_includes_root', None),
+ 'processes': ('kernel_public_includes_root', None),
+ 'wait': ('kernel_public_wait_root', 'wait_until'),
+ 'filesystem': ('kernel_public_filesystem_root', 'filesystem_perform'),
+ 'ret': ('kernel_public_ret_root', 'ret')}
 REGIONS={part:(f'(* BEGIN SOMA GENERATED KERNEL PUBLIC {part.upper()} *)',f'(* END SOMA GENERATED KERNEL PUBLIC {part.upper()} *)')for part in PARTS}
 PAIRS=dict(REGIONS.values())
 def audited_fragments(root=ROOT):
  fragments={}
- for part,(name,_,export)in PARTS.items():
+ for part,(name,export)in PARTS.items():
   receipt=json.loads((root/'build'/('soma-'+name+'.json')).read_text())
   if set(receipt['properties'])!=({'layout_markers_are_canonical'}if export is None else {'return_export_marker_is_canonical'}if part=='ret'else {'bind_export_marker_is_canonical'}if part=='bind'else set())or set(receipt['assumptions'])-{'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}:
    raise ValueError('unexpected public Kernel contracts/assumptions: '+part)
@@ -40,11 +39,8 @@ def audited_fragments(root=ROOT):
   fragments[part]=fragment
  return fragments
 def rendered(kernel,fragments):
- for part,(_,anchor,_)in PARTS.items():
+ for part in PARTS:
   begin,end=REGIONS[part]
-  if begin not in kernel and end not in kernel:
-   if kernel.count(anchor)!=1:raise ValueError('expected one original public Kernel binding: '+part)
-   kernel=kernel.replace(anchor,begin+'\n'+end+'\n')
   if kernel.count(begin)!=1 or kernel.count(end)!=1:raise ValueError('expected one public Kernel region: '+part)
   a=kernel.index(begin)+len(begin);b=kernel.index(end)
   if a>=b:raise ValueError('reversed public Kernel region: '+part)

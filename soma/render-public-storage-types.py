@@ -27,16 +27,6 @@ def audited_fragments(root=ROOT,parts=None):
  return fragments
 def rendered(part,text,fragment):
  _,_,begin,end=PARTS[part]
- if begin not in text and end not in text:
-  if part=='shell':
-   first=text.index('type data = Vfs.data =');match=re.search(r'(?m)^and node = Vfs.node = \{.*\}\n',text[first:])
-   if match is None:raise ValueError('missing original public VFS type equations')
-   last=first+match.end()
-  else:
-   match=re.search(r'(?m)^type fimg = Kernel_image_provider.Layout.fimg = \{\n(?:.*\n)*?^\}\n',text)
-   if match is None:raise ValueError('missing original public image record equation')
-   first,last=match.span()
-  text=text[:first]+begin+'\n'+end+'\n'+text[last:]
  if text.count(begin)!=1 or text.count(end)!=1:raise ValueError('expected one storage type region: '+part)
  first=text.index(begin)+len(begin);last=text.index(end)
  if first>=last:raise ValueError('reversed storage region: '+part)

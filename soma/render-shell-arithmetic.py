@@ -31,10 +31,6 @@ def audited_fragment(root=ROOT):
   fragments.append(fragment)
  return '\n'.join(fragments)
 def rendered(shell,fragment):
- if BEGIN not in shell and END not in shell:
-  start=shell.index('let arith_tokens expr =')
-  end=shell.index('(* ---------- words ----------',start)
-  shell=shell[:start]+BEGIN+'\n'+END+'\n\n'+shell[end:]
  if shell.count(BEGIN)!=1 or shell.count(END)!=1:raise ValueError('expected one complete arithmetic region')
  start=shell.index(BEGIN)+len(BEGIN);end=shell.index(END)
  if start>=end:raise ValueError('reversed arithmetic region')

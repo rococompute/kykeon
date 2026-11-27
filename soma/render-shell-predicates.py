@@ -8,15 +8,13 @@ import os
 from pathlib import Path
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
-PARTS={'with':('test_eval_with','let test_eval_with\n','let test_eval ='),
-       'public':('test_eval','let test_eval = test_eval_with ~native_map:Fun.id ~effects_map:Fun.id\n',None),
-       'expr':('expr_eval','let expr_eval = Shell_predicates.expr_eval_with Shell_predicates_native.expr_native\n',None)}
+PARTS={'with': 'test_eval_with', 'public': 'test_eval', 'expr': 'expr_eval'}
 REGIONS={part:(f'(* BEGIN SOMA GENERATED SHELL PREDICATE {part.upper()} *)',
                f'(* END SOMA GENERATED SHELL PREDICATE {part.upper()} *)')for part in PARTS}
 PAIRS=dict(REGIONS.values())
 def audited_fragments(root=ROOT):
  fragments={}
- for part,(export,_,_)in PARTS.items():
+ for part,export in PARTS.items():
   name='shell_predicate_'+part+'_root'
   receipt=json.loads((root/'build'/('soma-'+name+'.json')).read_text())
   if receipt['properties']or set(receipt['assumptions'])-{'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}:
@@ -31,12 +29,8 @@ def audited_fragments(root=ROOT):
   fragments[part]=fragment
  return fragments
 def rendered(shell,fragments):
- for part,(_,anchor,next_)in PARTS.items():
+ for part in PARTS:
   begin,end=REGIONS[part]
-  if begin not in shell and end not in shell:
-   if shell.count(anchor)!=1:raise ValueError('expected one original predicate binding: '+part)
-   first=shell.index(anchor);last=shell.index(next_,first)if next_ else first+len(anchor)
-   shell=shell[:first]+begin+'\n'+end+'\n'+('\n'if next_ else'')+shell[last:]
   if shell.count(begin)!=1 or shell.count(end)!=1:raise ValueError('expected one predicate region: '+part)
   first=shell.index(begin)+len(begin);last=shell.index(end)
   if first>=last:raise ValueError('reversed predicate region: '+part)

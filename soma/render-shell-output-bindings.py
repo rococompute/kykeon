@@ -8,15 +8,14 @@ import os
 from pathlib import Path
 import tempfile
 ROOT=Path(__file__).resolve().parents[1]
-PARTS={
- 'lines':(('lines','unlines'),'let lines = Cmd.lines\n','let unlines = Cmd.unlines\n'),
- 'words':(('opt_flags','has','echo_escapes','shell_quote','backslash_quote'),'let opt_flags = Shell_output.opt_flags\n','let backslash_quote = Words.backslash_quote\n'),
- 'format':(('printf_format',),'(* printf FORMAT ARGS: the format is reused while arguments remain *)\n','let printf_format = Shell_output_native.printf_format\n')}
+PARTS={'lines': ('lines', 'unlines'),
+ 'words': ('opt_flags', 'has', 'echo_escapes', 'shell_quote', 'backslash_quote'),
+ 'format': ('printf_format',)}
 REGIONS={part:(f'(* BEGIN SOMA GENERATED SHELL OUTPUT {part.upper()} *)',f'(* END SOMA GENERATED SHELL OUTPUT {part.upper()} *)')for part in PARTS}
 PAIRS=dict(REGIONS.values())
 def audited_fragments(root=ROOT):
  fragments={}
- for part,(exports,_,_)in PARTS.items():
+ for part,exports in PARTS.items():
   name='shell_output_'+part+'_root'
   receipt=json.loads((root/'build'/('soma-'+name+'.json')).read_text())
   if receipt['properties']or set(receipt['assumptions'])-{'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}:
@@ -32,12 +31,8 @@ def audited_fragments(root=ROOT):
   fragments[part]=fragment
  return fragments
 def rendered(shell,fragments):
- for part,(_,first,last)in PARTS.items():
+ for part in PARTS:
   begin,end=REGIONS[part]
-  if begin not in shell and end not in shell:
-   if shell.count(first)!=1 or shell.count(last)!=1:raise ValueError('expected one original output binding phase: '+part)
-   a=shell.index(first);b=shell.index(last,a)+len(last)
-   shell=shell[:a]+begin+'\n'+end+'\n'+shell[b:]
   if shell.count(begin)!=1 or shell.count(end)!=1:raise ValueError('expected one output binding region: '+part)
   a=shell.index(begin)+len(begin);b=shell.index(end)
   if a>=b:raise ValueError('reversed output binding region: '+part)

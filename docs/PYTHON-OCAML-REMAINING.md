@@ -6,7 +6,7 @@ The last four Python emitter-block lines -> two OCaml declarations now use a
 whole checked `glob_public_types` module-alias artifact instead. Original Glob
 ML/Mli ASTs, proof fingerprints and all binding/schema bytes stay unchanged;
 the publication producer adds no runtime unit. This is not a complete zero-
-emission claim: dormant migration paths and banners remain below.
+emission claim: banners and final generation-origin validation remain below.
 The preceding shell catalog milestone (`14b4fc7`) measured four Python lines
 producing two declarations. The preceding
 Network milestone (`71074e9`) measured 16 -> 4. Moving the complete catalog
@@ -40,9 +40,14 @@ the catalog's complete declarations are now compiler artifacts and excluded.
 Generated comment banners and region-marker comments are also excluded.
 
 These are **active-path measurements, not a complete zero-emission audit**.
-Dormant first-migration bootstrap branches in the render scripts still contain
-OCaml strings and need review/removal. Comment/banner ownership also needs a
-consistent final policy under the strict requirement. Tests and third-party
+Thirty obsolete first-migration branches have now been removed from thirty
+renderers, including their inline OCaml construction and legacy anchor tables.
+All 31 current renderers require existing marked regions and copy whole
+authenticated compiler artifacts; they do not invent code or new region markers.
+The boundary test checks 53 regions and rejects 319 missing/duplicate/reversed
+cases while preserving current root files byte-for-byte. The remaining driver
+comment banners still need removal, followed by a full generation-origin audit.
+Tests and third-party
 Mirage/build output are outside these production counts. No defensible overall
 completion percentage is claimed from these numbers.
 
@@ -55,8 +60,8 @@ artifact; it no longer emits an OCaml declaration.
 
 Whole Glob aliases, catalog declarations, Network includes, the Kernel bind frame
 and all previously migrated groups are now emitted by
-Soma. Replacing the remaining groups must retain nominal type relationships,
+Soma. Finishing the remaining paths must retain nominal type relationships,
 all public fields/functions, proof contracts, allocation and lifetimes; reducing
-a count alone is not a completion criterion. Dormant bootstrap emitters and
-comment/banner ownership remain outside this active-path count. The full
+a count alone is not a completion criterion. Comment/banner ownership and a
+full generation-origin audit remain outside this active-path count. The full
 Soma-only objective remains incomplete.
