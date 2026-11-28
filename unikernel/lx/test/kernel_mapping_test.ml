@@ -91,7 +91,7 @@ let () =
     let args=[address;length;protection;flags;fd;0] in
     List.iter(fun mode->check mode true [true;false] (Some 0x9000) Mmap args;
       List.iter(fun failure->check ~failure mode false [true] None Mmap args)[0;1;2;3;4;5]) [0;1;2]
-  )[0;3])[-1;3;4]) [0;1;2;0x20;0x21;0x22;0x32;0x100022]) [0;-1;4097;67108864;1073741824;max_int])
+  )[0;3])[-1;3;4]) [0;1;2;0x20;0x21;0x22;0x32;0x4022;0x100022]) [0;-1;4097;67108864;1073741824;max_int])
     [0;1;4096;Guest.high_base;Guest.high_top-4096;max_int];
   let rng=Random.State.make[|0x4d415050;0x534f4d41|] in
   let word()=Random.State.bits rng lxor(Random.State.bits rng lsl 30)lxor(Random.State.int rng 8 lsl 60)in

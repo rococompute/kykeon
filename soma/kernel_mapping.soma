@@ -101,7 +101,12 @@ Definition mmap {Node} high_base high_top address length protection flags fd off
     let '(_, reservations) := high in Mapping_high_release address rounded
       (if in_reservations address reservations && in_reservations (sub (add address rounded) one) reservations
        then Mapping_done address else Mapping_high_add address rounded (Mapping_done address)))
-  else if high_ok && negb fixed && (le 1073741824%uint63 rounded || (eq protection zero && le 67108864%uint63 rounded)) then
+  (* A loader may reserve a PROT_NONE range before overlaying it with
+     fixed file mappings. Keep such ranges in the file-capable allocator.
+     Explicit medium-sized no-reserve mappings still serve V8's high arena. *)
+  else if high_ok && negb fixed && (le 1073741824%uint63 rounded ||
+    (eq protection zero && negb (eq (PrimInt63.land flags 16384%uint63) zero) &&
+      le 67108864%uint63 rounded)) then
     Mapping_ensure_high (fun high => let '(next, _) := high in
       let address := PrimInt63.land (add next 2097151%uint63) (complement 2097151%uint63) in
       if lt high_top (add address rounded) then Mapping_done (sub zero 12%uint63)
@@ -228,6 +233,6 @@ Definition build_effects := @Build_effects.
 Definition main := (policy_entries,@perform,@build_effects).
 
 (** Compiler-enforced proof obligations; trace requirements remain separate. *)
-Verification Properties "contained_break_avoids_allocator; empty_file_discard_zero_plan; fixed_mapping_reserves_first; invalid_mmap_has_no_effect; maximal_mmap_rejected; missing_high_unmap_rejected; missing_remap_has_no_effect; native_mapping_binds_original_file_read; native_mapping_finished_returns_status; page_down_truncates_boundary; page_up_crosses_boundary; unknown_high_advice_has_no_effect; zero_break_has_no_effect"
+Verification Properties "loader_reservation_uses_low_allocator; noreserve_uses_high_allocator; contained_break_avoids_allocator; empty_file_discard_zero_plan; fixed_mapping_reserves_first; invalid_mmap_has_no_effect; maximal_mmap_rejected; missing_high_unmap_rejected; missing_remap_has_no_effect; native_mapping_binds_original_file_read; native_mapping_finished_returns_status; page_down_truncates_boundary; page_up_crosses_boundary; unknown_high_advice_has_no_effect; zero_break_has_no_effect"
   Invariants "mmap_requires_valid_rounded_length; wrapped_mmap_has_no_effect"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

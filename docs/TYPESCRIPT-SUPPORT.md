@@ -190,3 +190,16 @@ argument and environment strings in ascending address order. The Node
 process-title regression failed on the old image and passed after relinking.
 The Next.js fixture then reached Webpack startup and stopped when glibc
 could not map a segment of the native ARM64 SWC module.
+
+The SWC trace showed glibc reserving about 89 MiB with `PROT_NONE` and
+then overlaying that address with a fixed file mapping. The initial
+reservation had been routed into the demand-paged high arena, which cannot
+back a fixed file overlay. The Soma mapping policy now keeps medium-sized
+loader reservations in the file-capable allocation range and retains the
+high-arena path for explicit `MAP_NORESERVE` requests. Both policy branches
+are checked by the Soma extraction.
+
+With the relinked image, the Node probe still passed and the Next.js build
+loaded native SWC and reached optimized Webpack compilation. Its build worker
+then took a guest `SIGSEGV` in glibc `getenv`, reproducible with a bounded
+trace. No production build or HTTP response has passed inside Kykeon yet.

@@ -93,7 +93,7 @@ let syscall p request args=let a i=List.nth args i in match request with
         (* a hint inside an existing mapping is not honoured (Linux picks
            another address; V8 relies on it to keep its trusted space out
            of its sandbox) *)
-        else if high_ok && (not fixed) && (len' >= 0x4000_0000 || (prot = 0 && len' >= 0x400_0000)) then begin
+        else if high_ok && (not fixed) && (len' >= 0x4000_0000 || (prot = 0 && flags land 0x4000 <> 0 && len' >= 0x400_0000)) then begin
           (* a big reservation: high, demand-paged virtual memory *)
           let h = ensure_hvm p in
           let va = (h.next_va + 0x1f_ffff) land lnot 0x1f_ffff in

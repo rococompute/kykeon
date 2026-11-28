@@ -64,3 +64,18 @@ Theorem maximal_mmap_rejected : forall Node high_base high_top address protectio
   @mmap Node high_base high_top address 4611686018427387903%uint63 protection flags fd offset =
   Mapping_done (sub zero 22%uint63).
 Proof. intros. apply wrapped_mmap_has_no_effect. reflexivity. Qed.
+
+Theorem loader_reservation_uses_low_allocator : forall Node,
+  @mmap Node 8589934592%uint63 1099511627776%uint63 zero 93027128%uint63
+    zero 34%uint63 (sub zero one) zero =
+  Mapping_allocate 93028352%uint63 (fun allocated => match allocated with
+    | None => Mapping_done (sub zero 12%uint63)
+    | Some address => Mapping_add address 93028352%uint63 (Mapping_done address)
+    end).
+Proof. reflexivity. Qed.
+
+Theorem noreserve_uses_high_allocator : forall Node,
+  exists (next : (PrimInt63.int * list (PrimInt63.int * PrimInt63.int)) -> mapping_action Node),
+  @mmap Node 8589934592%uint63 1099511627776%uint63 zero 67108864%uint63
+    zero 16418%uint63 (sub zero one) zero = Mapping_ensure_high next.
+Proof. intros. eexists. reflexivity. Qed.
