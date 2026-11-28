@@ -48,10 +48,29 @@ exception identity and preserved earlier wake effects when a callback throws.
 It also checks the original table remains published until the final update.
 These are conformance observations, rather than a formal runtime refinement.
 
+Two additional required invariants cover the actual `Native.Loop` and exported
+`wake_waiters` entry. Under explicit progress hypotheses for its five relevant
+foreign operations (translation, lookup, wake, removal and storage), every
+permitted execution terminates with a decoded count within the requested bound
+or propagates an exception. Arbitrary foreign result/world choices and raised
+exceptions are covered, rather than selecting one successful path. Induction
+on the pending waiter list supplies the well-founded argument without runtime
+fuel. `NativeAllocation` composes the real callback-allocation prefix in
+`perform`; it stores the recursive unit callback without executing its body.
+The entry theorem thus reaches the actual exported program, not a replacement
+loop or a suffix supplied by a caller.
+
+The producer gate also rejects a spinning actual done-step in the new loop
+proof after earlier trace/numeric proofs pass, and a spinning actual exported
+driver in the entry proof after all earlier trace, numeric and loop proofs
+pass. All five invariants are mandatory in the existing producer policy.
+
 This establishes count safety for the stated actual-action histories and
-prefixes. It does not establish universal total correctness of the whole
-Native executor, the behavior or termination of arbitrary native callbacks,
-the Linux ABI's argument conversion, physical table consistency, or behavior
-of other lifecycle branches. Wakes performed independently inside a callback
-are outside this scan's emitted-action count. Typed cross-module entry links
-and native implementation refinement remain open.
+prefixes, and conditional universal total correctness for the actual Native
+entry. The five foreign-call progress hypotheses have not been discharged for
+the native providers. The model treats each `Invoke` as an atomic transition;
+physical callback termination, machine faults, ABI conversion, table
+consistency, compiler/runtime refinement and other lifecycle branches remain
+open. Wakes performed independently inside a callback are outside this scan's
+emitted-action count. Typed cross-module entry links and native implementation
+refinement remain open.

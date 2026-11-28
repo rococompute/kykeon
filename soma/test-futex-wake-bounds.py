@@ -13,7 +13,9 @@ with NativeProject('kernel_lifecycle.ml', 'kernel_lifecycle.mli') as project:
     receipt = tomllib.loads((project.native('kernel_lifecycle') / 'verification.toml').read_text())
     required = {'futex_scan_history_bounds_requested_wakes',
                 'actual_futex_scan_bounds_requested_wakes',
-                'actual_futex_scan_prefix_bounds_requested_wakes'}
+                'actual_futex_scan_prefix_bounds_requested_wakes',
+                'actual_futex_wake_loop_is_total',
+                'actual_futex_wake_entry_is_total'}
     assert required <= {row['name'] for row in receipt['invariants']}
     expected = {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int',
                 'Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec'}
@@ -67,6 +69,38 @@ with NativeProject('kernel_lifecycle.ml', 'kernel_lifecycle.mli') as project:
         policy.write_text(original_policy)
         print('PASS: new numeric obligation rejects ' + name + ' after earlier proofs pass',
               flush=True)
+
+    before = '| Lifecycle_done value => Native.Return (Native.Finish value)'
+    after = '| Lifecycle_done value => Native.Return (Native.Continue (Lifecycle_done value))'
+    assert original.count(before) == 1
+    source.write_text(original.replace(before, after))
+    result = project.run('build', 'Error:')
+    begin = original_proof.index('Lemma futex_done_loop_is_total')
+    end = original_proof.index('Qed.', begin)
+    first = original_proof[:begin].count('\n') + 1
+    last = original_proof[:end].count('\n') + 1
+    assert any(first <= int(line) <= last for line in
+               re.findall(r'kernel_lifecycle\.exp", line (\d+)', result.stdout + result.stderr)), result.stdout + result.stderr
+    project.assert_unchanged()
+    source.write_text(original)
+    print('PASS: actual spinning Native done-step fails the new total-correctness proof after trace/numeric proofs pass',
+          flush=True)
+
+    before = '(fun unit_step => Native.Loop (execution_step ops unit_step) initial)'
+    after = '(fun unit_step => Native.Loop (fun state => Native.Return (Native.Continue state)) initial)'
+    assert original.count(before) == 1
+    source.write_text(original.replace(before, after))
+    result = project.run('build', 'Error:')
+    begin = original_proof.index('Theorem actual_futex_wake_entry_is_total')
+    end = original_proof.index('Qed.', begin)
+    first = original_proof[:begin].count('\n') + 1
+    last = original_proof[:end].count('\n') + 1
+    assert any(first <= int(line) <= last for line in
+               re.findall(r'kernel_lifecycle\.exp", line (\d+)', result.stdout + result.stderr)), result.stdout + result.stderr
+    project.assert_unchanged()
+    source.write_text(original)
+    print('PASS: spinning actual Export driver fails the entry proof after trace, numeric and loop proofs pass',
+          flush=True)
 
     runtime = project.root / 'runtime'
     runtime.mkdir()
