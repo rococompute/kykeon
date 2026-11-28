@@ -53,7 +53,7 @@ def prepare(toolchain, sysroot, run):
         subprocess.run(
             [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", f"{root}=/",
              f"{probe}=/home/agent/node-probe.mjs"],
-            check=True,
+            check=True, env={**os.environ, "TMPDIR": str(run)},
         )
     return guest_path
 
