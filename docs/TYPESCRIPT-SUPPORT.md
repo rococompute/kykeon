@@ -44,7 +44,8 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
   checking advanced beyond both failures. A targeted cold extraction of
   `kernel_descriptor_readiness_root.soma` also passed with the
   [Soma directory refresh patch](https://github.com/rococompute/soma/commit/3e804b266).
-  Full image generation and guest startup remain unverified.
+  The bounded full build reached 340 checked extractions and timed out before
+  linking the image. Full Kykeon boot and Node startup remain unverified.
 - The Linux offline launcher attaches a local datagram socket to the tender
   and discards guest Ethernet frames. It reached Solo5's `test_net.hvt` guest
   main with no TAP setup. The smoke ended at its watchdog because the test
