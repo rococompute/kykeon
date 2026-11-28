@@ -25,3 +25,111 @@ Theorem parsed_table_preserves_flat_result_and_header_list :
     table_ready (Table_done (Parsed etype entry offset count values)) =
     Some (Native.Quintuple etype entry offset count values).
 Proof. reflexivity. Qed.
+
+(** Bounds for the actual header-row read tree, conditional on a representable
+    table span. These proofs add no parser guard or runtime policy change. *)
+From Soma Require CheckedWord NativeWord CheckedArithmetic.
+From Corelib Require Uint63Axioms.
+From Stdlib Require Import ZArith Lia.
+Local Open Scope Z_scope.
+
+Definition header_table_span (meta : metadata) (available : Z) :=
+  0 <= NativeWord.signed (meta_offset meta) /\
+  48 <= NativeWord.signed (meta_stride meta) /\
+  0 <= NativeWord.signed (meta_count meta) /\
+  0 <= available <= CheckedArithmetic.maximum /\
+  NativeWord.signed (meta_offset meta) +
+    NativeWord.signed (meta_count meta) * NativeWord.signed (meta_stride meta) <= available.
+
+Lemma header_row_cursor_bounds meta index available :
+  header_table_span meta available ->
+  0 <= NativeWord.signed index < NativeWord.signed (meta_count meta) ->
+  NativeWord.signed (add (meta_offset meta) (mul index (meta_stride meta))) =
+    NativeWord.signed (meta_offset meta) + NativeWord.signed index * NativeWord.signed (meta_stride meta) /\
+  0 <= NativeWord.signed (add (meta_offset meta) (mul index (meta_stride meta))) /\
+  NativeWord.signed (add (meta_offset meta) (mul index (meta_stride meta))) + 48 <= available.
+Proof.
+  intros [Offset [Stride [Count [Available End]]]] Index.
+  assert (0 <= NativeWord.signed index * NativeWord.signed (meta_stride meta) <= CheckedArithmetic.maximum) as Product by nia.
+  assert (NativeWord.signed (mul index (meta_stride meta)) =
+    NativeWord.signed index * NativeWord.signed (meta_stride meta)) as Multiply.
+  { unfold mul. apply CheckedWord.decode_mul.
+    unfold CheckedArithmetic.fits, CheckedArithmetic.minimum. lia. }
+  assert (NativeWord.signed (add (meta_offset meta) (mul index (meta_stride meta))) =
+    NativeWord.signed (meta_offset meta) + NativeWord.signed index * NativeWord.signed (meta_stride meta)) as Cursor.
+  { unfold add. rewrite CheckedWord.decode_add.
+    - now rewrite Multiply.
+    - rewrite Multiply. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum. nia. }
+  rewrite Cursor. repeat split; nia.
+Qed.
+
+Lemma header_row_field_bounds meta index available displacement width :
+  header_table_span meta available ->
+  0 <= NativeWord.signed index < NativeWord.signed (meta_count meta) ->
+  0 <= NativeWord.signed displacement -> 0 <= width -> NativeWord.signed displacement + width <= 48 ->
+  0 <= NativeWord.signed (add (add (meta_offset meta) (mul index (meta_stride meta))) displacement) /\
+  NativeWord.signed (add (add (meta_offset meta) (mul index (meta_stride meta))) displacement) + width <= available.
+Proof.
+  intros Table Index Positive Width Inside.
+  pose proof (header_row_cursor_bounds meta index available Table Index) as [Cursor [Beginning End]].
+  destruct Table as [_ [_ [_ [[_ Available] _]]]].
+  unfold add at 1 3. rewrite CheckedWord.decode_add.
+  - lia.
+  - unfold CheckedArithmetic.fits, CheckedArithmetic.minimum. lia.
+Qed.
+
+Inductive bounded_header_row {H} (meta : metadata) (text : string) (index : PrimInt63.int)
+    (before : list H) (available : Z) : table_action H -> Prop :=
+| Row_continue : forall header,
+    bounded_header_row meta text index before available
+      (Table_next meta text (add index 1%uint63) (header::before))
+| Row_u32 : forall offset next,
+    0 <= NativeWord.signed offset /\ NativeWord.signed offset + 4 <= available ->
+    (forall value, bounded_header_row meta text index before available (next value)) ->
+    bounded_header_row meta text index before available (Table_u32 text offset next)
+| Row_u64 : forall offset next,
+    0 <= NativeWord.signed offset /\ NativeWord.signed offset + 8 <= available ->
+    (forall value, bounded_header_row meta text index before available (next value)) ->
+    bounded_header_row meta text index before available (Table_u64 text offset next)
+| Row_make : forall kind flags offset address file_size memory_size next,
+    (forall header, bounded_header_row meta text index before available (next header)) ->
+    bounded_header_row meta text index before available
+      (Table_make kind flags offset address file_size memory_size next).
+
+Theorem actual_table_row_reads_are_in_bounds : forall H meta text index (before : list H),
+  header_table_span meta (Z.of_nat (String.length text)) ->
+  0 <= NativeWord.signed index < NativeWord.signed (meta_count meta) ->
+  bounded_header_row meta text index before (Z.of_nat (String.length text))
+    (table_step (Table_next meta text index before)).
+Proof.
+  intros H meta text index before Table Index.
+  assert (eq index (meta_count meta) = false) as Pending.
+  { unfold eq. destruct (PrimInt63.eqb index (meta_count meta)) eqn:Equal; [|reflexivity].
+    apply Uint63Axioms.eqb_correct in Equal. subst index. lia. }
+  cbn [table_step]. rewrite Pending.
+  apply Row_u64.
+  - eapply (header_row_field_bounds meta index (Z.of_nat (String.length text))); [exact Table|exact Index| | |]; vm_compute; congruence.
+  - intro memory_size. apply Row_u64.
+    + eapply (header_row_field_bounds meta index (Z.of_nat (String.length text))); [exact Table|exact Index| | |]; vm_compute; congruence.
+    + intro file_size. apply Row_u64.
+      * eapply (header_row_field_bounds meta index (Z.of_nat (String.length text))); [exact Table|exact Index| | |]; vm_compute; congruence.
+      * intro address. apply Row_u64.
+        -- eapply (header_row_field_bounds meta index (Z.of_nat (String.length text))); [exact Table|exact Index| | |]; vm_compute; congruence.
+        -- intro offset. apply Row_u32.
+           ++ eapply (header_row_field_bounds meta index (Z.of_nat (String.length text))); [exact Table|exact Index| | |]; vm_compute; congruence.
+           ++ intro flags. apply Row_u32.
+              ** pose proof (header_row_cursor_bounds meta index _ Table Index) as [_ [Start End]]. lia.
+              ** intro kind. apply Row_make. intro header. apply Row_continue.
+Qed.
+
+Theorem table_index_advances_without_wrap : forall meta index,
+  0 <= NativeWord.signed index < NativeWord.signed (meta_count meta) ->
+  NativeWord.signed (add index 1%uint63) = NativeWord.signed index + 1 /\
+  0 <= NativeWord.signed (add index 1%uint63) <= NativeWord.signed (meta_count meta).
+Proof.
+  intros meta index Index. pose proof (CheckedWord.decode_bounds (meta_count meta)) as Count.
+  assert (NativeWord.signed 1%uint63 = 1) as One by (vm_compute; reflexivity).
+  unfold add. rewrite CheckedWord.decode_add.
+  - rewrite One. lia.
+  - rewrite One. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *. lia.
+Qed.
