@@ -8,16 +8,16 @@ substitutes for semantic specifications and proofs.
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
 | Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: native inventories distinguish the existing 48 invariants from other requirements | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
-| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | Open | Semantics covering constructors/effects and faithful proofs for the actual loops |
+| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: actual-syntax synchronous/reference/unary-callback layer and conditional descriptor execution witness | Remaining storage/string/callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | Open | Source implementations, proofs against explicit specs, remaining native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | Open | Shared PrimInt63/Z library; entry bounds; arbitrary-history disjointness/conservation proofs |
 | Verification 6: security slice specification and entry-point correctness | Open | Egress, workspace/pinbox path, mappings and fd lifetime specs with implementation proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
-| Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy generator deleted | Latest native contract graph's production refresh/audit is being validated; substantive invariants remain verification gap 1 |
-| Python 2: whole-project native build/assembly | Native library/outer-boot publication active; renderers, unit_layout, generator and artifact_origin deleted; all migrated tests pass | Complete the latest graph's production revalidation |
-| Python 3: native origin checking | Stronger native library and outer-boot audits passed; Python auditors deleted | Bind remaining image/build/TCB inputs into receipts |
+| Python 1: source-owned native proof gate and deletion of generator | Closed: native source policies/gate active; obsolete generator deleted | Full native build/audit and migrated regressions pass; substantive per-module invariants remain verification gap 1 |
+| Python 2: whole-project native build/assembly | Closed for the first-party source graph: native publication active; all legacy drivers/helpers deleted | Latest 379-library/7-boot build and fresh audit pass with unchanged runtime products |
+| Python 3: native origin checking | Closed for source-origin checking: native receipts/audits active; Python auditors deleted | Complete linked-image/toolchain/TCB binding remains verification gap 8 |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
 | Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
@@ -392,10 +392,91 @@ mismatch: extraction succeeded and publication rejected its absent required
 manifest. The corrected test requires that precise missing-manifest diagnostic
 and still verifies valid extraction and unchanged final products/receipts.
 
-The newest complete production build/fresh audit remains running. Production logs:
-`build/native-abi-contract-production-build.log`,
-`build/native-abi-contract-production-audit.log`, with terminal exit status in
-`build/native-abi-contract-production-exit.txt`. Do not infer a completed audit
-of this newer graph from the preceding graph's success. The runtime/TCB receipt
-and the formal semantics, security, arithmetic, isolation, invariant coverage
-and Pantheon requirements remain open.
+Production logs for the ABI-contract graph are
+`build/native-abi-contract-production-build.log` and
+`build/native-abi-contract-production-audit.log`; its terminal status is in
+`build/native-abi-contract-production-exit.txt`. The runtime/TCB receipt and the
+formal semantics, security, arithmetic, isolation, invariant coverage and
+Pantheon requirements remain open.
+
+The newest ABI-contract graph subsequently completed its full production build
+and fresh audit (exit 0): 379 library roots and seven outer boot roots in each
+pass. All 1,156 baseline runtime ML/Mli products and seven boot products remain
+unchanged. The 1,154 compiled-unit receipt links match the closed module
+inventory. The extraction receipts retain 1,178 project-import fingerprints and
+175,796 definition rows. `build/native-abi-contract-final-validation.json`
+records that ABI-only graph's hash, counts, 14 ABI owners and 119 regression cases.
+This closes the obsolete Python proof/build/source-origin driver work; it does
+not supply the full runtime/TCB receipt or close the other verification gaps.
+
+## Actual-syntax Native semantics and descriptor-loop proof
+
+Soma `ef13e1b220`, followed by `1d736748fb`, introduces `Soma.NativeSemantics`
+directly over the existing `Native.program`/`Native.entry` syntax. The initial rules cover synchronous
+control, loops, typed reference cells, unary callback bodies, named callbacks
+and exceptions. Typed foreign-call relations can change state and raise before
+returning. They are explicit semantic parameters, not global axioms or an
+interpreter for owned programs. A coinductive divergence relation and guarded
+spinning-loop proof distinguish infinite execution from finite witnesses.
+Reference updates preserve other addresses and heap identities; owned steps preserve well-formed heaps under explicit foreign
+preservation laws. A generic loop rule constructs a finite successful execution
+using preservation and a decreasing measure for the actual iteration program, with no runtime
+fuel/input cap. This is weak normalization; termination of all executions is
+not established.
+
+Operational proofs include allocation/write/read through a reference alias and
+a newly allocated callback that writes, throws, and is caught by a handler
+observing the new value and the same exception. All 18 exported semantic
+theorems pass the contract-assumption fixture with only `PrimInt63.int` allowed.
+No proof-irrelevance axiom, admitted/gradual evidence or new primitive law was
+introduced. Evidence: `build/native-semantics-assumptions.log` and the
+native-generated theory-rule bootstrap/install logs. The ignored theory Dune
+file is generated by the existing native rule generator, not versioned by hand.
+
+Inspection corrects one detail of the baseline review: descriptor scanning is
+already a Soma decision. `kernel_descriptor.scan_step` tests membership and
+chooses the successor; `execute_step` executes it inside `Native.Loop`.
+`kernel_descriptor_api_primitives.definition` binds the production allocator
+to that generated `Kernel_descriptor.allocate_fd`, rather than a separate native
+scan implementation. The missing parts are its whole-execution proof, provider
+refinement and machine-word bounds, not moving that existing branch into Soma.
+
+The new **proof-only** `verification_descriptor_scan` client imports those
+actual production definitions. It constructs an execution of `allocate_fd` that
+returns the first free candidate after a finite busy prefix in the source's
+machine-word successor order. Existence of that execution is classified as a
+property, separately from the required invariant preserving the free boundary
+on each busy-slot advance. The explicit stable-membership law is still a
+premise; neither native table refinement, universal correctness/termination,
+non-wrapping numeric minimality nor existence of a free slot is established.
+This is one proof-client preservation invariant and two execution witnesses,
+not an increase in the 48 registered production invariants or coverage of all
+82 loops.
+
+`soma/test-verification-descriptor-scan.py` builds and audits the real proof
+client through the production native graph, checks its proof/dependency receipt
+and rejects a validly renamed proof because the required invariant is missing.
+Previous proof products/receipts remain unchanged on failure. Log:
+`build/native-descriptor-scan-gate-test.log`. The runtime module inventory now
+requires the `descriptor_scan_proof` metadata node, publishing
+`build-info/descriptor-scan.verification.toml`. Thus normal full builds/audits
+check the proof; its extracted main is excluded from the runtime module set.
+No runtime OCaml product or application was changed.
+
+This added proof dependency changes the graph hash, so its complete production
+refresh/audit is running separately from the completed ABI-only graph:
+`build/native-semantics-production-build.log`,
+`build/native-semantics-production-audit.log`, and terminal status in
+`build/native-semantics-production-exit.txt`. Expected extraction coverage is
+379 runtime-library roots plus one proof-only root and seven outer boot roots.
+A successful full audit of this newest graph is not claimed until that process
+finishes and its products/receipts are checked.
+
+Verification gap 2 remains open. Vectors/tables/buffers, string/path/word
+operations, multiargument/pure callbacks, borrowed scopes and promise/deferred
+scheduling still need semantic rules. Physical lifetime/GC, resource exhaustion
+and compiler/native implementation refinement are not proved by this abstract
+heap. Unsupported operations are stuck, never silently pure. See Soma's
+`doc/native-semantics.md` for the precise boundary. Security specifications,
+word bounds, typed links, native laws, complete invariant coverage, EL0,
+runtime/TCB binding, the broker and the Pantheon requirements remain open.

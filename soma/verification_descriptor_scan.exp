@@ -1,0 +1,63 @@
+Theorem scan_busy_prefix_advances : forall lookup first count,
+  busy_prefix lookup first (S count) ->
+  lookup first = true /\ busy_prefix lookup (PrimInt63.add first 1%uint63) count.
+Proof.
+  intros lookup first count Hbusy. split.
+  - exact (Hbusy 0 (Nat.lt_0_succ count)).
+  - intros index Hindex. exact (Hbusy (S index) (proj1 (Nat.succ_lt_mono _ _) Hindex)).
+Qed.
+
+Theorem scan_free_boundary_is_preserved : forall lookup first count,
+  free_boundary lookup first (S count) ->
+  free_boundary lookup (PrimInt63.add first 1%uint63) count.
+Proof.
+  intros lookup first count [Hbusy Hfree]. split; [|exact Hfree].
+  exact (proj2 (scan_busy_prefix_advances lookup first count Hbusy)).
+Qed.
+
+Section Scan.
+Context {F O P S Flow : Type}.
+Variable ops : @effects F O P S Flow.
+Variable foreign : forall A : Type, (unit -> A) -> world -> result A -> world -> Prop.
+Variable named : forall A B : Type, string -> string -> A -> world -> result B -> world -> Prop.
+Hypothesis Hsnapshot : membership_snapshot ops foreign.
+
+Lemma scan_opens A first (next : PrimInt63.int -> @descriptor_action F O P S Flow A) w :
+  steps foreign named w (Native.Loop (execute_step ops) (Descriptor_scan first next)) w
+    (Native.Loop (execute_step ops) (scan_step first next)).
+Proof. apply loop_continues, Steps_refl. Qed.
+
+Lemma scan_membership A first (next : PrimInt63.int -> @descriptor_action F O P S Flow A) w :
+  steps foreign named w (Native.Loop (execute_step ops) (scan_step first next)) w
+    (Native.Loop (execute_step ops)
+      (if member ops first then Descriptor_scan (PrimInt63.add first 1%uint63) next else next first)).
+Proof.
+  apply loop_continues. eapply Steps_cons.
+  - apply Step_invoke. exact (proj1 (Hsnapshot first w)).
+  - apply Steps_refl.
+Qed.
+
+Theorem scan_has_first_free_execution : forall first count,
+  free_boundary (member ops) first count -> forall w,
+  steps foreign named w
+    (Native.Loop (execute_step ops) (Descriptor_scan first (fun value => Descriptor_done value)))
+    w (Native.Return (candidate count first)).
+Proof.
+  intros first count. revert first. induction count as [|count IH]; intros first Hboundary w.
+  - destruct Hboundary as [_ Hfree]. cbn in Hfree.
+    eapply steps_trans; [apply scan_opens|].
+    eapply steps_trans; [apply scan_membership|].
+    rewrite Hfree. apply loop_finishes, Steps_refl.
+  - pose proof (scan_free_boundary_is_preserved _ _ _ Hboundary) as Hnext.
+    destruct Hboundary as [Hbusy Hfree].
+    destruct (scan_busy_prefix_advances _ _ _ Hbusy) as [Hfirst Hrest].
+    eapply steps_trans; [apply scan_opens|].
+    eapply steps_trans; [apply scan_membership|].
+    rewrite Hfirst. exact (IH _ Hnext w).
+Qed.
+
+Theorem allocate_fd_has_first_free_execution : forall first count,
+  free_boundary (member ops) first count -> forall w,
+  entry_runs foreign named w (allocate_fd ops first) w (Returned (candidate count first)).
+Proof. intros first count Hboundary w. now apply scan_has_first_free_execution. Qed.
+End Scan.
