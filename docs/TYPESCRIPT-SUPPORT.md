@@ -231,3 +231,10 @@ the guest's process worker reproduced the `getenv` fault before returning
 a reply. This reproducer requires neither Webpack compilation nor native
 SWC. The worker probe checks both process and thread modes and exits
 successfully only after both replies have been verified.
+
+The [fixed-address fork regression](../test/fork-environment/README.md)
+reproduces the underlying environment corruption without Node. A nested
+child's write to its own glibc `environ` is visible to the second executable
+instance in Kykeon. The same program preserves both parents' environment
+on Linux ARM64. The failure occurs on the stack-only fork fallback for
+parents with private image remapping.
