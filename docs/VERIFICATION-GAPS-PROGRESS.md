@@ -620,3 +620,58 @@ snapshot law. Those native-provider and arithmetic obligations remain open.
 They also do not establish the other security specifications, complete Native
 semantics, all-module invariant coverage, typed links, EL0, full runtime/TCB
 binding, Soma broker/inbox work or Pantheon requirements from the baseline.
+
+## Native byte-string operations and checked spans
+
+Soma `f57a8635b9` adds actual-syntax semantics for string length, signed and
+natural byte indexing, and substring extraction, including each failure path.
+`NativeText` proves eleven results: universal total-correctness contracts for
+those operations and errors, a complete typed successor view, definedness of
+in-bounds bytes, exact accepted-slice length, and representability of natural
+cursors up to a representable string's end. Existing universal heap,
+storage-bound and backend preservation proofs still hold with the new rules.
+
+`NativeWord.bounded_slice` checks signs and the whole span in mathematical `Z`
+before converting either argument to a logical natural. Five additional proofs
+establish soundness, completeness and rejection of negative/past-end spans.
+The check cannot wrap at `offset + count` and accepts an empty slice at the end.
+Natural indices require the actual extraction carrier's representation bound;
+this is not a new application cap. Arbitrary natural arithmetic outside that
+carrier is not claimed to refine native integers.
+
+The model preserves native/bytecode bounds-fault identity and the fresh
+`String.sub / Bytes.sub` fault on an invalid slice. It models string byte
+values, not physical string objects: the installed OCaml 5.5 full-slice
+identity optimization remains a runtime observation, not a proved identity/GC
+refinement. Physical allocation failure and all other previously listed
+native/compiler refinement limitations remain open.
+
+`build/native-text-conformance.log` records 1,393 actual extracted string
+observations under each backend, including binary bytes, signed extremes,
+natural indices, valid/invalid spans and empty end slices. Kernel computation
+checks observed byte contents and signed bounds. Python emits test proof
+obligations only, never OCaml. `build/native-text-assumptions.log` checks all
+eleven new text results, ten index/span results, the 51 semantic, 24 total and
+eight control results and existing contract groups. The same kernel-primitive
+inventory suffices, with no new logical axiom. The unsupported-operation
+negative proof now uses tables because string length has real rules.
+
+`build/native-text-descriptor-regression.log` records all four descriptor
+build/audit/gate regression cases passing, with unchanged descriptor runtime
+ML/Mli.
+After normal installation, the production descriptor proof target also rebuilt
+and passed its fresh audit with seven required properties and one invariant;
+see `build/native-text-production-proof-build.log` and
+`build/native-text-production-proof-audit.log`. This is a proof-target refresh,
+not another full production-graph audit.
+
+This extends the semantic foundation; workspace split/NUL decisions
+have not yet moved from their native callbacks into Soma. Inspection of
+`ExtrOcamlNativeString.v` confirms that raw `String.length`, `get` and
+`substring` lack efficient native extraction mappings and can deconstruct
+strings through repeated substring copies. A Soma-owned, efficient natural
+cursor/string observation interface is a next implementation step before
+porting and proving the workspace scanner. It must preserve the logical
+operations' total/clipping behavior and the runtime representation bounds.
+No additional native evaluator, Python-generated OCaml or Kykeon adapter was
+introduced. All other baseline gaps remain active.
