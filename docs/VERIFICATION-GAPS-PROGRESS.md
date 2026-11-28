@@ -286,3 +286,47 @@ removal of `generate-allocator.py`/`artifact_origin.py`, the runtime/TCB receipt
 and all remaining formal semantics/security/arithmetic/isolation/Pantheon
 requirements remain open; these successful build and runtime checks are not a
 claim that the complete GAPS objective is achieved.
+
+
+## Native publication export contracts
+
+Soma `95330eb96f` adds optional ordered export contracts to native artifact
+selectors. Contracts name complete declaration rows (public names/projection
+field order and source/native targets) and are compared with authenticated
+compiler metadata before the receiving unit is published. Initializer artifacts
+check their value/projection inventory without copying another binding layer.
+The bindings selector also handles compiler-omitted empty manifests, so
+value-only and projection-only namespaces work. The configuration hash binds
+contracts into unit receipts; fresh audit enforces them as well.
+
+These are structural API checks, not proofs of behavior or runtime type
+compatibility; typed cross-module links remain verification gap 4. Empty target
+names explicitly describe local type declarations and do not freeze those
+local type bodies. The contracts replace corresponding legacy Python inventory
+checks, without making those stronger claims.
+
+Cmd, VFS and Search now declare their inventories in `kykeon.build.toml` and
+their regression tests invoke the actual native project build/audit. Tests pass
+for all 12 prior mutations: Cmd's renamed type/value/projection; VFS's stale
+storage source/interface, renamed alias and record projection order; Search's
+stale rule source/interface, renamed type/member and changed module owner.
+Positive builds reproduce each shipped facade (and the tested producer
+signatures); unchanged fresh audits pass. Failed API publication preserves the
+previous final unit and receipt, and failed audits leave changed source/output
+unrepaired. Logs: `build/native-cmd-contract-final-test.log`,
+`build/native-vfs-contract-final-test.log` and
+`build/native-search-contract-final-test.log`.
+
+Soma's graph unit tests cover malformed/duplicate contracts, wrong names,
+targets, ordering and value/projection-only initializer inventories. Its real
+native/bytecode graph fixture passes, including type-name, alias-target and
+value-name edits that remain valid Soma but violate the declared consumer API:
+`build/native-export-contract-complete-fixture.log`.
+
+There are now ten remaining generator-dependent test files. No new Kykeon
+production OCaml or adapter was introduced. The full production refresh and
+fresh audit for the changed graph are running under the installed compiler:
+`build/native-export-contract-production-build.log`,
+`build/native-export-contract-production-audit.log`, with terminal exit status
+in `build/native-export-contract-production-exit.txt`. A completed full audit of
+this new contract-bearing graph is not claimed until that process succeeds.

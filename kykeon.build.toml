@@ -2654,9 +2654,9 @@ parts = [
 [build.unit.artifact_search_public_facade_search_ml_c750da0d]
 output = ".products/search_public_facade/artifact_search_public_facade_search_ml_c750da0d.ml"
 parts = [
-  { extract = "extract_search_public_facade", kind = "aliases", namespace = "search_publication" },
-  { extract = "extract_search_public_facade", kind = "source-types", namespace = "search_publication" },
-  { extract = "extract_search_public_facade", kind = "initializers", namespace = "search_publication" },
+  { extract = "extract_search_public_facade", kind = "aliases", namespace = "search_publication", expect = [{ names = ["W"], target = "Search_walk" }, { names = ["Command"], target = "Search_command_native" }] },
+  { extract = "extract_search_public_facade", kind = "source-types", namespace = "search_publication", expect = [{ names = ["matcher"], target = "Soma_owned_f6a306cb406f366db1f26476ce2da8670ac6adce723d5e5da8f76d5e62b1916a.t" }, { names = ["opts"], target = "" }, { names = ["state"], target = "" }, { names = ["rule"], target = "Search_select.rule" }] },
+  { extract = "extract_search_public_facade", kind = "initializers", namespace = "search_publication", expect = [{ names = ["grep_spec"], target = "search_publication.grep_value" }, { names = ["rg_spec"], target = "search_publication.rg_value" }, { names = ["rg_types"], target = "search_publication.types_value" }, { names = ["parse_ignore"], target = "search_publication.parse_value" }, { names = ["ignore_verdict"], target = "search_publication.verdict_value" }, { names = ["build", "word_ok", "spans", "expand_replacement", "replace_line", "primitives", "native", "search_text_with", "search_text", "search_file_with", "search_file", "grep_with", "rg_with", "grep", "rg"], target = "search_publication.public_api_value" }] },
 ]
 
 [build.unit.product_search_public_facade_search_ml_c750da0d]
@@ -2757,7 +2757,7 @@ parts = [
 output = ".products/vfs_public_facade/artifact_vfs_public_facade_vfs_ml_963f744f.ml"
 parts = [
   { extract = "extract_vfs_public_facade", kind = "modules", namespace = "vfs_publication" },
-  { extract = "extract_vfs_public_facade", kind = "initializers", namespace = "vfs_publication" },
+  { extract = "extract_vfs_public_facade", kind = "initializers", namespace = "vfs_publication", expect = [{ names = ["next_ino", "creation_native", "mk", "root", "disk", "now"], target = "vfs_publication.live_value" }, { names = ["enoent", "enotdir", "eexist", "eloop", "eisdir", "enotempty", "einval"], target = "vfs_publication.errnos_value" }, { names = ["content_operations"], target = "vfs_publication.content_initialized" }, { names = ["path_operations"], target = "vfs_publication.path_initialized" }, { names = ["split"], target = "vfs_publication.split_initialized" }, { names = ["size", "s_ifmt", "dtype", "normalize", "resolve", "lookup", "parent", "list_entries", "add", "mkdir_p", "install", "to_mem", "read_string", "pread_guest", "ensure_cap", "write_bytes", "truncate", "new_file", "write_file"], target = "vfs_publication.endpoints_initialized" }, { names = ["entries"], target = "vfs_publication.entries_value" }] },
 ]
 
 [build.unit.product_vfs_public_facade_vfs_ml_963f744f]
@@ -2780,8 +2780,8 @@ parts = [
 [build.unit.artifact_cmd_public_facade_cmd_ml_2532e77f]
 output = ".products/cmd_public_facade/artifact_cmd_public_facade_cmd_ml_2532e77f.ml"
 parts = [
-  { extract = "extract_cmd_public_facade", kind = "source-types", namespace = "cmd_publication" },
-  { extract = "extract_cmd_public_facade", kind = "initializers", namespace = "cmd_publication" },
+  { extract = "extract_cmd_public_facade", kind = "source-types", namespace = "cmd_publication", expect = [{ names = ["ctx"], target = "Soma_owned_17f272454d68e7475d049baa719aa8288d3e269b94df68cce4d6548f39beb9c7.t" }, { names = ["arg"], target = "Cmd_getopt.arg" }] },
+  { extract = "extract_cmd_public_facade", kind = "initializers", namespace = "cmd_publication", expect = [{ names = ["lines"], target = "cmd_publication.lines_init" }, { names = ["unlines"], target = "cmd_publication.unlines_init" }, { names = ["starts_with"], target = "cmd_publication.starts_init" }, { names = ["ends_with"], target = "cmd_publication.ends_init" }, { names = ["drop"], target = "cmd_publication.drop_init" }, { names = ["join"], target = "cmd_publication.join_init" }, { names = ["no_input"], target = "cmd_publication.input_value" }, { names = ["has"], target = "cmd_publication.has_value" }, { names = ["value"], target = "cmd_publication.value_value" }, { names = ["values"], target = "cmd_publication.values_value" }, { names = ["getenv"], target = "cmd_publication.getenv_value" }, { names = ["abs"], target = "cmd_publication.abs_value" }, { names = ["read_path"], target = "cmd_publication.read_value" }, { names = ["write_path"], target = "cmd_publication.write_value" }, { names = ["int_value"], target = "cmd_publication.int_value_value" }, { names = ["usage"], target = "cmd_publication.usage_value" }, { names = ["strerror"], target = "cmd_publication.strerror_init" }, { names = ["builtin_image"], target = "cmd_publication.builtin_value" }, { names = ["sorted_entries"], target = "cmd_publication.entries_value" }, { names = ["is_binary"], target = "cmd_publication.binary_value" }, { names = ["getopt"], target = "cmd_publication.commands_value" }] },
 ]
 
 [build.unit.product_cmd_public_facade_cmd_ml_2532e77f]
