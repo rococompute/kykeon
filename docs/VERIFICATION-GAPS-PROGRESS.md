@@ -16,7 +16,7 @@ substitutes for semantic specifications and proofs.
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
-| Python 2: whole-project native build/assembly | Native production path implemented; final layout recertification running | Validate final graph and link; delete obsolete generator/renderers/unit_layout/artifact_origin and migrate remaining legacy tests |
+| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; 31 renderer commands deleted | Complete native audits; delete obsolete generator/unit_layout/artifact_origin and migrate remaining legacy tests |
 | Python 3: native origin checking | Native fresh audit implemented and fixture-tested; full-project audit pending | Complete full native audit and remove obsolete Python audit authority |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
@@ -87,12 +87,12 @@ closed-module compilation with an invalid unowned file present, implementation/
 signature deduplication, fresh audit, code/receipt tampering and stale proof
 inputs. Published files survive failed checks and failed audits.
 
-`kykeon.build.toml` contains the complete declarative graph: 379 extraction roots
+`kykeon.build.toml` contains the declarative library graph: 379 extraction roots
 and whole-artifact publication/composition nodes. No Python runs in the new
 production Makefile path. The Dune language minimum is versioned project data,
 and the library consumes the native closed module list instead of globbing
-every ML file in its directory. The old Python driver, renderer and audit files
-still exist for compatibility/test migration; their deletion remains open.
+every ML file in its directory. The old Python driver and audit files still
+exist for compatibility/test migration; their deletion remains open.
 
 The full native prototype checked all 379 roots and reproduced all 1,154
 compiled library ML/Mli outputs byte-for-byte. Two standalone catalog files are
@@ -104,15 +104,42 @@ baseline ML/Mli files, with 1,154 unit outputs bound into the module inventory.
 Link validation exposed Dune's requirement that a module-list include live in
 a different directory from its consuming stanza. The final output is now
 `unikernel/lx/build-info/native_modules.sexp`. Linking passed after relocating
-the already native-generated list there. The final graph is being rebuilt to
-recertify its new metadata path. No completed full-project audit of this final
-layout is claimed yet: the earlier audit was intentionally stopped to fix the
-verified layout error, and must be rerun after the final build.
+the already native-generated list there. The final graph rebuild completed for
+all 379 roots, with all 1,156 baseline ML/Mli files unchanged and all 1,154 unit
+receipt hashes checked. A full native audit is now running. No completed
+full-project audit of this final layout is claimed yet: the earlier audit was
+intentionally stopped to fix the verified layout error.
 
 Mirage configuration and Solo5 image linking completed. The resulting
 `agent.hvt` is 45,288,744 bytes, SHA-256
 `69cddfb9e738374daecd5d326052f17126111d2e5efc75ef94749e549258278c`.
 It is not byte-identical to the prior image; that is not presented as runtime
 equivalence evidence. Source ML/Mli byte equality is established independently;
-VM smoke/behavior validation of the relink remains to be recorded. No running
-application or market was restarted by this build work.
+The relink passed `test/soma-shell.sh` and `test/soma-kernel.sh`: the shell suite,
+kernel policies through guest Python, interactive driver check and shell
+program/stdio suite all passed in offline test VMs. No running application or
+market was restarted by this build work.
+
+## Retiring the legacy build helpers
+
+All 31 `soma/render-*.py` commands have been removed. The catalog's read-only
+corruption assertions now live in `test-shell-catalog-render.py`; its seven
+regression tests pass. The allocator and required-invariant tests invoke Soma
+directly and consume native graph data/receipts, without importing the Python
+generator or its policy dictionaries. Guest's integration test now builds and
+audits the production native graph and confirms that audit rejects a changed
+published product without repairing it.
+
+The direct invariant test passed all 32 deletion cases. The direct allocator
+test passed in native and bytecode modes: 29,974 valid reservations, 943 rejected
+invalid requests, 24,258 transitions, 28 signed-word boundary checks and 200
+ownership-preserving histories against the unchanged frozen OCaml oracle.
+
+Coverage review found seven outer boot modules that the first graph had not
+republished. They now have a separate native `kykeon-image.build.toml` graph;
+the Makefile runs both library and image graphs for production build and audit.
+All seven outputs match their prior compiler-owned bytes and are bound into
+`unikernel/build-info/boot_modules.sexp`. Their dedicated native audit passed.
+The old Python generator and audit files remain test compatibility dependencies
+and still need deletion; removing renderer commands alone does not close Python
+gaps 1–3.

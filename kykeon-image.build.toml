@@ -1,0 +1,93 @@
+# Native publication of the complete outer boot modules.
+[build]
+source-only = true
+directory = "unikernel"
+targets = ["boot_modules"]
+
+[build.extract.boot_outer_arguments]
+file = "boot_outer_arguments.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_arguments_bindings"
+
+[build.publish.publish_boot_outer_arguments]
+extract = "boot_outer_arguments"
+file = "boot_outer_arguments.assembly"
+output = "boot_outer_arguments.ml"
+
+[build.extract.boot_outer_execution]
+file = "boot_outer_execution.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_execution_bindings"
+
+[build.publish.publish_boot_outer_execution]
+extract = "boot_outer_execution"
+file = "boot_outer_execution.assembly"
+output = "boot_outer_execution.ml"
+
+[build.extract.boot_outer_logging]
+file = "boot_outer_logging.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_logging_bindings"
+
+[build.publish.publish_boot_outer_logging]
+extract = "boot_outer_logging"
+file = "boot_outer_logging.assembly"
+output = "boot_outer_logging.ml"
+
+[build.extract.boot_outer_net]
+file = "boot_outer_net.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_net_bindings"
+
+[build.publish.publish_boot_outer_net]
+extract = "boot_outer_net"
+file = "boot_outer_net.assembly"
+output = "boot_outer_net.ml"
+
+[build.extract.boot_outer_services]
+file = "boot_outer_services.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_services_bindings"
+
+[build.publish.publish_boot_outer_services]
+extract = "boot_outer_services"
+file = "boot_outer_services.assembly"
+output = "boot_outer_services.ml"
+
+[build.extract.boot_outer_setup]
+file = "boot_outer_setup.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_setup_bindings"
+
+[build.publish.publish_boot_outer_setup]
+extract = "boot_outer_setup"
+file = "boot_outer_setup.assembly"
+output = "boot_outer_setup.ml"
+
+[build.extract.boot_outer_coordinator]
+file = "boot_outer_coordinator.soma"
+source-root = "soma"
+verify = true
+options = ["-no-soma-prelude"]
+bindings = "Boot_outer_coordinator_bindings"
+
+[build.publish.publish_boot_outer_coordinator]
+extract = "boot_outer_coordinator"
+file = "boot_outer_coordinator.assembly"
+output = "unikernel.ml"
+
+[build.module-list.boot_modules]
+output = "build-info/boot_modules.sexp"
+units = ["publish_boot_outer_arguments", "publish_boot_outer_execution", "publish_boot_outer_logging", "publish_boot_outer_net", "publish_boot_outer_services", "publish_boot_outer_setup", "publish_boot_outer_coordinator"]

@@ -59,7 +59,7 @@ def audit(root=ROOT, *, details=None):
   sources+=len(receipt['source']);products+=len(receipt['products']);contracts+=len(receipt['properties'])
  # Source/proof/origin policy is shared with the marker-free publication gate.
  # The declarative recipe is the only authority for whole-unit ordering.
- catalog=load('kykeon_catalog_validation',root/'soma/render-shell-catalog.py')
+ catalog=load('kykeon_catalog_validation',root/'soma/test-shell-catalog-render.py')
  catalog.audited_declarations(root)
  units=load('kykeon_unit_layout',root/'soma/unit_layout.py').checked(root)
  unit_paths={Path(unit['output']) for unit in units.values()}

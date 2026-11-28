@@ -7,6 +7,10 @@ build/
 /unikernel/lx/.lock
 /unikernel/lx/native_modules.sexp
 /unikernel/lx/build-info/
+/unikernel/.extract/
+/unikernel/.receipts/
+/unikernel/.lock
+/unikernel/build-info/
 unikernel/lx/allocator_policy.ml
 unikernel/lx/allocator_policy.mli
 unikernel/lx/uint63.ml

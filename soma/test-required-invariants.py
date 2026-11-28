@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
 """Deleting a required invariant must block publication of generated products."""
 import hashlib
-import importlib.util
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("generation", ROOT / "soma/generate-allocator.py")
-generation = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generation)
 CASES = {
     "allocator": ("invalid_reservation_has_no_plan",),
     "kernel_lifecycle": (
@@ -50,6 +47,11 @@ CASES = {
 
 
 def main():
+    configured = os.environ.get("SOMA", str(ROOT.parent / "soma/_build/install/default/bin/soma"))
+    compiler = shutil.which(configured) or configured
+    extracts = tomllib.loads((ROOT / "kykeon.build.toml").read_text())["build"]["extract"]
+    source_files = [p for p in (ROOT / "soma").iterdir()
+                    if p.is_file() and p.suffix in {".soma", ".exp", ".ext", ".definition", ".toml", ".c", ".h"}]
     with tempfile.TemporaryDirectory(prefix="kykeon-invariant-gate-") as temporary:
         for module, theorem in ((module, theorem) for module, theorems in CASES.items() for theorem in theorems):
             root = Path(temporary) / (module + "-" + theorem)
@@ -58,13 +60,8 @@ def main():
             source.mkdir(parents=True)
             output.mkdir()
             (root / "build").mkdir()
-            names = {name + suffix for name in [*generation.DEPENDENCIES.get(module, []), module]
-                     for suffix in (".soma", ".exp")}
-            names.update(generation.FOREIGN_SOURCES.get(module, ()))
-            names.add("generate-allocator.py")
-            names.add("artifact_origin.py")
-            for name in names:
-                shutil.copyfile(ROOT / "soma" / name, source / name)
+            for path in source_files:
+                shutil.copyfile(path, source / path.name)
             proof = source / (module + ".exp")
             text = proof.read_text()
             count = len(re.findall(r"\bTheorem " + theorem + r"\b", text))
@@ -72,14 +69,16 @@ def main():
             # Keep dependent lemmas valid, isolating the named publication gate
             # rather than succeeding because a later proof no longer compiles.
             proof.write_text(re.sub(r"\b" + theorem + r"\b", "removed_invariant", text))
-            product = generation.MODULES[module][0]
-            for name in (product + ".ml", product + ".mli", "uint63.ml"):
+            for name in ("prog.ml", "prog.mli", "uint63.ml"):
                 (output / name).write_bytes(b"previously checked product\n")
             before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in output.iterdir()}
             environment = dict(os.environ)
-            environment.setdefault("SOMA", str(ROOT.parent / "soma/_build/install/default/bin/soma"))
-            result = subprocess.run(["python3", str(source / "generate-allocator.py"), "--module", module,
-                                     "--output", str(output)], env=environment, text=True, capture_output=True)
+            environment.update(SOMA_REQUIRE_VERIFICATION="1", SOMA_SOURCE_ONLY_OCAML="1")
+            options = extracts["extract_" + module]
+            if "bindings" in options:
+                environment["SOMA_OCAML_BINDINGS_MODULE"] = options["bindings"]
+            result = subprocess.run([compiler, "extract", module + ".soma", *options.get("options", []),
+                                     "-o", str(output)], cwd=source, env=environment, text=True, capture_output=True)
             assert result.returncode != 0, module + " accepted a deleted invariant"
             assert "required invariant " + module + "." + theorem + " is missing" in result.stderr, result.stderr
             after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in output.iterdir()}

@@ -5,12 +5,14 @@ KYKEON_SWITCH ?= kykeon
 SOMA ?= $(abspath ../../soma/_build/install/default/bin/soma)
 OPAM_EXEC ?= opam exec --switch=$(KYKEON_SWITCH) --
 SOMA_BUILD_CONFIG ?= ../kykeon.build.toml
+SOMA_IMAGE_CONFIG ?= ../kykeon-image.build.toml
 
 all: dist/agent.hvt
 
 # Always recheck Source policies; unchanged products retain their bytes/mtimes.
 soma-products:
 	$(OPAM_EXEC) "$(SOMA)" project build --config "$(SOMA_BUILD_CONFIG)"
+	$(OPAM_EXEC) "$(SOMA)" project build --config "$(SOMA_IMAGE_CONFIG)"
 
 # Preserve the familiar public entry points through the one checked graph.
 soma-allocator soma-shell soma-kernel soma-shell-catalog: soma-products
@@ -43,8 +45,9 @@ test-soma: soma-products
 
 audit-soma:
 	$(OPAM_EXEC) "$(SOMA)" project audit --config "$(SOMA_BUILD_CONFIG)"
+	$(OPAM_EXEC) "$(SOMA)" project audit --config "$(SOMA_IMAGE_CONFIG)"
 
 clean:
-	rm -rf _build dist/agent.hvt dune.build mirage lx/.extract lx/.products lx/.receipts lx/.lock lx/native_modules.sexp lx/build-info
+	rm -rf _build dist/agent.hvt dune.build mirage .extract .receipts .lock build-info lx/.extract lx/.products lx/.receipts lx/.lock lx/native_modules.sexp lx/build-info
 
 .PHONY: all clean test test-soma audit-soma soma-products soma-allocator soma-shell soma-kernel soma-shell-catalog
