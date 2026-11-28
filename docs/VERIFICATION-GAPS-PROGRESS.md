@@ -751,3 +751,81 @@ status in `build/workspace-source-production-exit.txt` only after completion.
 `build/workspace-source-runtime-before.json` snapshots all 1,156 runtime
 products before publication. This full pass and subsequent link/differential
 checks are not yet claimed complete. No running image/application was restarted.
+
+## Production validation, allocation regression and compiler correction
+
+The first full Source-workspace build and fresh audit completed with exit 0
+under Soma `4fd4fd81f4`: 387 extractions per pass, with exactly the three
+workspace ML/Mli/bindings products changed and the other 1,153 runtime products
+unchanged. `build/workspace-source-initial-validation.json` records that state.
+The existing Dune build directory initially reported missing cached modules/test
+sources despite their source files being present. A fresh isolated build
+directory linked the image, but the unchanged workspace differential suite
+then rejected a large-path allocation regression. Those failed runs are kept
+as failed evidence, not reclassified as passes.
+
+Inspection found two custom nat-eliminator handler closures allocated per
+scanned byte. Soma `760ad57ded` adds the generic opt-in identity annotation
+`Native.direct_nat_cases`. The printer lowers only regular zero/successor cases
+under the exact standard nat/int/constructor/eliminator realization to direct
+branches, binding the scrutinee once and the predecessor locally. It executes
+the checked Source bodies, not an opaque native scanner. Unannotated code,
+different nat representations and custom eliminators retain their original
+printing. The scanner agreement/bounds proofs still pass with no new axiom.
+
+`build/direct-nat-conformance.log` covers both backends, local/global captures,
+nested cases, function results, single scrutinee evaluation, effects and exact
+exception identity; both a different integer representation and nonstandard
+successor eliminator retain their own supplied semantics.
+`build/direct-nat-scan-conformance.log` passes the 103,442 scanner cases per
+backend and requires two-megabyte no-match/no-separator scans to allocate less
+than 4 KiB. `build/direct-nat-workspace-regression.log` passes the concrete
+workspace native publication/proof/runtime/gate checks.
+
+After normal installation, rebuilding/auditing the actual three workspace
+products and linking the image succeeded. The **unchanged** workspace
+differential suite now passes all 315,658 comparisons per backend, including
+wire/entry/limit/ordered-fault behavior and the original 16/64 MiB allocation
+threshold. For a 64 MiB nonseparator path, native allocations are 192 B for
+the original and 248 B for Source; bytecode allocations are 328 B for each.
+Separator-heavy allocations also satisfy the original threshold. Evidence:
+`build/direct-nat-production-build.log`, `build/direct-nat-production-audit.log`,
+`build/direct-nat-production-link.log`,
+`build/direct-nat-production-differential.log` and terminal exit 0 in
+`build/direct-nat-production-link-exit.txt`. No golden assertion was weakened.
+
+The final full graph build/audit with the fixed compiler is running separately:
+`build/workspace-source-final-production-build.log`,
+`build/workspace-source-final-production-audit.log` and terminal status in
+`build/workspace-source-final-production-exit.txt`.
+`build/workspace-source-runtime-fixed-before.json` snapshots the 1,156 approved
+runtime products before that pass. Its completion and complete receipt links
+are not claimed until the running process finishes and the results are checked.
+
+## Source IPv4/CIDR foundation, not yet production integration
+
+Soma `b191b6d2a0` adds `IPv4`, a Source dotted-quad/prefix parser and CIDR
+membership library using binary `Z`. Typed addresses are in `[0,2^32)` and
+prefix widths are at most 32. Sixteen closed results establish exact network
+interval membership, aligned/bounded block sizes, `/0` and `/32`, subnet
+containment, separated-prefix nonoverlap, digit/accumulator bounds and cursor
+progress. `build/ipv4-assumptions.log` reports no logical assumptions for these
+proofs; there is no extra word axiom.
+
+The parser preserves the actual installed `Ipaddr.V4` grammar, error ordering,
+positions and 63-bit wrapped decimal accumulation. This includes long wrapped
+spellings accepted by that existing parser; it is not a silently stricter
+numeric spelling policy. `build/ipv4-conformance.log` records 344,098 actual
+parser/error/CIDR comparisons per backend, every prefix width, boundary octets,
+random binary inputs and wrapped spellings. Geometry proofs are substantive;
+the parser proofs currently establish bounds/progress, not a complete input-
+grammar correctness theorem or native-runtime refinement.
+
+Production inspection confirms that the egress policy uses `Ipaddr.V4` for
+both parsing and membership. The Source library is **not yet wired into that
+policy**: typed integration, matching native exception construction, entry
+security proofs and the remaining parser/arithmetic refinements stay open.
+It does not narrow the current egress implementation or introduce a Kykeon
+adapter. Guest translation, other native laws, all-module invariants, typed
+links, remaining arithmetic/security/loop proofs, EL0/timers, complete TCB
+receipts and host/Pantheon work also remain open.
