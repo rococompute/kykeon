@@ -203,3 +203,10 @@ With the relinked image, the Node probe still passed and the Next.js build
 loaded native SWC and reached optimized Webpack compilation. Its build worker
 then took a guest `SIGSEGV` in glibc `getenv`, reproducible with a bounded
 trace. No production build or HTTP response has passed inside Kykeon yet.
+
+On the same image, invoking `tsc --noEmit` directly passed for the Next.js
+fixture. The guest runner exposes this check with `--next-cache "$npm_cache"
+--next-typecheck`. A diagnostic run with `experimental.webpackBuildWorker`
+disabled compiled successfully in the main Next.js process, then timed out
+at Next.js's internal TypeScript phase. The fixture keeps its default worker
+configuration for the full guest smoke.
