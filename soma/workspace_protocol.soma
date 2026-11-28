@@ -1,8 +1,10 @@
 (** Workspace binary wire/path/entry policy. Original limits are native-word
-    constants. Strings remain native strings; scans use native-word cursors,
-    never whole-string byte lists or Source numeric ASCII conversion. *)
+    constants. Wire cursors remain machine words; Source path scans use
+    checked, representable natural cursors over native strings, never whole-
+    string byte lists or numeric ASCII conversion. *)
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
+From Soma Require TextScan.
 Import ListNotations.
 Local Open Scope string_scope.
 Definition zero:=0%uint63. Definition one:=1%uint63. Definition four:=4%uint63.
@@ -59,6 +61,7 @@ Definition decode_step {B:Type}(native:primitives B)state:=if PrimInt63.eqb stat
  then Decode_failed "truncated workspace value"else
  let value:=substring native state.(input)offset size in
  Decode_more(Decoder state.(input)(PrimInt63.add offset size)(PrimInt63.sub state.(remaining)one)(value::state.(before)))end.
+(** Retained action-plan API; production parts uses source_parts below. *)
 Inductive path_action:=Path_split(path:string)(next:list string->path_action)
  |Path_contains_nul(path:string)(next:bool->path_action)
  |Path_done(parts:list string)|Path_failed(message:string).
@@ -67,6 +70,10 @@ Definition parts_start path:=Path_split path(fun parts=>
  if String.eqb path ""then Path_failed "invalid workspace path"else
  Path_contains_nul path(fun contains=>if contains || existsb invalid_component parts
  then Path_failed "invalid workspace path"else Path_done parts)).
+Definition source_parts path :=
+  let pieces := TextScan.split_on_char slash path in
+  if String.eqb path "" then None else
+  if TextScan.contains path nul || existsb invalid_component pieces then None else Some pieces.
 Record entry:=Entry{path:string;mode:PrimInt63.int;data:option string}.
 Inductive entries_action:=Entries_decode(text:string)(next:list string->entries_action)
  |Entries_parts(path:string)(next:list string->entries_action)
@@ -136,21 +143,11 @@ Definition decode_program (native : primitives Native.text_buffer) text :=
 Definition decode_wire text := Native.Export (
   native <- native_program ;; decode_program native text).
 
-Definition path_current (run : Native.callback path_action (list string)) current :=
-  match current with
-  | Path_done parts => Native.Return parts
-  | Path_failed message => Native.Raise_failure message
-  | Path_split path next =>
-      parts <- Native.Call_callback split_path (slash,path) ;;
-      Native.Call_callback run (next parts)
-  | Path_contains_nul path next =>
-      contains <- Native.Call_callback has_char (path,nul) ;;
-      Native.Call_callback run (next contains)
-  end.
-
 Definition path_program path :=
-  run <- Native.New_callback path_current ;;
-  Native.Call_callback run (parts_start path).
+  match source_parts path with
+  | Some pieces => Native.Return pieces
+  | None => Native.Raise_failure "invalid workspace path"
+  end.
 
 Definition parts path := Native.Export (path_program path).
 
@@ -190,6 +187,6 @@ Definition main:=(@encode,@put_int,@decode_start,@decode_step,@number,parts_star
 OCaml Native Public Types main With [Type "entry" := entry].
 
 (** Compiler-enforced proof obligations; trace requirements remain separate. *)
-Verification Properties "all_permission_bits_are_valid; complete_decoder_keeps_field_order; complete_decoder_rejects_trailing_bytes; dot_component_is_invalid; dotdot_component_is_invalid; empty_component_is_invalid; empty_path_is_rejected_before_nul_check; entries_decode_before_version_check; excessive_count_stops_before_fields; field_count_preserves_each_element; finished_entries_keep_order; historical_entry_limit; historical_field_limit; historical_file_limit; historical_frame_limit; historical_total_limit; incomplete_entry_is_rejected; integer_bytes_are_big_endian; negative_permissions_are_rejected; non_permission_bits_are_rejected; nonempty_path_checks_nul_before_components; ordinary_component_is_valid; path_splits_before_validation; truncated_number_needs_no_byte_read; valid_count_starts_at_header_end; zero_permissions_are_valid"
-  Invariants "accepted_entries_have_unique_paths; accepted_entries_have_validated_paths_modes_and_file_sizes; accepted_workspace_path_is_clean; decoded_number_respects_frame_limit; decoder_runs_count_fields; decoder_start_respects_field_limit; nonempty_decoder_run_cannot_cycle"
+Verification Properties "source_workspace_parts_total; source_workspace_parts_every_execution; all_permission_bits_are_valid; complete_decoder_keeps_field_order; complete_decoder_rejects_trailing_bytes; dot_component_is_invalid; dotdot_component_is_invalid; empty_component_is_invalid; empty_path_is_rejected_before_nul_check; entries_decode_before_version_check; excessive_count_stops_before_fields; field_count_preserves_each_element; finished_entries_keep_order; historical_entry_limit; historical_field_limit; historical_file_limit; historical_frame_limit; historical_total_limit; incomplete_entry_is_rejected; integer_bytes_are_big_endian; negative_permissions_are_rejected; non_permission_bits_are_rejected; nonempty_path_checks_nul_before_components; ordinary_component_is_valid; path_splits_before_validation; truncated_number_needs_no_byte_read; valid_count_starts_at_header_end; zero_permissions_are_valid"
+  Invariants "source_workspace_path_is_clean; accepted_entries_have_unique_paths; accepted_entries_have_validated_paths_modes_and_file_sizes; accepted_workspace_path_is_clean; decoded_number_respects_frame_limit; decoder_runs_count_fields; decoder_start_respects_field_limit; nonempty_decoder_run_cannot_cycle"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

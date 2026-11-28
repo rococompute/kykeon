@@ -23,9 +23,11 @@ CASES = {
         "actual_futex_scan_conserves_waiters",
     ),
     "kernel_mapping": ("mmap_requires_valid_rounded_length",),
+    "kernel_descriptor": ("descriptor_scan_preserves_free_boundary",),
     "boot_policy": ("restricted_egress_monotone",),
     "kernel_transport": ("denied_datagram_never_reaches_send",),
     "workspace_protocol": (
+        "source_workspace_path_is_clean",
         "accepted_workspace_path_is_clean", "decoded_number_respects_frame_limit",
         "decoder_start_respects_field_limit", "decoder_runs_count_fields", "nonempty_decoder_run_cannot_cycle",
         "accepted_entries_have_validated_paths_modes_and_file_sizes", "accepted_entries_have_unique_paths",

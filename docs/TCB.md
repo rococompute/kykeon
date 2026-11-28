@@ -13,6 +13,7 @@ machine boundary, or the host services listed here. The remaining work is in
 | Soma kernel, elaboration and tactic infrastructure, derived from Rocq 9.3 | Check source terms, propositions and proofs | Native policy checking rejects gradual assumptions and disabled kernel checking flags. Conservativity of the static fragment and correctness of the implementation remain metatheoretic/implementation assumptions. |
 | Native verification, hashing, imports, proof workers and cache implementation | Select source-owned obligations, collect transitive assumptions, join proof checks, retain correct input/proof identities | `vernac/somaVerification.ml`, `somaHash.ml`, `somaImport.ml` and `toplevel/ccompile.ml` in Soma; native positive/negative fixtures. A receipt is an audit record, not a proof of those implementations. |
 | Soma OCaml extraction and Native binding/assembly backend | Preserve types, computation, object identity, genericity, initialization, effects and lifetime | Differential/native/bytecode tests provide evidence. Extraction and native implementations are not verified by the logical action-tree proofs. |
+| Proof-carrying readonly string extraction | Erase bounds proofs only after checking the Source term; preserve checked byte/slice behavior and native natural-counter representation | `Native.checked_byte` and `checked_substring` have ordinary logical definitions with bounds premises, lowered by `toplevel/somaNative.ml` to `String.unsafe_get` and `String.sub`. Source scanners prove their bounds and logical agreement; compiler/runtime refinement and unchecked foreign callers remain outside those proofs. |
 | OCaml compiler, linker, runtime and ocaml-solo5 | Compile and execute extracted code, manage the heap and exceptions | The toolchain and linked runtime are trusted. Their exact identity must eventually be bound into each final image receipt. |
 | Native project planner/publisher and Dune/Mirage configuration/linking | Build the intended complete products and image from the checked inputs | Production publication/audit use native graphs and whole-product hashes. Library and root image module selection are closed; legacy generator test dependencies and a complete linked-image inventory remain open. |
 
@@ -23,6 +24,14 @@ only the subset it needs; native receipts list both each required proof's
 assumptions and the union used by all checked project definitions. No additional
 native laws are being silently introduced. A Native binding's logical token
 does not itself prove the behavior of its external implementation.
+
+The semantic/word proof-library audits also expose the existing kernel
+primitives `PrimInt63.sub`, `ltb`, `eqb`, `land`, `lor`, `lsl` and `lsr`, alongside
+the `int` type. These implementations are part of the kernel primitive TCB;
+their names are explicitly inventoried in Soma's contract-assumption fixture.
+No additional arithmetic-specification proposition from `Uint63Axioms` or
+`Sint63Axioms` was introduced by those models. This primitive inventory is
+separate from the native source gate's logical-assumption classification.
 
 ## Runtime and machine boundary
 

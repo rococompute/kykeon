@@ -334,3 +334,55 @@ Proof.
     [reflexivity|constructor|eassumption].
 Qed.
 End EntryInvariants.
+
+(** This contract describes the concrete Source decision, with no arbitrary
+    native splitter/contains reply. The exported historical action plan above
+    remains available, while production parts executes source_parts directly. *)
+Theorem source_workspace_path_is_clean : forall path parts,
+  source_parts path = Some parts ->
+  path <> "" /\ TextScan.excludes nul path /\ TextScan.join slash parts = path /\
+  Forall (fun part => part <> "" /\ part <> "." /\ part <> ".." /\ TextScan.excludes slash part) parts.
+Proof.
+  intros path parts Accepted. unfold source_parts in Accepted.
+  destruct (String.eqb path "") eqn:Empty; [discriminate|].
+  destruct (TextScan.contains path nul || existsb invalid_component (TextScan.split_on_char slash path)) eqn:Invalid;
+    [discriminate|].
+  injection Accepted as <-. apply String.eqb_neq in Empty.
+  apply orb_false_iff in Invalid. destruct Invalid as [NoNul Components].
+  split; [exact Empty|]. split; [now apply TextScan.contains_false_excludes|].
+  split; [apply TextScan.split_reassembles|].
+  pose proof (TextScan.split_components_exclude_separator slash path) as NoSlash.
+  rewrite Forall_forall in NoSlash. apply Forall_forall. intros part Member.
+  assert (invalid_component part = false) as Valid.
+  { destruct (invalid_component part) eqn:Bad; [|reflexivity].
+    assert (existsb invalid_component (TextScan.split_on_char slash path) = true) as Found.
+    { apply existsb_exists. exists part. auto. } congruence. }
+  apply invalid_component_false in Valid. destruct Valid as [Nonempty [NotDot NotDotdot]].
+  repeat split; auto.
+Qed.
+
+From Soma Require NativeSemantics NativeTotal NativeControl.
+Definition source_path_post (initial : NativeSemantics.world) path final answer :=
+  match source_parts path with
+  | Some pieces => final = initial /\ answer = NativeSemantics.Returned pieces
+  | None => final = NativeSemantics.with_fault initial (NativeSemantics.Fault_failure "invalid workspace path") /\
+      answer = NativeSemantics.Raised (NativeSemantics.fault_handle initial)
+  end.
+
+Theorem source_workspace_parts_total : forall foreign named path initial,
+  NativeTotal.entry_total foreign named (source_path_post initial path) (parts path) initial.
+Proof.
+  intros foreign named path initial. unfold parts, path_program, NativeTotal.entry_total.
+  unfold source_path_post. destruct (source_parts path).
+  - apply NativeTotal.return_is_total. auto.
+  - apply NativeControl.total_raise_failure. auto.
+Qed.
+
+Theorem source_workspace_parts_every_execution : forall foreign named path initial final answer,
+  NativeSemantics.entry_runs foreign named initial (parts path) final answer ->
+  source_path_post initial path final answer.
+Proof.
+  intros foreign named path initial final answer Run.
+  eapply NativeTotal.total_entry_runs_satisfy with (post:=source_path_post initial path);
+    [apply source_workspace_parts_total|exact Run].
+Qed.

@@ -7,12 +7,12 @@ substitutes for semantic specifications and proofs.
 
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
-| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: native inventories distinguish the existing 48 invariants from other requirements | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
-| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: actual-syntax synchronous/reference/unary-callback layer and conditional descriptor execution witness | Remaining storage/string/callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
-| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | Open | Source implementations, proofs against explicit specs, remaining native-law inventory |
+| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 50 required production invariants across 13 library roots; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
+| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
+| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL logic now Source with content proofs | CIDR and guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
-| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | Open | Shared PrimInt63/Z library; entry bounds; arbitrary-history disjointness/conservation proofs |
-| Verification 6: security slice specification and entry-point correctness | Open | Egress, workspace/pinbox path, mappings and fd lifetime specs with implementation proofs |
+| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared signed-index/span checks in Z; Source scan cursor representation bounds | General PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
+| Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract | Egress, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Closed: native source policies/gate active; obsolete generator deleted | Full native build/audit and migrated regressions pass; substantive per-module invariants remain verification gap 1 |
@@ -666,12 +666,78 @@ see `build/native-text-production-proof-build.log` and
 not another full production-graph audit.
 
 This extends the semantic foundation; workspace split/NUL decisions
-have not yet moved from their native callbacks into Soma. Inspection of
-`ExtrOcamlNativeString.v` confirms that raw `String.length`, `get` and
-`substring` lack efficient native extraction mappings and can deconstruct
-strings through repeated substring copies. A Soma-owned, efficient natural
-cursor/string observation interface is a next implementation step before
-porting and proving the workspace scanner. It must preserve the logical
-operations' total/clipping behavior and the runtime representation bounds.
+have not yet moved from their native callbacks into Soma. A subsequent check
+corrects the extraction prerequisite initially reported here:
+`SomaMirage.nat_string_extraction`, also used by the native OCaml backend,
+already maps logical `String.length`, `get` and `substring` efficiently and
+preserves option/clipping behavior. Reading `ExtrOcamlNativeString.v` alone
+missed this shared layer. No new extraction API is needed; the next work is
+porting and proving Source scans using the existing mappings, with their
+natural counters kept inside the runtime representation bounds.
 No additional native evaluator, Python-generated OCaml or Kykeon adapter was
 introduced. All other baseline gaps remain active.
+
+## Source workspace splitting, NUL detection and actual entry correctness
+
+Soma `4fd4fd81f4` adds `TextScan`: Source byte membership and backwards
+splitting, with seventeen checked results. Joining parts reconstructs the
+input, every component excludes the separator, the result is nonempty, and
+membership is equivalent to an actual byte occurrence. Leading, trailing and
+consecutive empty components are preserved. Counters descend from the input's
+actual length; there is no independent fuel/input cap or whole-string byte
+list. Cursor invariants imply representability under the physical string bound.
+
+The existing shared length/get/substring mappings are retained. A conformance
+test caught their empty-slice identity difference from direct Stdlib splitting.
+The new `Native.checked_byte`/`checked_substring` observations take Source bounds
+proofs, erase those proofs and call `String.unsafe_get`/`String.sub` directly.
+Their logical definitions remain total ordinary string operations. Both
+runtime scanner loops are proved equal to their logical reference scans,
+without proof irrelevance. This also avoids an option allocation per byte.
+Two checked contracts expose the helper's byte value and slice length; the
+universal control library gains the direct failure rule needed by path errors.
+The proof-erasure/primitive mapping trust boundary is now explicit in
+[TCB.md](TCB.md); no new logical axiom or Kykeon adapter was introduced.
+
+Production `workspace_protocol.source_parts` now performs the actual split,
+NUL scan and component checks in Source. `path_program` directly returns the
+pieces or raises the original failure message. Both native split/contains
+callbacks and the path callback interpreter were removed. The exported
+`parts_start` action-plan vocabulary remains for compatibility and its
+historical trace equations; it no longer stands in for the production decision.
+
+The required `source_workspace_path_is_clean` invariant states concrete path
+geometry: accepted paths are nonempty and NUL-free; joining returned components
+with slash reproduces the path; every component is nonempty, neither dot nor
+dot-dot, and contains no slash. It assumes no arbitrary native split/NUL reply.
+`source_workspace_parts_total` and `source_workspace_parts_every_execution`
+prove the actual `Native.Export` entry's total correctness and result/error
+world, including the fresh failure payload/identity. Native policies require
+all three proofs. This covers the parts entry, not all workspace decoding,
+entry installation, filesystem/pinbox use or physical allocation/GC refinement.
+
+Evidence:
+
+- `build/text-scan-assumptions.log`: seventeen scanner, thirteen text, nine
+  control, 24 total, ten index/span and 51 semantic results plus existing groups
+  pass the explicit primitive inventory; no added logical assumption.
+- `build/text-scan-conformance.log`: 103,442 split/contains cases per backend,
+  all byte separators, empty fields, exact full/empty-slice identity and 2 MB
+  scans; extraction has no fallback string-tail deconstruction.
+- `build/workspace-source-path-test.log`: 29,541 published-API path cases per
+  backend, wire/entry integration, fresh native build/audit, rejection of a
+  renamed required invariant, rejection of reversed runtime results by the
+  entry proof and rejection of NUL-guard removal by the concrete path proof.
+  Previous published products/receipts survive each rejected change.
+- `build/workspace-source-invariant-regression.log`: all nine deletion cases
+  for descriptor and workspace invariants reject before publication, including
+  the pre-existing workspace invariants.
+
+The source policies now classify 50 required production invariants across 13
+library roots, plus one separate descriptor proof-client invariant. This is a
+coverage inventory, not a claim that all modules have substantive invariants.
+The workspace decision slice of gap 3 is now implemented; CIDR/guest translation
+and the fd/native-law refinements remain. End-to-end security specifications,
+other Native semantics/loops, all-module invariant enforcement, typed links,
+remaining arithmetic, EL0/timers, complete TCB receipts and broker/Pantheon work
+remain open.
