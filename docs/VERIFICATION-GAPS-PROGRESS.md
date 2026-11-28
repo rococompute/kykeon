@@ -11,7 +11,7 @@ substitutes for semantic specifications and proofs.
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | In progress: imported Guest provider records, Source construction and required producer/consumer bounds invariant | Remaining string bindings replaced by Soma imports/interfaces, complete cross-module proofs and checked runtime identity/generics/lifetimes |
-| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared checked binary arithmetic/spans/scaled endpoints and page partition proofs; production paged-count clipping with numeric bounds; signed-index/span checks and scan cursor bounds | Production integration and general PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
+| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared binary arithmetic and general word bridge with explicit existing Rocq laws; production page clipping; separate proof client bounds the actual Guest piece/step | Default-image integration of the new client, compiler/runtime refinement, syscall/ELF/guest/futex entry validation and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
@@ -1200,3 +1200,62 @@ separate descriptor proof client. The remaining Guest function imports, other
 string-based module links, full Native execution/word refinement, physical
 mapping correctness and every other open scope-table requirement remain open.
 No handwritten production OCaml, adapter or new axiom was introduced.
+
+## General checked-word bridge and actual Guest piece/step bounds
+
+Soma `c7e2f40482` adds `CheckedWord`: in-range word encode/decode round trips,
+decoding injectivity, signed comparison specifications, non-overflowing native
+arithmetic refinement, checked binary-to-word conversion/arithmetic and checked
+pointer/count/stride advancement. All guards precede encoding or wrapping.
+Its 25 results use **existing** Rocq primitive laws, rather than introduce new
+axioms or assert extraction correctness. The exact per-theorem inventories are
+versioned in Soma's `soma_checked_word.assumptions.json`; these are not claimed
+as assumption-free proofs. `build/checked-word-conformance.log` records exact
+inventory checks, a Source gate rejection when a needed law is omitted,
+77,558 comparisons per native/bytecode backend against independent Int64
+guards, and four changed implementations rejected by their proofs.
+
+The new `verification_guest_pieces` client imports the actual current
+`guest_memory` Source implementation. It proves two required invariants:
+
+- `piece_window_is_forward_and_bounded`: every valid nonnegative decoded
+  current span, for any provider and space, gets a positive **decoded machine
+  count**, an exact machine endpoint increment and an endpoint within the
+  requested stop. Both paged and nonpaged branches are covered. Native window
+  candidates may be arbitrary signed words; no ordering assumption on the
+  provider's region fields is imposed.
+- `active_piece_callback_span_is_bounded`: the actual `step` emits the stated
+  callback and continuation, its decoded offset is exactly position minus the
+  requested beginning, offset plus decoded count stays within the requested
+  span, and the remaining decoded length strictly decreases without becoming
+  negative. This links the arithmetic facts to the real callback state, rather
+  than a separate traversal model.
+
+The proof-only native graph is `kykeon-guest-verification.build.toml`. It
+publishes the checked verification receipt, not replacement runtime code.
+`build/guest-word-progress-native-build.log` and
+`build/guest-word-progress-native-audit.log` pass with the isolated compiler
+installation containing Soma `c7e2f40482`. The receipt lists both invariants and
+exactly the existing word type plus 12 existing unsigned/signed specification
+laws. The production Guest source policy is unchanged.
+
+`build/guest-word-progress-gates.log` checks the real graph, fresh audit and
+assumptions, and rejects omission of either invariant or the signed-comparison
+law. Nonpaged zero counts, nonforward boundary selection and backward native
+advancement also fail in the new client, **after the producer's previous
+required proofs check**. Prior published outputs and receipts remain intact.
+This demonstrates an additional numeric obligation beyond the old trace pins.
+
+This separate graph is not yet a dependency of the default image build/audit.
+The normal compiler is held fixed during the live repaired typed-record
+validation; installing the new theory and wiring this proof receipt into the
+default build remain next integration work. The two client invariants are
+reported separately from the 54 production-policy invariants and the earlier
+single descriptor proof-client invariant.
+
+Valid-span premises do not validate the initial wrapped pointer/length in
+public entry points. These results do not prove callback termination or relate
+the whole Native memory loop to finite execution, nor establish raw physical
+mapping/buffer safety, `strlen` bounds or compiler/runtime correctness. Those
+requirements, all remaining syscall/ELF/futex/allocator obligations and every
+other open scope-table row remain active.
