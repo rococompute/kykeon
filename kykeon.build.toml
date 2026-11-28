@@ -68,6 +68,7 @@ options = ["-no-soma-prelude"]
 bindings = "Kernel_public_includes_root_bindings"
 
 [build.extract.extract_kernel_public_bind_root]
+abi = [{ symbol = "kernel_public_bind_root.main", sha256 = "3eae80bc7f11ce658054845e8395ee114fa52a92abea4bc035526744dea3d0ce" }]
 file = "kernel_public_bind_root.soma"
 source-root = "soma"
 verify = true
@@ -634,6 +635,7 @@ options = ["-no-soma-prelude"]
 bindings = "Kernel_mapping_provider_bindings"
 
 [build.extract.extract_kernel_image_provider]
+abi = [{ symbol = "kernel_image_provider.main", sha256 = "d67da4228698df660c0341fee886273fabb66c7406d6a9bdb292da51bb8a56bb" }]
 file = "kernel_image_provider.soma"
 source-root = "soma"
 verify = true
@@ -774,6 +776,7 @@ options = ["-no-soma-prelude"]
 bindings = "Kernel_syscall_support_bindings"
 
 [build.extract.extract_kernel_syscall_dispatch]
+abi = [{ symbol = "kernel_syscall_dispatch.main", sha256 = "5aa82c8a17f9ed18a24aafcf52c61a5ef32bf6432459e7e17bdb37cae43819fb" }]
 file = "kernel_syscall_dispatch.soma"
 source-root = "soma"
 verify = true
@@ -1067,6 +1070,7 @@ verify = true
 bindings = "Kernel_ready_native_bindings"
 
 [build.extract.extract_workspace_public_runtime]
+abi = [{ symbol = "workspace_public_runtime.main", sha256 = "5b821894208a1813e332ec8be3814049d55ffd4e13577e4f04c9eac4165ded74" }]
 file = "workspace_public_runtime.soma"
 source-root = "soma"
 verify = true
@@ -1080,6 +1084,7 @@ options = ["-no-soma-prelude"]
 bindings = "Elf_root_runtime_bindings"
 
 [build.extract.extract_elf_layout]
+abi = [{ symbol = "elf_layout.main", sha256 = "e22090377eba89a274a53dffdea78edc477d3254b3bd0895963d7ea8104acd2a" }]
 file = "elf_layout.soma"
 source-root = "soma"
 verify = true
@@ -1098,6 +1103,7 @@ verify = true
 bindings = "Guest_public_runtime_bindings"
 
 [build.extract.extract_tar_public]
+abi = [{ symbol = "tar_public.main", sha256 = "f4393d7839ce6f8ad0c54b9fbbc2426cfe7cb25420f5fe085764fb8a8c24288e" }]
 file = "tar_public.soma"
 source-root = "soma"
 verify = true
@@ -1128,12 +1134,14 @@ verify = true
 bindings = "Kernel_initial_state_bindings"
 
 [build.extract.extract_guest_layout]
+abi = [{ symbol = "guest_layout.main", sha256 = "5d664219cbc0035e5db773e1c95e3bff1fe9ca8a3a2aa87e080574c1a9602742" }]
 file = "guest_layout.soma"
 source-root = "soma"
 verify = true
 bindings = "Guest_layout_bindings"
 
 [build.extract.extract_stubs_public]
+abi = [{ symbol = "stubs_public.main", sha256 = "049404fb7659803b163059f43640f38cac595b6ce2f1105f968b88e76946fda5" }]
 file = "stubs_public.soma"
 source-root = "soma"
 verify = true
@@ -1152,12 +1160,14 @@ verify = true
 bindings = "Tar_fields_native_bindings"
 
 [build.extract.extract_kernel_proc_layout]
+abi = [{ symbol = "kernel_proc_layout.main", sha256 = "c9e02b98e47e7371c8445b880dc220f43894edf8962ef27e18de76840b1888aa" }]
 file = "kernel_proc_layout.soma"
 source-root = "soma"
 verify = true
 bindings = "Kernel_proc_layout_bindings"
 
 [build.extract.extract_mem_public]
+abi = [{ symbol = "mem_public.main", sha256 = "1442a2bfc7074fff3f8513ad556f57608294e4695671bb04c9827639fc7af80c" }]
 file = "mem_public.soma"
 source-root = "soma"
 verify = true
@@ -1170,6 +1180,7 @@ verify = true
 bindings = "Shell_compat_arguments_native_bindings"
 
 [build.extract.extract_shell_io]
+abi = [{ symbol = "shell_io.main", sha256 = "99ab2c8614c60aeabff1001edd12ba6f79106a66ac3a6d371120d01ba4e734fc" }]
 file = "shell_io.soma"
 source-root = "soma"
 verify = true
@@ -1188,12 +1199,14 @@ verify = true
 bindings = "Glob_bindings"
 
 [build.extract.extract_kernel_objects]
+abi = [{ symbol = "kernel_objects.main", sha256 = "cfe207d7a2629f5b3e2f4cbfd94fd2a3d9892f83d4718afb00b9b3d7b5536a80" }]
 file = "kernel_objects.soma"
 source-root = "soma"
 verify = true
 bindings = "Kernel_objects_bindings"
 
 [build.extract.extract_net_state]
+abi = [{ symbol = "net_state.main", sha256 = "c722d40688a3d3329b7d08522b4fc677d674fcb6de5dafa8f09fce9c001aef9b" }]
 file = "net_state.soma"
 source-root = "soma"
 verify = true
@@ -1206,6 +1219,7 @@ verify = true
 bindings = "Blk_bindings"
 
 [build.extract.extract_vfs_storage]
+abi = [{ symbol = "vfs_storage.main", sha256 = "f21f2386104441f88b070728832d99883d4ad755080495ddef49b68e06fe362b" }]
 file = "vfs_storage.soma"
 source-root = "soma"
 verify = true
@@ -6662,10 +6676,9 @@ parts = [
   { unit = "artifact_textutil_root_runtime_soma_callable_3ded7e6072d1c470b36c32a2f727c96da2c8ff93442c4391f9f0889dcf4670a9_ml_31fa2bfa" },
 ]
 
-[build.publish.artifact_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9]
-extract = "extract_textutil_public_types"
-file = "soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798.exports"
+[build.unit.artifact_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9]
 output = ".products/textutil_public_types/artifact_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9.ml"
+parts = [{ extract = "extract_textutil_public_types", kind = "aliases", namespace = "textutil_publication", expect = [{ names = ["P"], target = "Textutil_core" }, { names = ["A"], target = "Textutil_core_native" }, { names = ["S"], target = "Textutil_sort" }, { names = ["SA"], target = "Textutil_sort_native" }, { names = ["D"], target = "Textutil_diff" }, { names = ["SQ"], target = "Textutil_seq" }, { names = ["MT"], target = "Textutil_mktemp" }, { names = ["CS"], target = "Textutil_checksum" }, { names = ["DC"], target = "Textutil_diff_command" }, { names = ["SC"], target = "Textutil_sort_command_native" }, { names = ["ST"], target = "Textutil_stream_command_native" }, { names = ["TC"], target = "Textutil_transform_command" }, { names = ["O"], target = "Textutil_options" }] }]
 
 [build.unit.product_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9]
 output = ".products/textutil_public_types/product_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9.ml"
@@ -6673,10 +6686,9 @@ parts = [
   { unit = "artifact_textutil_public_types_soma_modules_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a12f03b9" },
 ]
 
-[build.publish.artifact_textutil_public_types_soma_source_types_0d9c059f9ccffb4534be5ef666e8f60696dfb3beeab5b6825d6f4ad30b3d7027_exports_0b61ce92]
-extract = "extract_textutil_public_types"
-file = "soma_source_types_0d9c059f9ccffb4534be5ef666e8f60696dfb3beeab5b6825d6f4ad30b3d7027.exports"
+[build.unit.artifact_textutil_public_types_soma_source_types_0d9c059f9ccffb4534be5ef666e8f60696dfb3beeab5b6825d6f4ad30b3d7027_exports_0b61ce92]
 output = ".products/textutil_public_types/artifact_textutil_public_types_soma_source_types_0d9c059f9ccffb4534be5ef666e8f60696dfb3beeab5b6825d6f4ad30b3d7027_exports_0b61ce92.ml"
+parts = [{ extract = "extract_textutil_public_types", kind = "source-types", namespace = "textutil_public_types_primitives", expect = [{ names = ["key"], target = "Soma_owned_db8535382f44312f5bad023360b8d1c1c7be03b45debee34ac1bfb17d1a5e7e7.t" }, { names = ["dfile"], target = "Soma_owned_a852fd965247713d503d7c9a0bcb8bd12b9edbb513a4f058e06dde128550e901.t" }, { names = ["edit"], target = "Textutil_diff.edit" }] }]
 
 [build.unit.product_textutil_public_types_textutil_public_types_rendered_afe7de3c]
 output = ".products/textutil_public_types/product_textutil_public_types_textutil_public_types_rendered_afe7de3c.ml"
@@ -6684,10 +6696,9 @@ parts = [
   { unit = "artifact_textutil_public_types_soma_source_types_0d9c059f9ccffb4534be5ef666e8f60696dfb3beeab5b6825d6f4ad30b3d7027_exports_0b61ce92" },
 ]
 
-[build.publish.artifact_textutil_public_types_soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a72d07a1]
-extract = "extract_textutil_public_types"
-file = "soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798.exports"
+[build.unit.artifact_textutil_public_types_soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a72d07a1]
 output = ".products/textutil_public_types/artifact_textutil_public_types_soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a72d07a1.ml"
+parts = [{ extract = "extract_textutil_public_types", kind = "values", namespace = "textutil_publication", expect = [{ names = ["split_keep_last"], target = "textutil_publication.split_value" }, { names = ["parse_key"], target = "textutil_publication.parse_key_value" }, { names = ["is_blank"], target = "textutil_publication.blank_value" }, { names = ["fields"], target = "textutil_publication.fields_value" }, { names = ["key_text"], target = "textutil_publication.key_text_value" }, { names = ["leading_number"], target = "textutil_publication.leading_value" }, { names = ["human"], target = "textutil_publication.human_value" }, { names = ["version_compare"], target = "textutil_publication.version_value" }, { names = ["compare_by"], target = "textutil_publication.compare_by_value" }, { names = ["tr_set"], target = "textutil_publication.tr_value" }, { names = ["myers"], target = "textutil_publication.myers_value" }, { names = ["blocks"], target = "textutil_publication.blocks_value" }, { names = ["iso_time"], target = "textutil_publication.time_value" }, { names = ["range_u"], target = "textutil_publication.range_u_value" }, { names = ["range_n"], target = "textutil_publication.range_n_value" }, { names = ["format_normal"], target = "textutil_publication.normal_value" }, { names = ["digest"], target = "textutil_publication.digest_value" }] }]
 
 [build.unit.product_textutil_public_types_soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a72d07a1]
 output = ".products/textutil_public_types/product_textutil_public_types_soma_values_da2b04aa7afe19985965cad0f4712f5d2ddd25af0cb3988b93abaf22000fd798_exports_a72d07a1.ml"
@@ -8403,10 +8414,9 @@ parts = [
   { unit = "artifact_guest_layout_guest_layout_bindings_ml_8a346527" },
 ]
 
-[build.publish.artifact_stubs_public_types_soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4_exports_073d8387]
-extract = "extract_stubs_public_types"
-file = "soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4.exports"
+[build.unit.artifact_stubs_public_types_soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4_exports_073d8387]
 output = ".products/stubs_public_types/artifact_stubs_public_types_soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4_exports_073d8387.ml"
+parts = [{ extract = "extract_stubs_public_types", kind = "aliases", namespace = "stubs_public_aliases", expect = [{ names = ["Policy"], target = "Stubs_policy" }] }]
 
 [build.unit.product_stubs_public_types_soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4_exports_073d8387]
 output = ".products/stubs_public_types/product_stubs_public_types_soma_modules_f95ac0cb9ef4df54d2762c5b865960b9d9d637056a85e92f4fa502b30f7cc6f4_exports_073d8387.ml"
@@ -8570,10 +8580,9 @@ parts = [
   { unit = "artifact_kernel_proc_layout_kernel_proc_layout_bindings_ml_cedb78a6" },
 ]
 
-[build.publish.artifact_mem_public_types_soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603_exports_092aba3b]
-extract = "extract_mem_public_types"
-file = "soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603.exports"
+[build.unit.artifact_mem_public_types_soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603_exports_092aba3b]
 output = ".products/mem_public_types/artifact_mem_public_types_soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603_exports_092aba3b.ml"
+parts = [{ extract = "extract_mem_public_types", kind = "aliases", namespace = "mem_public_aliases", expect = [{ names = ["Policy"], target = "Allocator_policy" }, { names = ["Runtime"], target = "Mem_runtime" }] }]
 
 [build.unit.product_mem_public_types_soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603_exports_092aba3b]
 output = ".products/mem_public_types/product_mem_public_types_soma_modules_22aca191a87506a38a997d295547cb3384472b6ad6891e3a9a840f1d7258f603_exports_092aba3b.ml"
@@ -8742,10 +8751,9 @@ extract = "extract_glob_public"
 file = "prog.mli"
 output = ".products/glob_public/artifact_glob_public_prog_mli_818411e1.mli"
 
-[build.publish.artifact_glob_public_types_soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587_exports_b99da3d5]
-extract = "extract_glob_public_types"
-file = "soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587.exports"
+[build.unit.artifact_glob_public_types_soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587_exports_b99da3d5]
 output = ".products/glob_public_types/artifact_glob_public_types_soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587_exports_b99da3d5.ml"
+parts = [{ extract = "extract_glob_public_types", kind = "aliases", namespace = "glob_public_aliases", expect = [{ names = ["Policy"], target = "Shell_glob" }] }]
 
 [build.unit.product_glob_public_types_soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587_exports_b99da3d5]
 output = ".products/glob_public_types/product_glob_public_types_soma_modules_eaf2c0ba12ffaac47baf9a483a7605e17da3fcd3ca73808fff89170d2c87f587_exports_b99da3d5.ml"
@@ -8871,10 +8879,9 @@ parts = [
   { unit = "artifact_net_state_net_bindings_ml_2c4ea299" },
 ]
 
-[build.publish.artifact_blk_public_types_soma_source_types_48ae660f696026a62068b1163d5e69eaab7149482ac88d939d24a3e6829e107f_exports_fae77127]
-extract = "extract_blk_public_types"
-file = "soma_source_types_48ae660f696026a62068b1163d5e69eaab7149482ac88d939d24a3e6829e107f.exports"
+[build.unit.artifact_blk_public_types_soma_source_types_48ae660f696026a62068b1163d5e69eaab7149482ac88d939d24a3e6829e107f_exports_fae77127]
 output = ".products/blk_public_types/artifact_blk_public_types_soma_source_types_48ae660f696026a62068b1163d5e69eaab7149482ac88d939d24a3e6829e107f_exports_fae77127.ml"
+parts = [{ extract = "extract_blk_public_types", kind = "source-types", namespace = "blk_public_types_primitives", expect = [{ names = ["t"], target = "Soma_owned_c2b239e7bb31625505a737f1620d26d256e366e4ea49daecde897e8c75b05676.t" }] }]
 
 [build.unit.product_blk_public_types_blk_public_types_rendered_b36525b6]
 output = ".products/blk_public_types/product_blk_public_types_blk_public_types_rendered_b36525b6.ml"

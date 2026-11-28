@@ -15,8 +15,8 @@ substitutes for semantic specifications and proofs.
 | Verification 6: security slice specification and entry-point correctness | Open | Egress, workspace/pinbox path, mappings and fd lifetime specs with implementation proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
-| Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
-| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; renderer commands and unit_layout deleted | Delete obsolete generator/artifact_origin and migrate remaining legacy tests |
+| Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy generator deleted | Latest native contract graph's production refresh/audit is being validated; substantive invariants remain verification gap 1 |
+| Python 2: whole-project native build/assembly | Native library/outer-boot publication active; renderers, unit_layout, generator and artifact_origin deleted; all migrated tests pass | Complete the latest graph's production revalidation |
 | Python 3: native origin checking | Stronger native library and outer-boot audits passed; Python auditors deleted | Bind remaining image/build/TCB inputs into receipts |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
@@ -330,3 +330,72 @@ fresh audit for the changed graph are running under the installed compiler:
 `build/native-export-contract-production-audit.log`, with terminal exit status
 in `build/native-export-contract-production-exit.txt`. A completed full audit of
 this new contract-bearing graph is not claimed until that process succeeds.
+
+That process subsequently completed successfully: all 379 library roots and
+seven outer boot roots built and freshly audited, with terminal exit 0.
+All 1,156 baseline runtime ML/Mli products and seven boot outputs remain
+unchanged. `build/native-export-contract-final-validation.json` records the
+comparison and configuration hash. This validates the preceding export-contract
+graph, separately from the newer ABI-contract graph described below.
+
+## Native ABI contracts and deletion of the legacy driver
+
+Soma `d474ad8d69` adds typed extraction-level ABI contracts and an authenticated
+`soma project abi --directory DIR` inspection command. A contract fingerprints
+the complete set of native identities attached to one logical owner, including
+multiple identity kinds on the same owner. Fresh build/audit checks it before
+promoting the extraction or publishing dependent units. Fingerprints include
+namespace and native identity, with length framing; source hashes remain in
+verification receipts rather than freezing benign source edits into the API
+contract. Compiler ABI rows legitimately use either a source hash or the
+`library` provenance sentinel; both are recognized.
+
+Fourteen Kykeon owners now bind their assembly, layout, record-view, canonical
+include or type-equation APIs. Seven further namespace selectors bind Textutil's
+types/aliases/values, Glob's alias, Block's canonical public type and Mem/Stubs
+aliases. Existing assembly order, initialization and whole-artifact bytes are
+preserved. These structural contracts do **not** type-check foreign links or
+establish their semantics; verification gap 4 remains open.
+
+All ten remaining generator-dependent regression files now invoke the native
+project graph directly. Their shared Python helper only clones test inputs,
+invokes the compiler and observes outputs; it generates no production code and
+supplies no production build order or proof policy. Source/API mutations must
+fail native checking/publication while retaining previous final products and
+receipts. A changed source or published interface must fail fresh audit without
+repair. Corrupt **old extraction cache** metadata and artifacts are instead
+replaced by fresh source checking, even when the corruption rehashes its own
+compiler inventory. The new path never consumes that prior extraction as
+authority; this intentionally replaces the legacy driver's reject-on-reuse
+expectation. No oracle or runtime assertion was weakened.
+
+The unused `generate-allocator.py` (4,698 lines) and `artifact_origin.py` (178)
+are deleted. No test imports either file and no production Make path invokes
+Python for proof gating, assembly or source ownership. Earlier Python-driven
+validation documents are labeled as historical or updated to identify the
+native authority. No handwritten Kykeon production OCaml, adapter, theorem,
+axiom or gradual evidence was introduced in this cleanup.
+
+Native compiler unit tests and the real project ABI fixture pass, including
+implementation/comment edits with unchanged APIs, missing/changed public
+projections, rejected build/audit publication, unchanged prior extractions and
+authenticated inspection. The existing complete native/bytecode project graph
+fixture also passes under the new compiler. Logs:
+`build/native-abi-contract-fixture.log` and
+`build/native-abi-generic-project-fixture.log`.
+
+All 119 cases across the ten migrated suites pass, including the final Block
+rerun. Per-suite logs are `build/native-{glob,textutil,tar,kernel-bind,layout,net,syscall,public-record,record-view,block}-contract-test.log`;
+`build/native-publication-migration-validation.json` records their counts.
+The Block missing-record mutation initially exposed a diagnostic expectation
+mismatch: extraction succeeded and publication rejected its absent required
+manifest. The corrected test requires that precise missing-manifest diagnostic
+and still verifies valid extraction and unchanged final products/receipts.
+
+The newest complete production build/fresh audit remains running. Production logs:
+`build/native-abi-contract-production-build.log`,
+`build/native-abi-contract-production-audit.log`, with terminal exit status in
+`build/native-abi-contract-production-exit.txt`. Do not infer a completed audit
+of this newer graph from the preceding graph's success. The runtime/TCB receipt
+and the formal semantics, security, arithmetic, isolation, invariant coverage
+and Pantheon requirements remain open.

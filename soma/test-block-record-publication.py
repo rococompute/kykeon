@@ -1,105 +1,50 @@
 #!/usr/bin/env python3
-"""Real extraction rejects unauthenticated block record views before publication."""
-import hashlib
-import importlib.util
-import json
-from pathlib import Path
+"""Native block publication binds its canonical record and fresh upstream policy."""
 import os
+from pathlib import Path
 import shlex
-import tempfile
+import tomllib
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('generation', ROOT / 'soma/generate-allocator.py')
-generation = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generation)
+from native_project_test import NativeProject, ROOT
 
 
-def hashes(directory):
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.iterdir() if p.is_file()}
-
-
-def main():
-    actual_compiler = generation.compiler()
-    cases = [('blk_public', case) for case in (
-        'upstream-source', 'upstream-interface', 'upstream-manifest', 'upstream-schema',
-        'publication-source', 'publication-bytes', 'publication-manifest', 'publication-owner')]
-    cases += [('blk_public_types', case) for case in (
-        'upstream-source', 'upstream-interface', 'missing-record', 'wrong-name')]
-    for module, case in cases:
-        with tempfile.TemporaryDirectory(prefix='kykeon-block-record-gate-') as temporary:
-            root = Path(temporary)
-            source = root / 'soma'
-            output = root / 'output'
-            source.mkdir()
-            output.mkdir()
-            (root / 'build').mkdir()
-            modules = ['blk_policy', 'blk_public_types'] if module == 'blk_public' else ['blk_policy']
-            names = {name + suffix for name in [*generation.DEPENDENCIES.get(module, []), module]
-                     for suffix in ('.soma', '.exp')}
-            names.update(generation.FOREIGN_SOURCES.get(module, ()))
-            for owner in modules:
-                p = ROOT / ('build/soma-' + owner + '.json')
-                receipt = json.loads(p.read_text())
-                (root / 'build' / p.name).write_bytes(p.read_bytes())
-                names.update(receipt['source'])
-                for product in receipt['products']:
-                    (output / product).write_bytes((ROOT / 'unikernel/lx' / product).read_bytes())
-            for name in names:
-                (source / name).write_bytes((ROOT / 'soma' / name).read_bytes())
-            expected = 'Public type provenance differs'
-            if case in ('upstream-source', 'publication-source'):
-                file = source / ('blk_policy.soma' if case == 'upstream-source' else 'blk_public_types.soma')
-                file.write_bytes(file.read_bytes() + b'\n(* unauthenticated Source *)\n')
-                expected = 'Stale checked public type source'
-            elif case in ('upstream-interface', 'upstream-manifest', 'publication-bytes', 'publication-manifest'):
-                file = output / {'upstream-interface': 'blk_policy.mli',
-                    'upstream-manifest': 'blk_policy_native_owned.manifest',
-                    'publication-bytes': 'blk_public_types.rendered',
-                    'publication-manifest': 'blk_public_types_native_source_type_reexports.manifest'}[case]
-                file.write_bytes(file.read_bytes() + b'\ncorrupt bytes\n')
-            elif case == 'upstream-schema':
-                row = shlex.split((output / 'blk_policy_native_owned.manifest').read_text().splitlines()[1])
-                file = output / row[3]
-                file.write_bytes(file.read_bytes() + b'\n(* corrupt schema bytes *)\n')
-            elif case == 'publication-owner':
-                # Keep the individual manifest digest internally consistent;
-                # the independent canonical-owner inventory must still reject it.
-                file = output / 'blk_public_types_native_source_type_reexports.manifest'
-                lines = file.read_text().splitlines()
-                row = shlex.split(lines[1])
-                row[7] = 'Other.t'
-                file.write_text(lines[0] + '\n' + ' '.join(shlex.quote(v) for v in row) + '\n')
-                receipt_file = root / 'build/soma-blk_public_types.json'
-                receipt = json.loads(receipt_file.read_text())
-                receipt['products'][file.name] = hashlib.sha256(file.read_bytes()).hexdigest()
-                receipt_file.write_text(json.dumps(receipt))
-                expected = 'Unexpected checked block record publication'
-            else:
-                file = source / 'blk_public_types_primitives.definition'
-                text = file.read_text()
-                if case == 'missing-record':
-                    file.write_text(text.replace('OCaml Native Reexport Record t := blk_policy_native.device As "t".', 'OCaml Native External Value t : unit -> unit := "Stdlib.ignore".'))
-                else:
-                    file.write_text(text.replace('As "t".', 'As "other".'))
-                expected = 'Missing checked public type declarations'
-            for name in ('blk.ml', 'blk.mli', 'uint63.ml'):
-                # Do not corrupt the shared runtime dependency used by receipts.
-                if name != 'uint63.ml' or not (output / name).exists():
-                    (output / name).write_bytes(b'previously checked product\n')
-            before = hashes(output)
-            receipts_before = hashes(root / 'build')
-            generation.ROOT = root
-            os.environ['SOMA'] = actual_compiler
-            try:
-                generation.generate(output, module)
-            except RuntimeError as error:
-                assert expected in str(error), (module, case, error)
-            else:
-                raise AssertionError((module, case, 'accepted unchecked block publication'))
-            assert hashes(output) == before, 'rejection changed previous products'
-            assert hashes(root / 'build') == receipts_before, 'rejection changed receipts'
-            print('PASS:', module, case, 'rejected; previous products and receipts unchanged', flush=True)
-
-
-if __name__ == '__main__':
-    main()
+config = tomllib.loads(Path(os.environ.get('KYKEON_BUILD_CONFIG', ROOT / 'kykeon.build.toml')).read_text())['build']
+prefix = next(unit['output'] for name, unit in config['unit'].items()
+              if name.startswith('product_blk_public_types_') and '_rendered_' in name)
+for module in ['blk_public', 'blk_public_types']:
+    outputs = ['blk.ml', 'blk.mli', 'blk_policy.mli'] if module == 'blk_public' else [prefix, 'blk_policy.mli']
+    with NativeProject(*outputs) as project:
+        project.baseline()
+        for case, path in [('upstream-source', project.source / 'blk_policy.soma'),
+                           ('upstream-interface', project.products / 'blk_policy.mli')]:
+            project.rejects_stale(path)
+            print('PASS:', module, case, 'fresh audit rejects changed policy source/interface without repair', flush=True)
+        if module == 'blk_public_types':
+            definition = project.source / 'blk_public_types_primitives.definition'
+            original = definition.read_text()
+            for case in ['missing-record', 'wrong-name']:
+                changed = (original.replace('OCaml Native Reexport Record t := blk_policy_native.device As "t".',
+                                            'OCaml Native External Value t : unit -> unit := "Stdlib.ignore".')
+                           if case == 'missing-record' else original.replace('As "t".', 'As "other".'))
+                error = ('native_source_type_reexports.manifest' if case == 'missing-record'
+                         else 'export contract differs')
+                project.source_edit(definition, changed, error, 'blk_public_types')
+                print('PASS:', module, case, 'native namespace contract retains the complete canonical record API', flush=True)
+            continue
+        project.manifest_edit('blk_policy', 'native_owned.manifest', 4)
+        print('PASS:', module, 'upstream-manifest; native build regenerates canonical owner metadata', flush=True)
+        directory = project.native('blk_policy')
+        row = shlex.split((directory / 'native_owned.manifest').read_text().splitlines()[1])
+        path = directory / row[3]
+        project.rebuild_corrupt_cache('blk_policy', path, path.read_bytes() + b'\ncorrupt schema\n', rehash=True)
+        print('PASS:', module, 'upstream-schema; native build restores freshly compiled canonical schema', flush=True)
+        project.rejects_stale(project.source / 'blk_public_types.soma')
+        print('PASS:', module, 'publication-source; fresh audit binds record declaration Source', flush=True)
+        directory = project.native('blk_public_types')
+        row = shlex.split((directory / 'native_source_type_reexports.manifest').read_text().splitlines()[1])
+        path = directory / row[4]
+        project.rebuild_corrupt_cache('blk_public_types', path, path.read_bytes() + b'\ncorrupt publication\n', rehash=True)
+        print('PASS:', module, 'publication-bytes; native build replaces stale record prefix', flush=True)
+        for case, index, value in [('publication-manifest', 3, '0' * 64), ('publication-owner', 7, 'Other.t')]:
+            project.manifest_edit('blk_public_types', 'native_source_type_reexports.manifest', index, value)
+            print('PASS:', module, case, 'native build rechecks canonical record publication metadata', flush=True)

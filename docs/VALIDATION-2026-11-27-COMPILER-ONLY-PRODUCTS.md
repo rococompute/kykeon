@@ -1,5 +1,9 @@
 # Compiler-only production OCaml products
 
+This records the earlier Python-driven transition. The native project graph
+has since replaced that driver and its origin helper; see
+[the current gap implementation status](VERIFICATION-GAPS-PROGRESS.md).
+
 The final driver cleanup removes its Python comment banner and publishes whole
 Soma compiler files directly. The build-only `artifact_origin.Product` tracks
 whole compiler artifacts and authenticated whole dependency products through
