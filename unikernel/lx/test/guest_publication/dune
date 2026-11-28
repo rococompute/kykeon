@@ -8,9 +8,11 @@
        ../../guest_public_runtime.ml ../../guest_public_runtime.mli ../../guest_public_runtime_bindings.ml
        ../../guest_layout_native_algebraic.manifest
        ../../guest_public_runtime_native_callables.manifest
+       ../../guest_public_runtime_native_record_aliases.manifest
        ../../guest_public_facade_native_binding_initializers.manifest
        ../../soma_effect.ml ../../soma_handles.ml ../../soma_nat.ml ../../soma_word64.ml ../../uint63.ml ../../float64.ml
        (glob_files ../../soma_algebraic_*.ml)
        (glob_files ../../soma_callable_*.ml)
+       (glob_files ../../soma_record_*.ml)
        (glob_files ../../soma_published_*.ml))
  (action (run bash %{dep:check.sh})))

@@ -10,6 +10,13 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
 Local Notation address_ops := (address_operations space).
 Local Notation storage_ops := (storage_operations buffer big_buffer).
 
+Definition make_address (read : unit -> option space) (low high delta : space -> word)
+    (page : space -> word -> word) (cow_low cow_high : space -> word) : address_ops :=
+  {| guest_memory.current := read;
+     guest_memory.native_lo := low; guest_memory.native_hi := high;
+     guest_memory.native_delta := delta; guest_memory.native_page := page;
+     guest_memory.native_cow_lo := cow_low; guest_memory.native_cow_hi := cow_high |}.
+
 Definition build_native : Native.program address_ops :=
   key <- Native.Call_callback key tt ;;
   current <- Native.Call_callback current tt ;;
@@ -19,7 +26,7 @@ Definition build_native : Native.program address_ops :=
   page <- Native.Call_callback page tt ;;
   cow_lo <- Native.Call_callback cow_lo tt ;;
   cow_hi <- Native.Call_callback cow_hi tt ;;
-  Native.Call_callback build_address (current key,(lo,(hi,(delta,(page,(cow_lo,cow_hi)))))).
+  Native.Return (make_address (current key) lo hi delta page cow_lo cow_hi).
 
 Definition build_io : Native.program storage_ops :=
   bytes <- Native.Call_callback bytes tt ;;
@@ -39,10 +46,15 @@ Definition build_io : Native.program storage_ops :=
   set32 <- Native.Call_callback set32 tt ;;
   console <- Native.Call_callback console_write_sub tt ;;
   strlen <- Native.Call_callback memory_length tt ;;
-  Native.Call_callback build_storage
-    (bytes,(as_string,(as_bytes,((fun text storage off count => blit text 0 storage off count),
-      ((fun storage value => write16 storage 0 value),(peek,(poke,(fill,(move,(array_write,(array_read,
-      (get64,(get32,(set64,(set32,((fun storage count => console storage 0 count),strlen)))))))))))))))).
+  Native.Return {|
+    guest_memory.bytes := bytes; guest_memory.bytes_string := as_string; guest_memory.string_bytes := as_bytes;
+    guest_memory.blit := fun text storage off count => blit text 0 storage off count;
+    guest_memory.word16 := fun storage value => write16 storage 0 value;
+    guest_memory.peek_bytes := peek; guest_memory.poke_bytes := poke; guest_memory.fill_bytes := fill;
+    guest_memory.move := move; guest_memory.array_write := array_write; guest_memory.array_read := array_read;
+    guest_memory.get64 := get64; guest_memory.get32 := get32; guest_memory.set64 := set64; guest_memory.set32 := set32;
+    guest_memory.console := fun storage count => console storage 0 count; guest_memory.raw_strlen := strlen
+  |}.
 
 Definition string_limit := 65536.
 Definition maximum (limit : option word) := match limit with Some value => value | None => string_limit end.
@@ -95,5 +107,5 @@ Definition r_far := 38.
 Definition main := (commands,r_sp,r_pc,r_pstate,r_tpidr,r_esr,r_far).
 
 Verification Properties "explicit_cstring_limit_is_preserved; space_create_keeps_the_unprotected_defaults"
-  Invariants ""
+  Invariants "typed_address_piece_respects_configured_window"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

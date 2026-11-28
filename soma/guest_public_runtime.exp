@@ -5,3 +5,26 @@ Proof. reflexivity. Qed.
 Theorem explicit_cstring_limit_is_preserved : forall limit,
   maximum (Some limit) = limit.
 Proof. reflexivity. Qed.
+
+
+Theorem typed_address_piece_respects_configured_window :
+  forall read low high delta page cow_low cow_high space beginning stop position callback next size encoded,
+  guest_memory.lt position stop = true ->
+  (guest_memory.le guest_memory.high_base position ||
+    (guest_memory.le (cow_low space) position && guest_memory.lt position (cow_high space))) = true ->
+  guest_memory.checked_page_piece position stop = Some (size,encoded) ->
+  let native := make_address read low high delta page cow_low cow_high in
+  guest_memory.step native
+    (guest_memory.Pieces space beginning stop position callback next) =
+    guest_memory.Apply callback (guest_memory.xl native space position)
+      (guest_memory.sub position beginning) encoded
+      (fun _ => guest_memory.Pieces space beginning stop
+        (guest_memory.add position encoded) callback next) /\
+  (0 < size <= NativeWord.signed stop - NativeWord.signed position)%Z.
+Proof.
+  intros read low high delta page cow_low cow_high space beginning stop position callback next size encoded
+    Active Paged Checked. cbn zeta. split.
+  - apply guest_memory.checked_piece_uses_bounded_count with (size:=size); [exact Active| |exact Checked].
+    exact Paged.
+  - apply guest_memory.checked_page_piece_is_bounded in Checked as [_ [Bound _]]. exact Bound.
+Qed.

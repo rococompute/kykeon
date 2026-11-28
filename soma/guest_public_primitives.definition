@@ -2,12 +2,13 @@ From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import guest_layout_native.
+Import guest_memory.
 Local Notation word := PrimInt63.int.
 
 OCaml Native External Type big_buffer := "Cstruct.buffer".
 OCaml Native External Type block := "Cstruct.t".
-OCaml Native External Type address_operations (S : Type) := "Guest_memory.intrinsics".
-OCaml Native External Type storage_operations (B : Type; C : Type) := "Guest_memory.storage".
+OCaml Native Record Alias address_operations := guest_memory.intrinsics As "Guest_memory.intrinsics".
+OCaml Native Record Alias storage_operations := guest_memory.storage As "Guest_memory.storage".
 OCaml Native External Value key : scope_key space := "Guest_layout.space_key".
 OCaml Native External Value current :
   scope_key space -> unit -> option space := "Guest_layout.current_space".
@@ -17,11 +18,6 @@ OCaml Native Get AsFunction delta : space -> word := "delta".
 OCaml Native Get AsFunction page : space -> word -> word := "page".
 OCaml Native Get AsFunction cow_lo : space -> word := "cow_lo".
 OCaml Native Get AsFunction cow_hi : space -> word := "cow_hi".
-OCaml Native Build build_address :
-  (unit -> option space) -> (space -> word) -> (space -> word) -> (space -> word) ->
-  (space -> word -> word) -> (space -> word) -> (space -> word) -> address_operations space :=
-  "current" "native_lo" "native_hi" "native_delta" "native_page" "native_cow_lo" "native_cow_hi".
-
 OCaml Native External Value bytes : word -> buffer := "Bytes.create".
 OCaml Native External Value bytes_string : buffer -> string := "Bytes.unsafe_to_string".
 OCaml Native External Value string_bytes : string -> buffer := "Bytes.unsafe_of_string".
@@ -45,18 +41,6 @@ OCaml Native External Value set64 : word -> word -> unit := "Guest_abi_bindings.
 OCaml Native External Value set32 : word -> word -> unit := "Guest_abi_bindings.Guest_abi_native.raw_set_u32".
 OCaml Native External Value console_write_sub : buffer -> word -> word -> unit :=
   "Guest_abi_bindings.Guest_abi_native.console_write_sub".
-OCaml Native Build build_storage :
-  (word -> buffer) -> (buffer -> string) -> (string -> buffer) ->
-  (string -> buffer -> word -> word -> unit) -> (buffer -> word -> unit) ->
-  (word -> word -> string) -> (word -> buffer -> word -> word -> unit) -> (word -> word -> word -> unit) ->
-  (word -> word -> word -> unit) -> (word -> big_buffer -> word -> word -> unit) ->
-  (word -> big_buffer -> word -> word -> unit) -> (word -> word) -> (word -> word) ->
-  (word -> word -> unit) -> (word -> word -> unit) -> (buffer -> word -> unit) ->
-  (word -> word -> word) -> storage_operations buffer big_buffer :=
-  "bytes" "bytes_string" "string_bytes" "blit" "word16" "peek_bytes" "poke_bytes"
-  "fill_bytes" "move" "array_write" "array_read" "get64" "get32" "set64" "set32"
-  "console" "raw_strlen".
-
 OCaml Native External Value raw_space_new : word -> word -> word -> word -> word -> word :=
   "Guest_abi_bindings.Guest_abi_native.space_new_ro".
 OCaml Native External Value text_length : string -> word := "String.length".

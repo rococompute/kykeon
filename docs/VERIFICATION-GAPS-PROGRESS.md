@@ -7,10 +7,10 @@ substitutes for semantic specifications and proofs.
 
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
-| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 53 required production invariants across 15 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
+| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 54 required production invariants across 16 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
-| Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
+| Verification 4: typed cross-module links | In progress: imported Guest provider records, Source construction and required producer/consumer bounds invariant | Remaining string bindings replaced by Soma imports/interfaces, complete cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared checked binary arithmetic/spans/scaled endpoints and page partition proofs; production paged-count clipping with numeric bounds; signed-index/span checks and scan cursor bounds | Production integration and general PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
@@ -1133,3 +1133,62 @@ Initial/wrapped spans, `strlen` result bounds, actual word-level advancement,
 raw backing-buffer enclosure, page-table/physical mapping correctness and
 all-execution memory entry proofs remain open. All other scope-table rows also
 remain active.
+
+## Typed Guest provider records and a producer/consumer invariant
+
+`guest_public_primitives` now imports the checked `guest_memory.intrinsics`
+and `storage` records through native record aliases. The two opaque external
+type families and native record builders are gone. `guest_public_runtime`
+constructs the actual Source records, retaining getter initialization order,
+the original field functions and the existing zero-offset adaptations. The
+canonical native record aliases check the producer's complete layout and field
+types without converting or copying borrowed records.
+
+Soma `74c38b8a0b` fixes a prerequisite: an alias of a record with implicit type
+parameters must preserve its complete type constructor rather than instantiate
+those parameters. Its native/bytecode fixture covers implicit, mixed and
+singleton records, a closed cross-module call theorem, unrelated generic
+instantiations, physical record/function identity, exact callback faults and
+natural Weak release. Existing native record alias regressions also pass.
+
+The required `typed_address_piece_respects_configured_window` invariant uses
+the real producer's `step`, `checked_page_piece` and numeric bound. For an active
+position in the consumer's configured paged window, a successful checked piece
+produces the stated callback/offset/encoding and a positive size within the
+remaining decoded span. Swapping the two same-typed configured bound functions
+breaks this proof; typing alone cannot detect that swap. The only reported
+logical assumption is the existing `PrimInt63.int` type. This is a conditional
+cross-module Source contract, not an end-to-end physical memory safety proof.
+
+Evidence with normally installed Soma `74c38b8a0b`:
+
+- `build/guest-typed-records-production-build.log` and
+  `build/guest-typed-records-production-audit.log`: the actual 15 selected
+  publication targets, across three extraction roots, build and freshly audit.
+  This includes both canonical record modules and four support manifests now
+  published by the authenticated native graph.
+- `build/guest-typed-records-production-fixture.log`: native/bytecode checks of
+  actual configured fields, Source function and backing-buffer identity,
+  primitive aliases, zero-offset adaptations, complete public signatures and
+  aliases, generic continuations/scopes, faults and resumed context, exact
+  public-call allocation and natural separate-field Weak ownership pass.
+- `build/guest-typed-records-production-gates.log`: real graph build/audit and
+  assumption inventory pass. Missing the required invariant or swapping the
+  configured bounds is rejected before publication, preserving outputs and
+  receipts. The combined targeted validation exits 0 in
+  `build/guest-typed-records-targeted-exit.txt`.
+
+Five preexisting runtime products change and two canonical record modules are
+added; the native graph's compiled inventory now declares 1,155 units. The full
+build, isolated unpromoted image link, differential executables, disposable VM
+suites and fresh full audit are running under
+`build/guest-typed-records-full-validation.sh`. Their terminal result belongs in
+`build/guest-typed-records-full-exit.txt`; completion is not claimed while that
+job is live. `KYKEON_IMAGE` lets the offline runner select the isolated image
+without replacing the image used by the live calculator market.
+
+Production policy coverage is now 54 invariants across 16 modules, plus the
+separate descriptor proof client. The remaining Guest function imports, other
+string-based module links, full Native execution/word refinement, physical
+mapping correctness and every other open scope-table requirement remain open.
+No handwritten production OCaml, adapter or new axiom was introduced.

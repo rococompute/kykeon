@@ -16,7 +16,7 @@ python3 - "$source_root" "$work" <<'PY'
 from pathlib import Path
 import hashlib,shlex,shutil,sys
 source,work=map(Path,sys.argv[1:])
-for manifest in ['guest_layout_native_algebraic.manifest','guest_public_runtime_native_callables.manifest','guest_public_facade_native_binding_initializers.manifest']:
+for manifest in ['guest_layout_native_algebraic.manifest','guest_public_runtime_native_callables.manifest','guest_public_runtime_native_record_aliases.manifest','guest_public_facade_native_binding_initializers.manifest']:
  for row in (source/manifest).read_text().splitlines()[1:]:
   symbol,path,source_hash,file,digest=shlex.split(row)
   assert hashlib.sha256((source/file).read_bytes()).hexdigest()==digest
@@ -30,6 +30,7 @@ for compiler in ocamlc ocamlopt;do
  for name in guest_memory guest_layout_bindings guest_layout guest_public_runtime_bindings guest_public_runtime;do
   if [ -f "$name.mli" ];then files+=("$name.mli");fi
   files+=("$name.ml")
+  if [ "$name" = guest_memory ];then files+=(soma_record_*.ml);fi
  done
  files+=(soma_published_*.ml before.ml current.ml check.ml)
  ocamlfind "$compiler" -package lwt.unix,cstruct -linkpkg -w -a -o "check-$compiler" "${files[@]}" >"build-$compiler.log" 2>&1
