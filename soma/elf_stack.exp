@@ -4,13 +4,13 @@ Theorem empty_aux_flattening : flatten_auxv [] = [].
 Proof. reflexivity. Qed.
 Theorem empty_word_count : word_count [] = 0%uint63.
 Proof. reflexivity. Qed.
-Theorem empty_argv_moves_to_environment : forall I native image base pointer execfn platform random envp before argc,
+Theorem empty_argv_moves_to_fields : forall I native image base pointer execfn platform random envp before argc,
  @step I native (Stack_argv image base pointer execfn platform random [] envp before argc) =
- Stack_env image base pointer execfn platform random (reverse before) argc envp [].
+ Stack_fields image base pointer execfn platform random before argc envp.
 Proof. reflexivity. Qed.
-Theorem empty_environment_moves_to_fields : forall I native image base pointer execfn platform random argv argc before,
- @step I native (Stack_env image base pointer execfn platform random argv argc [] before) =
- Stack_fields image base pointer execfn platform random argv argc (reverse before).
+Theorem empty_environment_moves_to_argv : forall I native image base pointer execfn platform random argv before,
+ @step I native (Stack_env image base pointer execfn platform random argv [] before) =
+ Stack_argv image base pointer execfn platform random argv before [] 0%uint63.
 Proof. reflexivity. Qed.
 Theorem completed_words_keep_stack_mapping : forall I native base pointer index,
  @step I native (Stack_words base pointer index []) = Stack_done pointer base stack_size.

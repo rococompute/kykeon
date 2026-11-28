@@ -7,6 +7,9 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 
+process.title = "kykeon-node-probe";
+assert.equal(process.title, "kykeon-node-probe");
+
 const directory = await mkdtemp(join(tmpdir(), "kykeon-node-"));
 try {
   const target = join(directory, "data.json");

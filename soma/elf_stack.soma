@@ -27,9 +27,9 @@ Inductive action (I : Type) := Stack_raise (message : string)
  | Stack_word (address value : PrimInt63.int) (next : unit -> action I)
  | Stack_done (pointer base length : PrimInt63.int)
  | Stack_argv (image : I) (base pointer execfn platform random : PrimInt63.int)
-    (pending envp : list string) (before : list PrimInt63.int) (argc : PrimInt63.int)
+    (pending : list string) (envp before : list PrimInt63.int) (argc : PrimInt63.int)
  | Stack_env (image : I) (base pointer execfn platform random : PrimInt63.int)
-    (argv : list PrimInt63.int) (argc : PrimInt63.int) (pending : list string) (before : list PrimInt63.int)
+    (argv pending : list string) (before : list PrimInt63.int)
  | Stack_fields (image : I) (base pointer execfn platform random : PrimInt63.int)
     (argv : list PrimInt63.int) (argc : PrimInt63.int) (envp : list PrimInt63.int)
  | Stack_words (base pointer index : PrimInt63.int) (pending : list PrimInt63.int).
@@ -37,7 +37,7 @@ Arguments Stack_raise {I} _. Arguments Stack_allocate {I} _ _.
 Arguments Stack_poke {I} _ _ _. Arguments Stack_random {I} _ _.
 Arguments Stack_image {I} _ _ _. Arguments Stack_word {I} _ _ _.
 Arguments Stack_done {I} _ _ _. Arguments Stack_argv {I} _ _ _ _ _ _ _ _ _ _.
-Arguments Stack_env {I} _ _ _ _ _ _ _ _ _ _. Arguments Stack_fields {I} _ _ _ _ _ _ _ _ _.
+Arguments Stack_env {I} _ _ _ _ _ _ _ _ _. Arguments Stack_fields {I} _ _ _ _ _ _ _ _ _.
 Arguments Stack_words {I} _ _ _ _.
 Definition push_bytes {I} native data pointer (next : PrimInt63.int -> action I) :=
  let address := sub pointer (native_length native data) in Stack_poke address data (fun _ => next address).
@@ -51,22 +51,24 @@ Definition flatten_auxv (fields : list (PrimInt63.int * PrimInt63.int)) := rever
 Definition words argc argv envp fields := append (argc::argv) (append [0%uint63] (append envp (0%uint63::flatten_auxv fields))).
 Definition word_count (values : list PrimInt63.int) := fold_left (fun count _ => add count 1%uint63) values 0%uint63.
 Definition aligned_pointer pointer values := PrimInt63.land (sub pointer (mul 8%uint63 (word_count values))) 9223372036854775792%uint63.
+(* The Linux stack grows down. Write envp last-to-first, then argv
+   last-to-first, so argv strings are contiguous at ascending addresses. *)
 Definition start {I} native image argv envp execfn : action I :=
  Stack_allocate stack_size (fun allocated => match allocated with
  | None => Stack_raise "out of memory for stack"
  | Some base => push_string native execfn (add base stack_size) (fun execfn =>
    push_string native "aarch64" execfn (fun platform =>
    Stack_random 16%uint63 (fun data => push_bytes native data platform (fun random =>
-    Stack_argv image base random execfn platform random argv envp [] 0%uint63)))) end).
+    Stack_env image base random execfn platform random (reverse argv) (reverse envp) [])))) end).
 Definition step {I} native (current : action I) := match current with
  | Stack_argv image base pointer execfn platform random pending envp before argc => match pending with
-   | [] => Stack_env image base pointer execfn platform random (reverse before) argc envp []
+   | [] => Stack_fields image base pointer execfn platform random before argc envp
    | text::rest => push_string native text pointer (fun address =>
      Stack_argv image base address execfn platform random rest envp (address::before) (add argc 1%uint63)) end
- | Stack_env image base pointer execfn platform random argv argc pending before => match pending with
-   | [] => Stack_fields image base pointer execfn platform random argv argc (reverse before)
+ | Stack_env image base pointer execfn platform random argv pending before => match pending with
+   | [] => Stack_argv image base pointer execfn platform random argv before [] 0%uint63
    | text::rest => push_string native text pointer (fun address =>
-     Stack_env image base address execfn platform random argv argc rest (address::before)) end
+     Stack_env image base address execfn platform random argv rest (address::before)) end
  | Stack_fields image base pointer execfn platform random argv argc envp =>
    Stack_image image Image_entry (fun entry => Stack_image image Image_interp (fun interp =>
    Stack_image image Image_phnum (fun phnum => Stack_image image Image_phdr (fun phdr =>
@@ -108,6 +110,6 @@ Definition setup_stack_with {I} (ops : operations I) bad img argv envp execfn :=
 Definition main (_ : unit) :=
   (@start,@step,stack_size,hwcap,auxv,words,word_count,aligned_pointer,@setup_stack_with).
 
-Verification Properties "auxv_ends_with_null_entry; completed_words_keep_stack_mapping; empty_argv_moves_to_environment; empty_aux_flattening; empty_environment_moves_to_fields; empty_word_count; finished_stack_stable; original_stack_size_retained; stack_failure_raises_native_exception; stack_poke_precedes_exact_continuation"
+Verification Properties "auxv_ends_with_null_entry; completed_words_keep_stack_mapping; empty_argv_moves_to_fields; empty_aux_flattening; empty_environment_moves_to_argv; empty_word_count; finished_stack_stable; original_stack_size_retained; stack_failure_raises_native_exception; stack_poke_precedes_exact_continuation"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

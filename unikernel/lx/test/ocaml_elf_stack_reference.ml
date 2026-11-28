@@ -63,8 +63,8 @@ let setup_stack img ~argv ~envp ~execfn =
   let execfn_a = push_str execfn in
   let platform_a = push_str "aarch64" in
   let random_a = push_bytes (Mirage_crypto_rng.generate 16) in
-  let argv_a = List.map push_str argv in
-  let envp_a = List.map push_str envp in
+  let envp_a = List.rev (List.map push_str (List.rev envp)) in
+  let argv_a = List.rev (List.map push_str (List.rev argv)) in
   let auxv =
     [ (3, (image_field img Elf_stack.Image_phdr)); (4, 56); (5, (image_field img Elf_stack.Image_phnum)); (6, 4096); (7, (image_field img Elf_stack.Image_interp)); (8, 0);
       (9, (image_field img Elf_stack.Image_entry)); (11, 1000); (12, 1000); (13, 1000); (14, 1000); (16, hwcap);

@@ -182,3 +182,11 @@ the real Next.js build. The tender terminated on a KVM translation fault
 at guest PC `0xbf17e714`, before a completed build or HTTP response. A
 bounded syscall trace reproduced the same PC. The unmodified Node probe
 passed on the same image and tender.
+
+The fault was traced to libuv's process-title update. It computed the size
+of the title buffer from the first and last argument addresses, which Kykeon
+had laid out in descending order. The Soma ELF stack now lays out the
+argument and environment strings in ascending address order. The Node
+process-title regression failed on the old image and passed after relinking.
+The Next.js fixture then reached Webpack startup and stopped when glibc
+could not map a segment of the native ARM64 SWC module.
