@@ -131,3 +131,30 @@ correctly failed while resolving the dynamic loader, and an altered executable
 failed its SHA-256 check. The Node guest launch
 requires a built Kykeon image. Use `--version-only` to isolate initial process
 startup from the runtime behavior probe.
+
+## Next.js acceptance fixture
+
+[`test/typescript/next`](../test/typescript/next) pins a TypeScript App Router
+application with Next.js 16.4.6 and React 19.3.1. It builds with Webpack and
+runs the real production server. The smoke test starts the server on an
+ephemeral IPv4 loopback port, fetches the rendered page, and verifies that a
+route handler echoes a fresh value supplied in the HTTP request. This checks
+request-time behavior and uses no guest-facing host listener or uplink.
+
+Use the pinned Node/npm to populate a cache in a disposable Linux ARM64
+reference checkout. After the cache is populated, these commands exercise
+the build and server with lifecycle scripts and Next.js telemetry disabled.
+
+```sh
+export NEXT_TELEMETRY_DISABLED=1
+npm ci --offline --ignore-scripts --no-audit --fund=false
+npm run build
+npm run typecheck
+npm test
+```
+
+The offline installation, build, type check and HTTP smoke passed on the
+Linux ARM64 host. Kykeon still needs to execute the same build and test inside
+the unikernel. Its current syscall dispatch returns `EOPNOTSUPP` for `listen`,
+`accept` and `accept4`. The fixture needs guest-local TCP handling while the
+tender continues to discard outbound Ethernet frames.
