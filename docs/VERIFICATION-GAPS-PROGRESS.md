@@ -7,11 +7,11 @@ substitutes for semantic specifications and proofs.
 
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
-| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 57 required production invariants across 16 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
+| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 64 required production invariants across 17 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/word-and-string-table/unary-callback rules; actual Guest pieces-program and futex-wake entry conditional total correctness; fd scan and path entry contracts | Callback/intrinsic and native table representation refinement, other table key domains, remaining scope/promise rules and faithful progress proofs for all other relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | In progress: imported Guest provider records, Source construction and required producer/consumer bounds invariant | Remaining string bindings replaced by Soma imports/interfaces, complete cross-module proofs and checked runtime identity/generics/lifetimes |
-| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: general checked-word bridge, production page clipping, required actual Guest piece/step bounds and Native-loop contract | Compiler/runtime refinement, syscall/ELF/guest/futex entry validation and arbitrary-history allocator proofs |
+| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: general checked-word bridge, production page clipping, required actual Guest piece/step bounds, futex entry contract and conditional ELF row bounds | Compiler/runtime refinement, syscall/ELF/guest/futex entry validation and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
@@ -1435,13 +1435,18 @@ now 62 required invariants across 16 modules, plus the separate descriptor
 proof-client invariant, inventoried in
 `build/futex-native-required-invariant-inventory.json`.
 
-A full default build and fresh audit with the normal installation and the
-integrated producer policy are running in `build/futex-native-full-build.log`
-and `build/futex-native-full-audit.log`; final receipt-link validation is still
-pending. The live calculator image has not been rebuilt or restarted. All other
+The full default build/audit logs each contain all 387 roots. On resumption,
+the original process handle and its exit code were no longer retained. A fresh
+read-only audit completed with observed exit 0 and all 387 roots in
+`build/futex-native-confirmation-audit.log`. The result file distinguishes that
+observed exit from the unavailable old build exit, rather than inferring it.
+`build/futex-native-full-receipt-links.json` validates 2,469 library and eight
+boot receipts, 1,155 runtime units, 526 host-test schema units, unchanged bytes
+for all 1,157 runtime products and unchanged fingerprints for all 27 prior
+lifecycle proofs. The live calculator image remains unchanged. All other
 scope-table rows remain active.
 
-## Next mapping arithmetic case: confirmed high-region endpoint wrap
+## Deferred mapping arithmetic case: confirmed high-region endpoint wrap
 
 The next input-validation work has a concrete unfixed counterexample in
 `kernel_mapping.mmap`. With the actual high-region bounds (8 GiB to 1 TiB), a
@@ -1460,8 +1465,58 @@ produce the same action. This observes the emitted action, without executing
 its native heap update or attempting the enormous allocation. It is evidence
 of remaining work, not a completed correction.
 
-Validate high-region alignment and whole spans before computing or issuing
-wrapping endpoints, then use the shared checked-word contracts for the related
-`mremap`, `munmap` and `brk` cases. Preserve ordinary valid behavior and record
-intentional fixes to the frozen overflow cases separately. The canonical
-Source remains frozen while the integrated futex full build/audit runs.
+The user requested continued nonbreaking work and reversal of anything that
+breaks the existing stack. Runtime policy changes to this case are deferred;
+the current pass adds proofs and checks unchanged generated runtime bytes.
+Future correction still requires high-region alignment/span checks and the
+related `mremap`, `munmap` and `brk` contracts, preserving valid behavior and
+reviewing intentional changes to overflow behavior explicitly.
+
+## ELF header-row bounds with unchanged runtime behavior
+
+`2c32217` adds two mandatory producer invariants in `elf_header`, integrated
+into `verification-gaps` after isolated review. The executable definitions are
+unchanged; only the Source verification policy, proof companion and test files
+change. All eight prior property contract/witness/assumption fingerprints and
+all ten extracted runtime artifacts are byte-identical to the previous producer.
+
+`actual_table_row_reads_are_in_bounds` covers the actual `table_step` read tree
+for every valid pending index, arbitrary header type, existing accumulator and
+all field replies. Every u64/u32 request uses the original text and stays within
+its length; construction resumes with one header prepended and the original
+metadata/text. It covers reads at offsets 40, 32, 16, 8, 4 and 0 with widths 8,
+8, 8, 8, 4 and 4 respectively. Its explicit precondition requires nonnegative
+decoded offset/count, stride at least 48, a representable available length and
+the mathematical bound `offset + count * stride <= available`. The 48-byte
+minimum describes the bytes actually read, rather than asserting complete
+ELF ABI validation. Both multiplication and addition are proved nonwrapping.
+
+`table_index_advances_without_wrap` proves that every nonnegative pending index
+below the decoded count advances by exactly one, stays nonnegative and does
+not exceed the count, including the signed maximum boundary. The row predicate
+connects that increment to the actual continuation. The proofs use the existing
+word type and five existing unsigned laws (`add_spec`, `mul_spec`, `sub_spec`,
+`ltb_spec`, `eqb_correct`); exact per-invariant inventories are checked.
+
+`build/elf-header-bounds-reviewed-gates.log` records producer publication and a
+fresh audit, missing-invariant/law rejection, rejection of an out-of-row read,
+a skipped index, incorrect multiplication and an insufficient minimum stride.
+The final rejection run completes normally and explicitly rejects interrupted
+or timed-out compiler invocations as test evidence. The actual extracted table
+executor passes 362,551 checks on each backend for read order/spans, Int64
+address expectations, generic header aliases, exact callback faults, 10,000
+headers and the signed-maximum index. Products and receipts stay unchanged on
+rejection. No production OCaml, native adapter, runtime guard or new axiom is
+introduced.
+
+The parser's public entry has not been proved to establish the span premise.
+Untrusted metadata rejection, reader implementation refinement, complete ELF
+loading/ABI correctness and input-driven loop totality remain open. These
+conditional bounds do not silently certify malformed files. Current production
+coverage is 64 required invariants across 17 modules, plus the separate
+descriptor proof-client invariant.
+
+A complete default build and fresh audit of the integrated proof-only changes
+are running in `build/elf-header-full-build.log` and
+`build/elf-header-full-audit.log`, with separately captured exit-code files.
+Final receipt links and the all-runtime-byte comparison remain to be checked.
