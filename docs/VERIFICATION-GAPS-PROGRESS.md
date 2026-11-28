@@ -1187,13 +1187,25 @@ VM tests or the full audit ran. That test list is now native graph-owned:
 Dune test library reads `build-info/test_native_schema_modules.sexp` instead
 of the stale legacy file.
 
-The repaired full build, isolated unpromoted image link, differential
-executables, disposable VM suites and fresh full audit are running under
-`build/guest-typed-records-repaired-full-validation.sh`. Their terminal result
-belongs in `build/guest-typed-records-repaired-full-exit.txt`; completion is not
-claimed while that job is live. `KYKEON_IMAGE` lets the offline runner select
-the isolated image without replacing the image used by the live calculator
-market.
+The repaired full build, isolated unpromoted image link, native/bytecode
+differential executables, disposable VM suites and fresh full audit all passed
+(exit 0 in `build/guest-typed-records-repaired-full-exit.txt`). Each native
+build/audit pass checked 387 roots. Both differential backends passed 67,066
+comparisons, including ordered faults, live scope rereads and Weak/Lwt traces.
+The offline kernel, driver and program/stdio suites also passed.
+
+`build/guest-typed-records-repaired-receipt-links.json` records 2,469 library and
+eight boot receipts with matching configuration, artifact, assembled byte,
+verification and inventory links. The runtime inventory contains 1,155 units;
+the host-test schema inventory contains 526. All 1,157 runtime products are
+snapshotted in `build/guest-typed-records-runtime-approved.json`; exactly the
+five named preexisting products changed and the two record modules were added.
+The isolated image is SHA-256
+`6afe0a4cebd380f0efce838e8618ad8e3bbc111ca90a9e41e85f89af9c1035e0`.
+The live calculator's image remains byte-identical at
+`601c09e9a355d72f23c908739b0b4882ad217b8010856e83ceba794d41413d26`.
+`KYKEON_IMAGE` lets the offline runner select the isolated image without
+replacing it.
 
 Production policy coverage is now 54 invariants across 16 modules, plus the
 separate descriptor proof client. The remaining Guest function imports, other
