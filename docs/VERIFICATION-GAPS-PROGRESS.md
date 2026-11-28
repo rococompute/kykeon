@@ -17,7 +17,7 @@ substitutes for semantic specifications and proofs.
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
 | Python 2: whole-project native build/assembly | Native library and outer-boot publication active; renderer commands and unit_layout deleted | Delete obsolete generator/artifact_origin and migrate remaining legacy tests |
-| Python 3: native origin checking | Full native library and outer-boot audits passed; Python auditors deleted | Complete stronger native audit and bind image/build/TCB inputs into receipts |
+| Python 3: native origin checking | Stronger native library and outer-boot audits passed; Python auditors deleted | Bind remaining image/build/TCB inputs into receipts |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
 | Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
@@ -186,11 +186,11 @@ the installed compiler. Logs: `native-import-provenance-project-path-test.log`,
 `native-import-provenance-policy-path-test.log` and
 `native-import-provenance-guest-findx-path-test.log` in `build/`.
 The obsolete Findx Python-generator test has been replaced by that native test.
-The production receipts are being refreshed and then audited with this stronger
-input-binding schema (`build/native-import-inputs-production-build.log`,
-`build/native-import-inputs-production-audit.log`; terminal status will be in
-`build/native-import-inputs-production-exit.txt`). The earlier full audit does
-not establish that stronger coverage.
+The production refresh and fresh audit of this stronger input-binding schema
+both passed (exit 0, `build/native-import-inputs-production-exit.txt`). Logs:
+`build/native-import-inputs-production-build.log` and
+`build/native-import-inputs-production-audit.log`. The earlier full audit is not
+used as evidence for this stronger coverage.
 
 The broad differential suite was also attempted. Its reused Dune tree reported
 missing fixtures and support modules; an isolated clean build is running to
@@ -271,3 +271,18 @@ identical to its 45,288,744-byte baseline (SHA-256
 No application/market was restarted. A full image/toolchain/TCB receipt is
 still outstanding; a closed first-party module set does not verify Mirage's
 platform entry, C, runtime libraries, extraction or the machine boundary.
+
+
+Final validation of the stronger receipts passed across all 379 library roots
+and seven outer boot roots. Library receipts contain 1,178 checked project-import
+fingerprints and 175,796 definition rows. All 1,156 baseline runtime ML/Mli files
+and seven boot outputs remain unchanged, and all 1,154 compiled library unit
+receipt hashes match the current native module inventory. Audit staging was
+cleaned. The post-refresh boundary tests (3) and native catalog observation tests
+(7) also passed. Evidence: `build/native-import-inputs-final-validation.json`,
+`build/native-final-boundary-test.log`, `build/native-final-catalog-reader-test.log`.
+There are still 13 legacy generator-dependent test files. Their migration and
+removal of `generate-allocator.py`/`artifact_origin.py`, the runtime/TCB receipt,
+and all remaining formal semantics/security/arithmetic/isolation/Pantheon
+requirements remain open; these successful build and runtime checks are not a
+claim that the complete GAPS objective is achieved.
