@@ -7,24 +7,32 @@ by Soma's typed native build tools. Source-owned `Verification` declarations
 now list required properties, quantified invariants and permitted assumptions;
 the native compiler enforces them before publishing, including for imported
 Soma libraries. Extraction exports a native verification receipt per module.
-Python still transports products and checks origin metadata; its independent
-audit and legacy compatibility inventories remain to be removed. It no longer orders
-or concatenates runtime OCaml pieces in the production generator/renderers.
+Production extraction, whole-file transport and assembly now run through
+[`kykeon.build.toml`](../kykeon.build.toml) and the outer-boot
+[`kykeon-image.build.toml`](../kykeon-image.build.toml), with source-only verified
+extraction. No Python runs in that Makefile path. All 31 renderer commands have
+been deleted. The old driver, independent audits and compatibility inventories
+still have test users and remain to be removed.
 
 Guest now uses [`guest.build.toml`](guest.build.toml): Soma's native
 `soma project build` checks/extracts its dependency and assembles the complete
-`guest.ml` from ordered type, module and value artifacts. Python copies this
-single product, retaining its existing proof/assumption/provenance gate. Workspace,
+`guest.ml` from ordered type, module and value artifacts. The complete production
+graph now performs this publication directly. Workspace,
 Regex, Search, Cmd, Tty and Vfs now use the same mechanism; Block, Glob, Mem,
 Stubs, Findx, Sed and Textutil use native whole-product composition recipes.
-Kernel and Shell use `soma-units.toml`, without region-comment markers.
+Kernel and Shell compose whole native products without region-comment markers;
+the production graph includes their ordering and preserves ASCII spacing.
 The native recipes produce byte-identical public products. See
 [native build validation](../docs/VALIDATION-2026-11-27-NATIVE-PROJECT-BUILD.md).
 The complete ordering migration is recorded in
 [native unit ordering validation](../docs/VALIDATION-2026-11-27-NATIVE-UNIT-ORDERING.md).
 
-The following milestones describe intermediate migration states; the strict
-audit, rather than an earlier milestone's remaining-work list, is authoritative.
+Use `make -C unikernel soma-products` to check and publish both native graphs,
+and `make -C unikernel audit-soma` to freshly check and compare products and
+receipts without replacing publication. Build, VM and proof-gate evidence is
+tracked in [the GAPS implementation status](../docs/VERIFICATION-GAPS-PROGRESS.md).
+The following milestones describe historical intermediate migration states;
+their remaining-work lists and legacy commands are not current build guidance.
 
 The first replacement covers 32 local Kernel/Shell assemblies. Their `.soma`
 files now declare `OCaml Native Assembly body As "..."`; Soma checks the
