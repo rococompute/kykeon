@@ -1,3 +1,5 @@
+From Soma Require CheckedWord NativeWord CheckedArithmetic.
+From Stdlib Require Import ZArith.
 Theorem missing_handler_disabled : sigchld_handled None = false.
 Proof. reflexivity. Qed.
 Theorem short_handler_disabled : sigchld_handled (Some "abc") = false.
@@ -216,4 +218,231 @@ Proof.
   - eapply futex_scan_preserves_waiter_accounting; exact History.
   - eapply futex_scan_never_wakes_more_entries_than_present; exact History.
 Qed.
+
+(** The machine count starts at zero. A wake occurs only below the signed
+    limit, so incrementing by one cannot wrap, even at max_int. These bounds
+    describe finite completed scan observations, not callback termination. *)
+Local Open Scope Z_scope.
+
+Lemma futex_increment_below_signed_limit count :
+  0 <= NativeWord.signed count -> le limit count = false ->
+  NativeWord.signed (add count one) = NativeWord.signed count + 1 /\
+  0 <= NativeWord.signed (add count one) <= NativeWord.signed limit.
+Proof.
+  intros Nonnegative Guard.
+  assert (NativeWord.signed count < NativeWord.signed limit) as Below.
+  { apply Z.lt_nge. intro Reverse. apply CheckedWord.signed_le_spec in Reverse.
+    unfold le in Guard. congruence. }
+  pose proof (CheckedWord.decode_bounds limit) as Limit.
+  assert (NativeWord.signed one = 1) as One by (vm_compute; reflexivity).
+  assert (NativeWord.signed (add count one) = NativeWord.signed count + 1) as Advance.
+  { unfold add. rewrite CheckedWord.decode_add.
+    - now rewrite One.
+    - rewrite One. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *; lia. }
+  split; [exact Advance|]. rewrite Advance. lia.
+Qed.
+
+Theorem futex_scan_history_bounds_requested_wakes : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final ->
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeWord.signed final = NativeWord.signed count + Z.of_nat (List.length fired) /\
+  0 <= NativeWord.signed final <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros count pending fired remaining final Run. induction Run; intro Count.
+  - cbn. split; [lia|exact Count].
+  - cbn. split; [lia|exact Count].
+  - destruct (futex_increment_below_signed_limit count (proj1 Count) H) as [Advance Next].
+    assert (0 <= NativeWord.signed (add count one) <= Z.max 0 (NativeWord.signed limit)) as Within.
+    { pose proof (Z.le_max_r 0 (NativeWord.signed limit)). lia. }
+    destruct (IHRun Within) as [Final Bound].
+    cbn [List.length]. rewrite Nat2Z.inj_succ. split; [rewrite Advance in Final; lia|exact Bound].
+Qed.
+
+Theorem actual_futex_scan_bounds_requested_wakes : forall pending wakes remaining final,
+  futex_scan_observation zero pending wakes remaining final ->
+  Z.of_nat (List.length wakes) = NativeWord.signed final /\
+  0 <= NativeWord.signed final <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros pending wakes remaining final Run.
+  destruct (actual_finite_futex_scan_has_history _ _ _ _ _ Run) as [fired [History Wakes]].
+  assert (NativeWord.signed zero = 0) as Zero by (vm_compute; reflexivity).
+  assert (0 <= NativeWord.signed zero <= Z.max 0 (NativeWord.signed limit)) as Initial.
+  { rewrite Zero. pose proof (Z.le_max_l 0 (NativeWord.signed limit)). lia. }
+  destruct (futex_scan_history_bounds_requested_wakes _ _ _ _ _ History Initial) as [Final Bound].
+  rewrite Wakes, length_map. rewrite Zero in Final. split; [lia|exact Bound].
+Qed.
+
+(** A prefix counts each wake request as soon as the actual action emits it.
+    It may stop before the callback returns or throws. Thus the bound does not
+    assume successful completion, callback totality or a later table update. *)
+Inductive futex_scan_prefix : PrimInt63.int -> list (T*W) -> list W -> Prop :=
+| Prefix_paused : forall count pending, futex_scan_prefix count pending []
+| Prefix_issued : forall count pending waiter next_count rest fired,
+    futex_scan_step address limit count pending continue =
+      Lifecycle_wake waiter (Lifecycle_futex_scan address limit next_count rest continue) ->
+    futex_scan_prefix next_count rest fired ->
+    futex_scan_prefix count pending (waiter::fired).
+
+Lemma actual_futex_scan_completion_is_prefix : forall count pending wakes remaining final,
+  futex_scan_observation count pending wakes remaining final ->
+  futex_scan_prefix count pending wakes.
+Proof.
+  intros count pending wakes remaining final Run.
+  induction Run; eauto using Prefix_paused, Prefix_issued.
+Qed.
+
+Lemma futex_scan_prefix_count_bound : forall count pending wakes,
+  futex_scan_prefix count pending wakes ->
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeWord.signed count + Z.of_nat (List.length wakes) <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros count pending wakes Run. induction Run as [count pending|count pending waiter next_count rest fired H Run IHRun]; intro Count.
+  - cbn. lia.
+  - destruct pending as [|[thread original] pending]; [discriminate H|].
+    cbn [futex_scan_step] in H. destruct (le limit count) eqn:Guard; [discriminate H|].
+    inversion H; subst.
+    destruct (futex_increment_below_signed_limit count (proj1 Count) Guard) as [Advance Next].
+    assert (0 <= NativeWord.signed (add count one) <= Z.max 0 (NativeWord.signed limit)) as Within.
+    { pose proof (Z.le_max_r 0 (NativeWord.signed limit)). lia. }
+    specialize (IHRun Within).
+    cbn [List.length]. rewrite Nat2Z.inj_succ. rewrite Advance in IHRun. lia.
+Qed.
+
+Theorem actual_futex_scan_prefix_bounds_requested_wakes : forall pending wakes,
+  futex_scan_prefix zero pending wakes ->
+  Z.of_nat (List.length wakes) <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros pending wakes Run.
+  assert (NativeWord.signed zero = 0) as Zero by (vm_compute; reflexivity).
+  assert (0 <= NativeWord.signed zero <= Z.max 0 (NativeWord.signed limit)) as Initial.
+  { rewrite Zero. pose proof (Z.le_max_l 0 (NativeWord.signed limit)). lia. }
+  pose proof (futex_scan_prefix_count_bound _ _ _ Run Initial) as Bound.
+  rewrite Zero in Bound. lia.
+Qed.
 End FutexHistories.
+
+(** Actual Native-loop progress and result safety. The assumptions describe
+    only the five relevant foreign operations; owned loop/control steps use
+    the existing small-step rules. Physical callback refinement remains open. *)
+From Soma Require Import NativeSemantics.
+From Soma Require NativeTotal NativeControl NativeAllocation.
+Section FutexNativeExecution.
+Local Open Scope Z_scope.
+Variable foreign : forall A : Type, (unit -> A) -> world -> NativeSemantics.result A -> world -> Prop.
+Variable named : forall A B : Type, string -> string -> A -> world -> NativeSemantics.result B -> world -> Prop.
+Context {P T W I : Type}.
+Variable ops : @effects P T W I.
+Variable unit_step : Native.callback (@action P T W I unit) unit.
+Variable limit : PrimInt63.int.
+
+Definition futex_result_bound (_ : world) (answer : NativeSemantics.result PrimInt63.int) :=
+  match answer with
+  | Returned count => 0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit)
+  | Raised _ => True
+  end.
+
+Hypothesis remove_progress : forall w address,
+  exists answer final, foreign _ (fun _ => futex_remove ops address) w answer final.
+Hypothesis store_progress : forall w address remaining,
+  exists answer final, foreign _ (fun _ => futex_store ops address remaining) w answer final.
+Hypothesis wake_progress : forall w waiter,
+  exists answer final, foreign _ (fun _ => wake ops waiter) w answer final.
+
+Lemma futex_done_loop_is_total count w :
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeTotal.total foreign named futex_result_bound
+    (w,Native.Loop (execution_step ops unit_step) (Lifecycle_done count)).
+Proof. intro Bound. eapply NativeControl.total_loop_finish; [reflexivity|exact Bound]. Qed.
+
+Lemma futex_foreign_loop_is_total B current (primitive : unit -> B) next w :
+  execution_step ops unit_step current = advance primitive next ->
+  (exists answer final, foreign B primitive w answer final) ->
+  (forall final value, foreign B primitive w (Returned value) final ->
+    NativeTotal.total foreign named futex_result_bound
+      (final,Native.Loop (execution_step ops unit_step) (next value))) ->
+  NativeTotal.total foreign named futex_result_bound
+    (w,Native.Loop (execution_step ops unit_step) current).
+Proof.
+  intros Body Progress Continue. apply NativeControl.total_loop_step. rewrite Body.
+  unfold advance. eapply NativeControl.total_invoke; [exact Progress| |].
+  - intros final value Call. apply NativeTotal.return_is_total.
+    cbn [NativeControl.loop_resume]. now apply Continue.
+  - intros final error _. constructor.
+Qed.
+
+Theorem actual_futex_scan_loop_is_total : forall pending address count w,
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeTotal.total foreign named futex_result_bound
+    (w,Native.Loop (execution_step ops unit_step)
+      (Lifecycle_futex_scan address limit count pending (fun result => Lifecycle_done result))).
+Proof.
+  intro pending. induction pending as [|[thread waiter] rest IH]; intros address count w Count.
+  - eapply NativeControl.total_loop_continue with
+      (next:=Lifecycle_futex_remove address (Lifecycle_done count)); [reflexivity|].
+    eapply futex_foreign_loop_is_total; [reflexivity|apply remove_progress|].
+    intros final value _. apply futex_done_loop_is_total. exact Count.
+  - destruct (le limit count) eqn:Guard.
+    + eapply NativeControl.total_loop_continue with
+        (next:=Lifecycle_futex_store address (reverse ((thread,waiter)::rest)) (Lifecycle_done count)).
+      * cbn [execution_step futex_scan_step]. now rewrite Guard.
+      * eapply futex_foreign_loop_is_total; [reflexivity|apply store_progress|].
+        intros final value _. apply futex_done_loop_is_total. exact Count.
+    + eapply NativeControl.total_loop_continue with
+        (next:=Lifecycle_wake waiter
+          (Lifecycle_futex_scan address limit (add count one) rest (fun result=>Lifecycle_done result))).
+      * cbn [execution_step futex_scan_step]. now rewrite Guard.
+      * eapply futex_foreign_loop_is_total; [reflexivity|apply wake_progress|].
+        intros final value _. apply IH.
+        destruct (futex_increment_below_signed_limit limit count (proj1 Count) Guard) as [_ Next].
+        pose proof (Z.le_max_r 0 (NativeWord.signed limit)). lia.
+Qed.
+
+Hypothesis lookup_progress : forall w address,
+  exists answer final, foreign _ (fun _ => waiters ops address) w answer final.
+Hypothesis translate_progress : forall w address,
+  exists answer final, foreign _ (fun _ => translate ops address) w answer final.
+
+Theorem actual_futex_wake_loop_is_total : forall address w,
+  NativeTotal.total foreign named futex_result_bound
+    (w,Native.Loop (execution_step ops unit_step)
+      (futex_wake address limit (fun result=>Lifecycle_done result))).
+Proof.
+  intros address w.
+  assert (0 <= NativeWord.signed zero <= Z.max 0 (NativeWord.signed limit)) as Initial.
+  { assert (NativeWord.signed zero = 0) as Zero by (vm_compute; reflexivity).
+    rewrite Zero. pose proof (Z.le_max_l 0 (NativeWord.signed limit)). lia. }
+  eapply futex_foreign_loop_is_total; [reflexivity|apply translate_progress|].
+  intros translated physical _. eapply futex_foreign_loop_is_total; [reflexivity|apply lookup_progress|].
+  intros final found _. destruct found as [pending|].
+  - apply actual_futex_scan_loop_is_total. exact Initial.
+  - apply futex_done_loop_is_total. exact Initial.
+Qed.
+
+End FutexNativeExecution.
+
+Section FutexNativeEntry.
+Local Open Scope Z_scope.
+Variable foreign : forall A : Type, (unit -> A) -> world -> NativeSemantics.result A -> world -> Prop.
+Variable named : forall A B : Type, string -> string -> A -> world -> NativeSemantics.result B -> world -> Prop.
+Context {P T W I : Type}.
+Variable ops : @effects P T W I.
+Variable limit : PrimInt63.int.
+Hypothesis remove_progress : forall w address,
+  exists answer final, foreign _ (fun _ => futex_remove ops address) w answer final.
+Hypothesis store_progress : forall w address remaining,
+  exists answer final, foreign _ (fun _ => futex_store ops address remaining) w answer final.
+Hypothesis wake_progress : forall w waiter,
+  exists answer final, foreign _ (fun _ => wake ops waiter) w answer final.
+Hypothesis lookup_progress : forall w address,
+  exists answer final, foreign _ (fun _ => waiters ops address) w answer final.
+Hypothesis translate_progress : forall w address,
+  exists answer final, foreign _ (fun _ => translate ops address) w answer final.
+
+Theorem actual_futex_wake_entry_is_total : forall address w,
+  NativeTotal.entry_total foreign named (futex_result_bound limit) (wake_waiters ops address limit) w.
+Proof.
+  intros address w. unfold NativeTotal.entry_total, wake_waiters, perform.
+  apply NativeAllocation.bind_new_callback_is_total.
+  eapply actual_futex_wake_loop_is_total; eassumption.
+Qed.
+End FutexNativeEntry.
