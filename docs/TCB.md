@@ -16,23 +16,36 @@ machine boundary, or the host services listed here. The remaining work is in
 | Proof-carrying readonly string extraction | Erase bounds proofs only after checking the Source term; preserve checked byte/slice behavior and native natural-counter representation | `Native.checked_byte` and `checked_substring` have ordinary logical definitions with bounds premises, lowered by `toplevel/somaNative.ml` to `String.unsafe_get` and `String.sub`. Source scanners prove their bounds and logical agreement; compiler/runtime refinement and unchecked foreign callers remain outside those proofs. |
 | Opt-in direct natural-case printing | Preserve Source branch bodies, one scrutinee evaluation, captures and custom-mapping behavior while removing eliminator-handler allocation | `Native.direct_nat_cases` is logically identity; `plugins/extraction/ocaml.ml` specializes only regular cases with the exact standard nat/int/constructor/eliminator mapping. Native/bytecode tests cover effects, nested/function results, name capture and alternate mappings. The printer transformation remains trusted compiler code. |
 | Checked memory count word boundary | Decode the existing word representation and encode bounded binary integers faithfully | `Soma.CheckedWord` supplies a general logical bridge under inventoried existing Rocq primitive laws. The producer now requires actual decoded count/offset/endpoint bounds and conditional total correctness of `pieces_program` in the Native small-step model. Callback totality on bounded virtual slices is an explicit premise, not an established fact about the C/runtime callbacks. Initial span validation, physical mappings/buffers, intrinsic-function and compiler/runtime refinement, and the remaining loops remain open. |
+| Owned table and callback-allocation semantics | Relate the actual Native constructors to typed logical heap cells and total-correctness rules | `NativeTable`, `NativeTableSpec` and `NativeAllocation` have checked progress/frame/allocation rules and explicit assumption inventories. Foreign `Hashtbl.*` bindings do not automatically acquire these contracts. Immutable string keys do not model unsafe mutable aliases; physical hash buckets, allocation failure, GC and compiler/runtime refinement remain open. |
+| Futex wake entry contract | Bound emitted wake requests and returned counts, and prove conditional universal termination of the actual exported Native entry | Five required invariants use existing word laws. Progress of translation, lookup, wake, removal and storage is an explicit theorem premise, not an established property of the providers. Every admitted foreign return/world/exception outcome is covered; physical callback termination and ABI conversion remain open. |
+| Conditional ELF header-row bounds | Establish nonwrapping address/count arithmetic and in-bounds requests for the actual row-read tree | Two required invariants assume a valid, representable table span and sufficient row stride. The parser entry has not been proved to establish those premises, and byte-reader implementation refinement remains trusted/open. This pass leaves executable parser definitions and generated runtime bytes unchanged. |
 | Typed Guest provider records | Preserve the checked producer record and its exact native representation | `guest_public_primitives` imports `guest_memory` records; Source constructs their fields and a required consumer theorem uses the actual producer step and numeric bound. Native record aliases make OCaml check the complete provider layout and field types. Implicit type parameters, physical identity, generics, faults, scope and natural Weak release have native/bytecode tests. Compiler/extraction refinement, remaining opaque Guest function links, primitive getter behavior and physical memory correctness remain trusted/open. |
 | OCaml compiler, linker, runtime and ocaml-solo5 | Compile and execute extracted code, manage the heap and exceptions | The toolchain and linked runtime are trusted. Their exact identity must eventually be bound into each final image receipt. |
 | Native project planner/publisher and Dune/Mirage configuration/linking | Build the intended complete products and image from the checked inputs | Production publication/audit use native graphs and whole-product hashes. Library and root image module selection are closed; legacy generator test dependencies and a complete linked-image inventory remain open. |
 
-The explicitly permitted logical assumptions have the common prefix
-`Corelib.Numbers.Cyclic.Int63`:
+The word-related logical assumptions permitted by current production Source
+policies have the common prefix `Corelib.Numbers.Cyclic.Int63`:
 
 - `PrimInt63.int`;
 - `Sint63Axioms.leb_spec` and `ltb_spec`;
-- `Uint63Axioms.add_spec`, `sub_spec`, `eqb_correct`, `eqb_refl`, `leb_spec`,
+- `Uint63Axioms.add_spec`, `mul_spec`, `sub_spec`, `eqb_correct`, `eqb_refl`, `leb_spec`,
   `lor_spec`, `lsl_spec`, `lsr_spec`, `ltb_spec` and `of_to_Z`.
 
-The complete 13-name set is declared in `guest_memory` and its two typed
-importers, because verification checks imported project proofs as well. Other
-source policies retain their own subsets. Native receipts list each proof's
-actual assumptions separately from the union used by all checked definitions;
-the prior Guest proofs still use only their original word-type assumption.
+These are 14 distinct word-related declarations, not a global allowlist.
+`guest_memory` and its two typed importers retain their 13-name set (without
+`mul_spec`), because verification checks imported project proofs as well. The
+new ELF bounds use six declarations including `mul_spec`; the futex invariants
+use five. Separately, the preexisting policies in `textutil_public_types`,
+`textutil_diff_command` and `textutil_diff_format` allow the opaque type
+`Corelib.Floats.PrimFloat.float`. The union of declarations across registered
+production Source policies is therefore 15 names. Each source policy still
+owns its permitted set; this document does not broaden those sets.
+
+Native receipts list each proof's actual assumptions separately from the
+union used by all checked definitions. Explicit hypotheses inside a theorem's
+statement, such as a native-call progress law or valid input span, are separate
+obligations; a small global-assumption list does not discharge them. The prior
+Guest proofs retain their original word-type-only assumptions.
 These are existing Rocq primitive specifications, not newly declared axioms or
 proofs of extraction/runtime implementations. A Native binding's logical token
 does not itself prove its external behavior.
