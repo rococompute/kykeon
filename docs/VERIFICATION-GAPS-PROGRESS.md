@@ -8,7 +8,7 @@ substitutes for semantic specifications and proofs.
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
 | Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 57 required production invariants across 16 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
-| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; actual Guest pieces-program conditional total correctness; fd scan and path entry contracts | Callback/intrinsic implementation refinement, tables, remaining scope/promise rules and faithful progress proofs for all other relevant loops |
+| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/word-and-string-table/unary-callback rules; actual Guest pieces-program conditional total correctness; fd scan and path entry contracts | Callback/intrinsic and native table representation refinement, other table key domains, remaining scope/promise rules and faithful progress proofs for all other relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | In progress: imported Guest provider records, Source construction and required producer/consumer bounds invariant | Remaining string bindings replaced by Soma imports/interfaces, complete cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: general checked-word bridge, production page clipping, required actual Guest piece/step bounds and Native-loop contract | Compiler/runtime refinement, syscall/ELF/guest/futex entry validation and arbitrary-history allocator proofs |
@@ -1293,3 +1293,94 @@ still need to validate initial spans rather than merely meet a proof premise.
 `strlen`, other input-driven loops, physical buffer/mapping safety, extraction
 refinement, all other syscall/ELF/futex/allocator obligations and every other
 open scope-table row remain active.
+
+## Typed Native tables, owned progress and conformance boundaries
+
+Soma `3700d35d1a` adds the word/string-key table model and integrates all six
+actual Native table constructors into the existing typed heap. The pure model
+retains lookup order among equal keys, stores the incoming replacement binding,
+and removes only the first duplicate. Its twelve results establish readback,
+other-key frames, payload membership and duplicate behavior. All value types
+remain generic. Other key domains have no rule or arbitrary equality oracle.
+Existing external `Hashtbl.*` bindings remain foreign until explicitly refined
+or migrated to these typed Native constructors; this model does not silently
+certify those bindings.
+
+Eleven `NativeTableSpec` results establish owned update witnesses, one-step
+termination, universal totality for each operation from typed heap evidence,
+and replace/find and missing-key execution witnesses. The universal totality
+postcondition here is `True`: it proves progress and termination, rather than a
+stronger universal value postcondition. Lookup laws and stated relational
+execution witnesses provide the functional specifications. The existing
+unsupported unit-key negative totality result remains checked. Typed views
+avoid dependent type injection, proof irrelevance, erased stores and casts.
+
+Heap frames now cover tables versus references, arrays, buffers and other
+table identities. All prior world well-formedness, storage-bound and backend
+preservation results compile for the enlarged step relation. The contract
+fixture checks 63 semantic results (12 additional ones) and the previously
+checked Native total/control/word/text and other contract groups. The new
+fixture checks exact per-theorem assumptions for all 23 table results, including
+the existing kernel equality laws where used. Source publication rejects an
+omitted equality law. No axiom or handwritten production Kykeon OCaml was added.
+
+`build/native-tables-conformance.log` records 120,021 table observations on each
+of native and bytecode OCaml. These use the actual extracted six Native
+operations, random seeds, signed-extreme word keys/capacities, binary strings,
+older duplicate bindings, generic payload/function aliases, exact callback
+faults and natural key-retention/release observations. Three faulty pure
+implementations are rejected by their corresponding proofs. The fixture also
+requires an unsafe mutable-key counterexample: changing a string through a
+`Bytes.unsafe_to_string` alias can move its hash to a different bucket while the
+native table retains the old placement. Immutable Source lookup then disagrees
+with native lookup. Selecting a supported key type does not establish a native
+representation invariant or exclude this mutation.
+
+The exact-assumption, storage and string regressions pass in
+`build/native-tables-all-contract-assumptions.log`,
+`build/native-tables-storage-regression.log` and
+`build/native-tables-text-regression.log`. The actual production Guest word/
+loop obligations, omission/law checks and rejecting mutations pass unchanged
+against the preview library in `build/native-tables-guest-word-gates.log`.
+A full default Kykeon build and fresh audit are running against the isolated
+preview installation; their completion and receipt links still need checking.
+
+Native hash/equality/representation refinement, mutable-key exclusion or an
+appropriate model, other key domains, seed consumption, physical allocation/
+GC/lifetime refinement, remaining constructors and all other scope-table rows
+remain open. The live calculator image was not rebuilt or restarted.
+
+## Reviewed futex bounds awaiting the frozen validation boundary
+
+Kykeon `a1c3391` on `verification-futex-bounds` contains three required numeric
+producer invariants for `kernel_lifecycle`: exact nonwrapping count growth,
+completed actual-scan wake bounds, and the wake bound for every finite prefix
+of requests emitted by the actual scan. The last property counts a request
+before its callback returns or throws, so count safety does not assume callback
+termination or completed table publication. Zero/negative limits permit no
+requests; nonnegative limits bound them by the decoded requested count.
+The increment proof covers `max_int` without an artificial cap or runtime fuel.
+
+The work is reviewed and committed in
+`.coordination/kykeon-futex-bounds`, rather than applied to this canonical
+checkout while its full table-semantics build/audit is running. Its direct
+producer build, fresh audit, required-invariant omissions, omitted-law rejection
+and two rejecting arithmetic mutations pass in
+`build/futex-wake-bounds-reviewed-gates.log`. Mutating addition to subtraction
+or signed comparison to unsigned comparison fails in the new numeric proof,
+after the earlier trace/history proofs pass. The runtime test calls actual
+`wake_waiters`/`perform`: 38,946 checks on each backend cover signed extremes,
+near-overflow counts, FIFO survivors, 100,000 waiters, issued requests, exact
+callback faults and partial wake effects. All ten producer runtime artifacts
+and all 27 prior lifecycle contract/witness/assumption fingerprints are unchanged,
+recorded in `build/futex-wake-bounds-isolated-validation.json`.
+
+The producer allows exactly the existing word type and four existing laws:
+`Sint63Axioms.leb_spec`, `Uint63Axioms.add_spec`, `sub_spec`, `ltb_spec`.
+No new axiom, adapter, production OCaml or implementation change is involved.
+This is not yet integrated into this checkout's production invariant count.
+After the frozen full validation is terminal, integrate the reviewed commit,
+run its producer/publication test here and recheck the dependent default graph.
+`docs/FUTEX-WAKE-BOUNDS.md` in that commit states the precise properties and
+remaining Native-executor/ABI/callback/table-refinement boundaries. All other
+scope-table rows remain active.
