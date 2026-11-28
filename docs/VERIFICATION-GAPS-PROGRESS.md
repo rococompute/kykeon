@@ -16,8 +16,8 @@ substitutes for semantic specifications and proofs.
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
-| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; renderer commands and unit_layout deleted | Delete obsolete generator/artifact_origin and migrate remaining legacy tests; close root compiled-source selection |
-| Python 3: native origin checking | Full native library and outer-boot audits passed; Python auditors deleted | Close root compiled-source selection and preserve complete native origin coverage |
+| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; renderer commands and unit_layout deleted | Delete obsolete generator/artifact_origin and migrate remaining legacy tests |
+| Python 3: native origin checking | Full native library and outer-boot audits passed; Python auditors deleted | Complete stronger native audit and bind image/build/TCB inputs into receipts |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
 | Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
@@ -168,9 +168,9 @@ unit tests exercised APIs no longer in the production path; their live-system
 requirements are covered by Soma's native graph unit/integration fixtures and
 source-owned policy tests. Runtime oracles and their behavioral assertions are
 unchanged. `generate-allocator.py` and `artifact_origin.py` still have other test
-users and are not yet deleted. Root Mirage wildcard module selection and a full
-linked-image/TCB receipt remain outstanding; selected graph audits do not close
-those requirements.
+users and are not yet deleted. The root module selection has since been closed
+as described below. A full linked-image/TCB receipt remains outstanding; selected
+graph audits do not close that requirement.
 
 
 A new Findx regression exposed a real provenance gap: changing an imported
@@ -220,9 +220,8 @@ fault prefixes and getter identities; interpreter's 6,905 comparisons in each
 backend, including cancellation, pending/settled promises, output and raw IO
 Weak lifetimes, 100,000-entry registry cleanup and tail-callback retention.
 Logs: `build/native-updated-harness-tests.log` and
-`build/native-interpreter-harness-test.log`. The initial broader clean run is
-still live and contains its original harness failures; a complete suite pass
-requires rerunning the repaired rules after that process finishes.
+`build/native-interpreter-harness-test.log`. The initial broader clean run finished with its three original harness failures.
+The subsequent repaired full run passed, as recorded below.
 
 
 The catalog regressions no longer consume `build/soma-shell_catalog.json` or
@@ -236,3 +235,39 @@ catalog declaration fails publication, preserves its prior output, publishes
 no unit receipt and cleans staging. Logs: `build/native-catalog-reader-test.log`
 and `build/native-catalog-publication-test.log`. Native fresh audit remains the
 production authority; these Python readers are observation/corruption tests.
+
+
+The repaired **complete** differential suite passed (exit 0) in the clean build
+directory: `build/native-source-map-differential-repaired.log`. The earlier
+clean run's three harness failures are retained as failed evidence, not passes.
+This success covers the full current `@lx/test/runtest` alias, beyond the focused
+boot, Guest and interpreter checks above.
+
+## Root image module closure
+
+`unikernel/dune.build` is now versioned metadata. The image compiles `Main`
+(the explicit Mirage-generated platform entry) and the seven first-party units
+in the native `build-info/boot_modules.sexp`, instead of wildcard selection.
+Mirage still manages its phase-switching root `dune` entry point and generated
+platform files; its file-generation ownership rules preserve the versioned
+image rules. `mirage configure -t hvt` passes. Make now tracks the generated
+`mirage/main.ml` as configuration output and preserves `dune.build` on clean.
+The runtime library list is normal versioned Dune project data and must be
+maintained when the image's device/library requirements change.
+
+A discriminating regression temporarily made the generated platform entry
+reference an unowned test module. The former wildcard configuration admitted
+and compiled that dependency; the checked module list rejected it as an unbound
+module. Test sources and platform entry were restored, and the production image
+was relinked. Merely placing an unreferenced invalid file was insufficient:
+Dune also left it uncompiled with the wildcard, so that earlier probe is not
+used as proof of the selection boundary. Logs:
+`build/native-image-closure-wildcard-reference.log`,
+`build/native-image-closure-checked-reference.log` and
+`build/native-image-closure-restored-link.log`. The restored image is byte-for-byte
+identical to its 45,288,744-byte baseline (SHA-256
+`69cddfb9e738374daecd5d326052f17126111d2e5efc75ef94749e549258278c`).
+`build/native-image-closure-validation.json` records the comparison.
+No application/market was restarted. A full image/toolchain/TCB receipt is
+still outstanding; a closed first-party module set does not verify Mirage's
+platform entry, C, runtime libraries, extraction or the machine boundary.

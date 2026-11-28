@@ -46,7 +46,6 @@ payloads/*.elf
 unikernel/_build/
 unikernel/dist/
 unikernel/mirage/
-unikernel/dune.build
 unikernel/dune
 unikernel/dune-workspace
 unikernel/dune.config

@@ -57,6 +57,8 @@ The obsolete Python generator and artifact-origin tags still have legacy
 regression-test users. They are not production build or audit entry points;
 their migration and deletion remain open. The native graph audit covers its
 configured product closure. It does not yet bind the final linked image, prove
-extraction, inventory the full runtime TCB, or replace the root executable's
-Mirage-generated wildcard module selection with a closed list. These remain
-explicit gaps in [VERIFICATION-GAPS-PROGRESS.md](VERIFICATION-GAPS-PROGRESS.md).
+extraction, inventory the full runtime TCB, or attest the
+Mirage-generated platform entry. Those limitations are tracked in
+[VERIFICATION-GAPS-PROGRESS.md](VERIFICATION-GAPS-PROGRESS.md). The root image
+now uses its native boot module inventory plus the explicit platform `Main`,
+through versioned `dune.build`.

@@ -21,10 +21,10 @@ config.ml: soma.toml | soma-products
 	@set -e; tmp=$$(mktemp "$@.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
 	  $(OPAM_EXEC) "$(SOMA)" mirage-config . > "$$tmp"; mv "$$tmp" "$@"
 
-dune.build: config.ml dune-project | soma-products
+mirage/main.ml: config.ml dune-project dune.build | soma-products
 	$(OPAM_EXEC) mirage configure -t hvt
 
-dist/agent.hvt: soma-products dune.build
+dist/agent.hvt: soma-products mirage/main.ml
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
@@ -35,7 +35,7 @@ lx/%.ml lx/%.mli: | soma-products
 lx/build-info/native_modules.sexp: | soma-products
 	@test -f "$@"
 
-test: soma-products dune.build
+test: soma-products mirage/main.ml
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
 # These Python programs are differential/negative test harnesses, not builders.
@@ -48,6 +48,6 @@ audit-soma:
 	$(OPAM_EXEC) "$(SOMA)" project audit --config "$(SOMA_IMAGE_CONFIG)"
 
 clean:
-	rm -rf _build dist/agent.hvt dune.build mirage .extract .receipts .lock build-info lx/.extract lx/.products lx/.receipts lx/.lock lx/native_modules.sexp lx/build-info
+	rm -rf _build dist/agent.hvt mirage .extract .receipts .lock build-info lx/.extract lx/.products lx/.receipts lx/.lock lx/native_modules.sexp lx/build-info
 
 .PHONY: all clean test test-soma audit-soma soma-products soma-allocator soma-shell soma-kernel soma-shell-catalog

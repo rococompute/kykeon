@@ -14,7 +14,7 @@ machine boundary, or the host services listed here. The remaining work is in
 | Native verification, hashing, imports, proof workers and cache implementation | Select source-owned obligations, collect transitive assumptions, join proof checks, retain correct input/proof identities | `vernac/somaVerification.ml`, `somaHash.ml`, `somaImport.ml` and `toplevel/ccompile.ml` in Soma; native positive/negative fixtures. A receipt is an audit record, not a proof of those implementations. |
 | Soma OCaml extraction and Native binding/assembly backend | Preserve types, computation, object identity, genericity, initialization, effects and lifetime | Differential/native/bytecode tests provide evidence. Extraction and native implementations are not verified by the logical action-tree proofs. |
 | OCaml compiler, linker, runtime and ocaml-solo5 | Compile and execute extracted code, manage the heap and exceptions | The toolchain and linked runtime are trusted. Their exact identity must eventually be bound into each final image receipt. |
-| Native project planner/publisher and Dune/Mirage configuration/linking | Build the intended complete products and image from the checked inputs | Native graphs and whole-product hash validation are replacing the Python pipeline; replacement is incomplete. |
+| Native project planner/publisher and Dune/Mirage configuration/linking | Build the intended complete products and image from the checked inputs | Production publication/audit use native graphs and whole-product hashes. Library and root image module selection are closed; legacy generator test dependencies and a complete linked-image inventory remain open. |
 
 The existing explicitly permitted logical assumptions are
 `Corelib.Numbers.Cyclic.Int63.PrimInt63.int` and
@@ -80,3 +80,11 @@ review snapshot, not a lock or an image attestation:
 
 Binding a complete versioned inventory into native build/image receipts remains
 open. This document alone does not close verification gap 8.
+
+
+The root image's versioned `unikernel/dune.build` selects the native boot module
+inventory plus Mirage's generated `Main`. Mirage's configuration entry point
+and generated platform code remain external trusted build inputs; their hashes,
+the versioned image rules, full linked library/toolchain closure and final
+image still need binding into a native image receipt. Closing module selection
+alone does not close this inventory requirement.
