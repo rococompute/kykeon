@@ -34,9 +34,12 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
 - The first Kykeon image build failed because the pre-existing Soma compiler
   lacks the `project` command. The local `soma-build` switch has OCaml 4.14.2,
   and `kykeon-host` has OCaml 5.5.2. The latter lacks the Linux HVT Mirage
-  toolchain. The checked-in runner calls `solo5-vmnet`, so booting a full image
-  still needs a Linux launch path and a guest network attachment that works
-  on this host.
+  toolchain.
+- The Linux offline launcher attaches a local datagram socket to the tender
+  and discards guest Ethernet frames. It reached Solo5's `test_net.hvt` guest
+  main with no TAP setup. The smoke ended at its watchdog because the test
+  waits for a network peer. The Linux rootfs archive was checked for pax format
+  inputs and numeric UID/GID 1000.
 
 Reproduce the Solo5 smoke with the experiment revision, then run these commands
 from its checkout.

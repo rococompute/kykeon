@@ -15,5 +15,9 @@ for spec in "$@"; do
   if [ -d "$src" ]; then mkdir -p "$stage$dest"; cp -R "$src/." "$stage$dest"; else cp "$src" "$stage$dest"; fi
 done
 # bsdtar: pax format, numeric owners, no macOS metadata
-COPYFILE_DISABLE=1 tar --format pax --no-mac-metadata --uid 1000 --gid 1000 -cf "$out" -C "$stage" .
+if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+  tar --format pax --numeric-owner --owner=1000 --group=1000 -cf "$out" -C "$stage" .
+else
+  COPYFILE_DISABLE=1 tar --format pax --no-mac-metadata --uid 1000 --gid 1000 -cf "$out" -C "$stage" .
+fi
 echo "$out: $(du -h "$out" | cut -f1)"
