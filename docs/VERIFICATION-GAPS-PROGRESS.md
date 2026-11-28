@@ -1274,14 +1274,17 @@ typed-record regressions also pass, including missing invariants, oversized
 counts, unused encodings, vacuous always-None helpers and swapped configured
 bounds.
 
-The full default native build and fresh audit are refreshing all source-proof
-and inventory receipt links in `build/guest-word-full-build.log` and
-`build/guest-word-full-audit.log`; terminal status belongs in
-`build/guest-word-full-exit.txt`. Full completion is not claimed while that job
-is live. The runtime byte comparison permits reuse of the validated isolated
-image and its native/bytecode/VM evidence; the live calculator image was not
-replaced. Production coverage is now 57 invariants across 16 modules, plus the
-single descriptor proof-client invariant.
+The full default native build and fresh audit passed (exit 0 in
+`build/guest-word-full-exit.txt`), checking all 387 roots in each pass.
+`build/guest-word-full-receipt-links.json` verifies 2,469 library and eight boot
+receipts, including source-configuration, exact artifact/assembly bytes,
+verification and inventory links. The runtime inventory contains 1,155 units
+and the host-test schema inventory 526. All 1,157 runtime products and all 25
+prior Guest property/invariant fingerprints are unchanged. The runtime byte
+comparison permits reuse of the validated isolated image and its
+native/bytecode/VM evidence; the live calculator image was not replaced.
+Production coverage is now 57 invariants across 16 modules, plus the single
+descriptor proof-client invariant.
 
 The totality premise has not been established for the actual raw/recursive
 memory callbacks. It neither guarantees valid physical mappings nor rules out
