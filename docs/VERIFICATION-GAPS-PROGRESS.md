@@ -16,8 +16,8 @@ substitutes for semantic specifications and proofs.
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
-| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; 31 renderer commands deleted | Complete native audits; delete obsolete generator/unit_layout/artifact_origin and migrate remaining legacy tests |
-| Python 3: native origin checking | Native fresh audit implemented and fixture-tested; full-project audit pending | Complete full native audit and remove obsolete Python audit authority |
+| Python 2: whole-project native build/assembly | Native library and outer-boot publication active; renderer commands and unit_layout deleted | Delete obsolete generator/artifact_origin and migrate remaining legacy tests; close root compiled-source selection |
+| Python 3: native origin checking | Full native library and outer-boot audits passed; Python auditors deleted | Close root compiled-source selection and preserve complete native origin coverage |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
 | Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
@@ -91,8 +91,9 @@ inputs. Published files survive failed checks and failed audits.
 and whole-artifact publication/composition nodes. No Python runs in the new
 production Makefile path. The Dune language minimum is versioned project data,
 and the library consumes the native closed module list instead of globbing
-every ML file in its directory. The old Python driver and audit files still
-exist for compatibility/test migration; their deletion remains open.
+every ML file in its directory. The old Python driver and artifact-origin tags still
+exist for compatibility/test migration; their deletion remains open. The Python
+auditors and unit-layout implementation have since been removed.
 
 The full native prototype checked all 379 roots and reproduced all 1,154
 compiled library ML/Mli outputs byte-for-byte. Two standalone catalog files are
@@ -106,9 +107,13 @@ a different directory from its consuming stanza. The final output is now
 `unikernel/lx/build-info/native_modules.sexp`. Linking passed after relocating
 the already native-generated list there. The final graph rebuild completed for
 all 379 roots, with all 1,156 baseline ML/Mli files unchanged and all 1,154 unit
-receipt hashes checked. A full native audit is now running. No completed
-full-project audit of this final layout is claimed yet: the earlier audit was
-intentionally stopped to fix the verified layout error.
+receipt hashes checked. The full native library audit of this layout passed
+(exit 0, `build/native-final-audit.log`). The earlier interrupted audit is not
+counted as a pass. The seven facade products also passed a fresh targeted audit
+with Soma `4d45780412`, which authenticates selection manifests against the
+compiler product inventory (`build/native-indexed-facade-audit.log`). These
+audits verify the selected source/product closures; they do not attest the
+linked image, Mirage-generated sources or full runtime TCB.
 
 Mirage configuration and Solo5 image linking completed. The resulting
 `agent.hvt` is 45,288,744 bytes, SHA-256
@@ -140,6 +145,59 @@ republished. They now have a separate native `kykeon-image.build.toml` graph;
 the Makefile runs both library and image graphs for production build and audit.
 All seven outputs match their prior compiler-owned bytes and are bound into
 `unikernel/build-info/boot_modules.sexp`. Their dedicated native audit passed.
-The old Python generator and audit files remain test compatibility dependencies
-and still need deletion; removing renderer commands alone does not close Python
-gaps 1–3.
+The old Python generator and artifact-origin tags remain test compatibility
+dependencies and still need deletion; removing renderer commands alone does not
+close Python gaps 1–3.
+
+
+Soma `3d92d4c2aa` adds native source-map nodes for checked whole units. Maps
+bind the config, producer receipt and complete output, then list flattened whole
+artifacts with sizes/hashes and exact padding. The native/bytecode fixture passed,
+including fresh audit and unchanged-file rejection of a tampered source map.
+Kykeon's kernel/shell maps and all 53 frozen test selections now use native
+artifact identities. The full production build passed all 379 library roots and
+seven outer roots. All 1,156 baseline library ML/Mli outputs and seven boot
+outputs are unchanged; the 1,154 compiled unit receipts bind the current graph
+hash. Three boundary regression tests passed over both complete units. Evidence:
+`build/native-source-map-production-validation.json` and
+`build/native-source-map-boundary-test.log`.
+
+The obsolete `unit_layout.py`, `soma-units.toml`, both Python audit commands and their policy-audit
+unit test have been removed. The retired Python origin-tag/composition/publication
+unit tests exercised APIs no longer in the production path; their live-system
+requirements are covered by Soma's native graph unit/integration fixtures and
+source-owned policy tests. Runtime oracles and their behavioral assertions are
+unchanged. `generate-allocator.py` and `artifact_origin.py` still have other test
+users and are not yet deleted. Root Mirage wildcard module selection and a full
+linked-image/TCB receipt remain outstanding; selected graph audits do not close
+those requirements.
+
+
+A new Findx regression exposed a real provenance gap: changing an imported
+`.definition` comment did not change native publication evidence. Soma now
+records `project-imports` input fingerprints in verification receipts, using the
+cache identity that includes source/companions, foreign inputs and folder-rule
+selection. It rejects stale/uncertified project stamps and tracks dependencies
+across their selected caches. A separate regression caught nested-cache prefix
+and cross-project file-identity mistakes during development; both were fixed.
+The final native graph fixture, source-owned policy fixture (including an
+external project edit), and real Guest/Findx build/audit regression pass with
+the installed compiler. Logs: `native-import-provenance-project-path-test.log`,
+`native-import-provenance-policy-path-test.log` and
+`native-import-provenance-guest-findx-path-test.log` in `build/`.
+The obsolete Findx Python-generator test has been replaced by that native test.
+The production receipts are being refreshed and then audited with this stronger
+input-binding schema (`build/native-import-inputs-production-build.log`,
+`build/native-import-inputs-production-audit.log`; terminal status will be in
+`build/native-import-inputs-production-exit.txt`). The earlier full audit does
+not establish that stronger coverage.
+
+The broad differential suite was also attempted. Its reused Dune tree reported
+missing fixtures and support modules; an isolated clean build is running to
+avoid relying on that state. The clean run exposed a missing declared Python
+helper dependency in `guest_abi/dune` (fixed), plus stale extraction assumptions
+in `extract-interpreter-callbacks.py` and `boot_arguments/extract-arguments.py`.
+For example, the latter requires `let boot_arguments =`, while the unchanged
+baseline production unit has an explicit type annotation. No oracle or runtime
+assertion was weakened, and a complete suite pass is not claimed. These harness
+migrations remain required verification work.

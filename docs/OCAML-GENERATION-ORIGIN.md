@@ -1,74 +1,62 @@
 # OCaml generation origin
 
-Kykeon's production OCaml must come from the Soma compiler. Python may check
-Source/proofs, authenticate artifacts, orchestrate extraction and copy or
-concatenate whole compiler products. It may insert ASCII whitespace between
-whole products. It must not format OCaml declarations, reconstruct expressions,
-rewrite types, retain slices of compiler programs, or add comment banners.
+Kykeon's first-party production OCaml must come from Soma. Its source-owned
+verification policies and native project graph own checking, extraction,
+publication, ordering and origin receipts. Dynamically typed Python does not
+participate in the production Makefile path. C and third-party runtime libraries
+remain allowed; Mirage-generated platform code is a separate trusted input.
 
-The scope is first-party production OCaml and embedded production fragments.
-Independent frozen test oracles and host fixtures remain test code. Third-party
-libraries and Mirage's external build output are recorded separately. Native C
-libraries are allowed. This policy concerns generation origin; it does not claim
-formal verification of the Python orchestrator, OCaml compiler or all native
-libraries.
+## Whole compiler artifacts
 
-## Copy-only publication
+`kykeon.build.toml` checks and publishes the library, including the complete
+kernel and shell units. `kykeon-image.build.toml` publishes the seven outer boot
+modules. The source-only profile requires verified extraction and refuses
+handwritten foreign OCaml. Publication authenticates whole files and selection
+manifests against the compiler's completed product inventory. Composition accepts
+only complete artifacts, previously checked whole units and ASCII whitespace.
+It rejects duplicate artifacts that would repeat initialization. No slicing,
+reformatting, expression reconstruction or comment insertion is available.
 
-`soma/artifact_origin.py` tags whole files read from a completed Soma extraction
-directory. Each tag records the producer, native artifact name, complete size
-and SHA-256 digest. Authenticated dependency reads carry references to the
-entire producer product. Concatenation retains these tags; only ASCII space,
-tab, carriage return and newline may be added directly by Python.
+Unit receipts bind the configuration, output, ordered artifact hashes and
+contributing native verification receipts. The library's closed Dune module list
+binds its contributing unit receipts. A fresh native audit rechecks source and
+proof inputs and reconstructs products and receipts for comparison; it does not
+repair published files. Compiler implementations and the filesystem remain
+trusted. Receipts establish recorded origin, not extraction correctness.
 
-Ordinary bytes, decoded/re-encoded text, slices, replacements and byte joins
-lose publication capability. Adding Python source or even a comment fails.
-The driver checks every product before writing any product or receipt.
-Source/proof inputs outside the compiler directory remain ordinary bytes and
-cannot accidentally acquire compiler-output status.
+## Frozen differential tests
 
-Receipts contain `compiler_artifacts` and `product_origins` alongside their
-existing Source, product, theorem, assumption and invariant inventories. The
-origin audit recursively resolves dependency edges and checks every byte. A
-compiler segment must equal an entire recorded compiler artifact; a dependency
-segment must equal the entire authenticated dependency product. Partial spans,
-cycles, missing inventories, altered hashes/sizes, unexplained tails and Python
-content are rejected. The trusted extraction command and receipt store remain
-part of the build trust boundary.
+Production kernel and shell units contain no region markers. Native
+`source-map` nodes publish whole-artifact sizes and hashes and exact spacing.
+The test-only `markerless_projection.py` authenticates those spans and exposes
+53 legacy selection labels in memory for unchanged frozen observation harnesses.
+It writes no production code and does not assemble compilation units.
 
-## Existing compilation units
+Keeping complete declarations in their receiving unit preserves native literal
+pools, static list cells and lexical initialization order. Existing API,
+identity, allocation, promise/context/fault/cancellation and natural Weak tests
+remain applicable.
 
-The 31 renderers copy whole authenticated artifacts into the 53 existing marked
-regions. They do not bootstrap unmarked legacy code or create new delimiters.
-The audit independently covers each embedded region by complete authenticated
-products plus whitespace, rather than trusting a renderer's claim. Existing
-delimiter comments are retained build metadata, not newly generated OCaml.
-
-Keeping complete declarations in their original receiving unit preserves native
-literal pools, static list cells and lexical initialization order. A separate
-imported constant module is not an interchangeable substitute. Existing full
-API, identity, allocation, promise/context/fault/cancellation and natural Weak
-tests continue to apply.
-
-## Validation
-
-Run the focused copy/publication and region checks:
+## Validation and limits
 
 ```sh
-python3 soma/test-artifact-origin.py
-opam exec --switch=kykeon -- python3 soma/test-product-publication.py
+make -C unikernel soma-products
+make -C unikernel audit-soma
 python3 soma/test-rendered-region-boundaries.py
 python3 soma/test-shell-catalog-render.py
 ```
 
-After extracting all registered producers and consumers, require complete
-production origin coverage:
+Soma's `soma_project_build.sh` fixture exercises complete ordered publication,
+source-map spans, invalid raw text, duplicate initialization, product/receipt/map
+tampering, stale proof inputs, failed-proof preservation and native/bytecode
+identity. `soma_verification_policy.sh` exercises source-owned proof inventories,
+assumptions, cached imports and companion sealing. The former Python origin-tag
+and independent-auditor unit tests have been retired with those implementations.
 
-```sh
-python3 soma/audit-source-ownership.py --require-soma-only --json build/source-origin-audit.json
-```
-
-The strict flag fails if any receipt lacks origin coverage or a production file
-retains a Python banner. It also requires the existing complete Source/proof,
-assumption, product, tracked-file and documentation ownership checks. Missing
-origin metadata is incomplete coverage, not evidence that a file came from Soma.
+The obsolete Python generator and artifact-origin tags still have legacy
+regression-test users. They are not production build or audit entry points;
+their migration and deletion remain open. The native graph audit covers its
+configured product closure. It does not yet bind the final linked image, prove
+extraction, inventory the full runtime TCB, or replace the root executable's
+Mirage-generated wildcard module selection with a closed list. These remain
+explicit gaps in [VERIFICATION-GAPS-PROGRESS.md](VERIFICATION-GAPS-PROGRESS.md).

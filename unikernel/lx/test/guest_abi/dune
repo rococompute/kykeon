@@ -1,6 +1,6 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (deps check.py ocaml_guest_abi_reference.ml ocaml_guest_public_reference.txt ../../guest_abi_bindings.ml ../../guest_abi_bindings.mli ../../guest.ml ../../soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d.ml)
+ (deps ../markerless_projection.py check.py ocaml_guest_abi_reference.ml ocaml_guest_public_reference.txt ../../guest_abi_bindings.ml ../../guest_abi_bindings.mli ../../guest.ml ../../soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d.ml)
  (action (run python3 %{dep:check.py} %{dep:ocaml_guest_abi_reference.ml}
    %{dep:../../guest_abi_bindings.ml} %{dep:../../guest_abi_bindings.mli} %{dep:../../guest.ml} %{dep:ocaml_guest_public_reference.txt} --publication %{dep:../../soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d.ml})))

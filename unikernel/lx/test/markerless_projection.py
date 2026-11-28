@@ -1,6 +1,6 @@
 """Test-only boundary adapter for the unchanged frozen observation harnesses.
 
-Production units contain no region comments. Authenticate native part offsets,
+Production units contain no region comments. Authenticate native project spans,
 then expose legacy selection labels only in memory to existing test projections.
 No production source, frozen oracle or behavioral assertion is rewritten.
 """
@@ -19,7 +19,7 @@ def read_source(path, *args, **kwargs):
         raise ValueError('production test input unexpectedly contains legacy markers')
     data = path.read_bytes()
     receipt = tomllib.loads(Path(str(path) + '.soma-parts.toml').read_text())
-    if receipt['format'] != 1 or sha256(data).hexdigest() != receipt['sha256']:
+    if receipt['format'] != 1 or receipt['output'] != path.name or sha256(data).hexdigest() != receipt['sha256']:
         raise ValueError('test projection: stale native whole-unit source map')
     positions, cursor = {}, 0
     for part in receipt['parts']:
@@ -32,9 +32,9 @@ def read_source(path, *args, **kwargs):
             size = part['size']
             if type(size) is not int or size < 0 or cursor + size > len(data):
                 raise ValueError('test projection: invalid whole-artifact span')
-            if sha256(data[cursor:cursor + size]).hexdigest() != part['sha256'] or part['product'] in positions:
+            if sha256(data[cursor:cursor + size]).hexdigest() != part['sha256'] or part['artifact'] in positions:
                 raise ValueError('test projection: changed or duplicate whole artifact')
-            positions[part['product']] = cursor, cursor + size
+            positions[part['artifact']] = cursor, cursor + size
             cursor += size
     if cursor != len(data):
         raise ValueError('test projection: unaccounted source bytes')

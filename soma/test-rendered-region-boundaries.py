@@ -1,67 +1,70 @@
 #!/usr/bin/env python3
-"""Complete-unit ownership replaces obsolete source-comment boundaries."""
+"""Frozen harnesses consume complete native Soma project source maps."""
+from copy import deepcopy
+from hashlib import sha256
+import importlib.util
 from pathlib import Path
-import hashlib
 import re
 import tempfile
+import tomllib
 import unittest
-import unit_layout
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('projection', ROOT / 'unikernel/lx/test/markerless_projection.py')
+projection = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(projection)
 
 
 class WholeUnitTests(unittest.TestCase):
-    def test_complete_units_and_order(self):
-        units = unit_layout.checked(ROOT)
-        for name, unit in units.items():
-            data = (ROOT / unit['output']).read_bytes()
-            self.assertNotIn(b'BEGIN SOMA GENERATED', data)
-            self.assertNotIn(b'END SOMA GENERATED', data)
-            pieces = [p for p in unit['parts'] if 'product' in p]
-            first = (ROOT / 'unikernel/lx' / pieces[0]['product']).read_bytes()
-            second = (ROOT / 'unikernel/lx' / pieces[1]['product']).read_bytes()
-            changed = data.replace(first, b'SWAP_ARTIFACT', 1).replace(second, first, 1).replace(b'SWAP_ARTIFACT', second, 1)
-            variants = [data[1:], data[:-1], data + b'\nlet sneaky = ()\n',
-                        b'(* prefix outside ownership *)\n' + data,
-                        data.replace(first, b'', 1), data + first, changed]
-            for bad in variants:
-                with self.subTest(unit=name), self.assertRaises(ValueError):
-                    unit_layout.check_unit(ROOT, name, unit, bad)
-
-    def test_layout_rejects_text_partial_references_duplicates_and_conflicts(self):
-        source = (ROOT / 'soma-units.toml').read_text()
-        mutations = [source.replace('format = 1', 'format = 2'),
-                     source.replace('whitespace = "\\n\\n"', 'whitespace = "let injected = ()"', 1),
-                     source.replace('kernel_log_source_root.rendered', '../escape.rendered', 1),
-                     source.replace('unikernel/lx/shell.ml', 'unikernel/lx/kernel.ml'),
-                     source.replace('{ owner = "kernel_logger_root", product = "kernel_logger_root.rendered" }',
-                                    '{ owner = "kernel_log_source_root", product = "kernel_log_source_root.rendered" }')]
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            for text in mutations:
-                (root / 'soma-units.toml').write_text(text)
-                with self.assertRaises(ValueError):
-                    unit_layout.layout(root)
-
-    def test_validation_leaves_production_unchanged(self):
-        paths = [ROOT / 'unikernel/lx' / (name + '.ml') for name in ['kernel', 'shell']]
-        before = [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
-        unit_layout.checked(ROOT)
-        self.assertEqual(before, [hashlib.sha256(p.read_bytes()).hexdigest() for p in paths])
-
-    def test_frozen_harness_uses_authenticated_native_spans(self):
-        projection = unit_layout.load('markerless_test_projection', ROOT / 'unikernel/lx/test/markerless_projection.py')
-        for name in ['kernel', 'shell']:
+    def test_frozen_selections_roundtrip_without_changing_sources(self):
+        for name in ('kernel', 'shell'):
             path = ROOT / 'unikernel/lx' / (name + '.ml')
+            before = path.read_bytes()
+            receipt = tomllib.loads(Path(str(path) + '.soma-parts.toml').read_text())
+            self.assertEqual(receipt['config-sha256'], sha256((ROOT / 'kykeon.build.toml').read_bytes()).hexdigest())
+            self.assertEqual(receipt['unit-receipt-sha256'], sha256((path.parent / '.receipts' / (name + '.toml')).read_bytes()).hexdigest())
             view = projection.read_source(path)
             restored = re.sub(r'(?m)^\(\* (?:BEGIN|END) SOMA GENERATED [^\r\n]* \*\)\n', '', view)
-            self.assertEqual(restored, path.read_text())
+            self.assertEqual(restored, before.decode())
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_rejects_added_removed_reordered_or_unowned_source(self):
+        for name in ('kernel', 'shell'):
+            path = ROOT / 'unikernel/lx' / (name + '.ml')
+            data = path.read_bytes()
+            receipt = tomllib.loads(Path(str(path) + '.soma-parts.toml').read_text())
+            sizes = [p['size'] for p in receipt['parts'] if 'artifact' in p]
+            variants = [data[1:], data[:-1], data + b'\nlet sneaky = ()\n',
+                        b'(* prefix outside ownership *)\n' + data,
+                        data[sizes[0]:] + data[:sizes[0]]]
             with tempfile.TemporaryDirectory() as temporary:
                 copied = Path(temporary) / path.name
-                copied.write_bytes(path.read_bytes() + b'\n')
                 Path(str(copied) + '.soma-parts.toml').write_bytes(Path(str(path) + '.soma-parts.toml').read_bytes())
-                with self.assertRaisesRegex(ValueError, 'stale native'):
-                    projection.read_source(copied)
+                for variant in variants:
+                    copied.write_bytes(variant)
+                    with self.subTest(unit=name), self.assertRaisesRegex(ValueError, 'stale native'):
+                        projection.read_source(copied)
+
+    def test_rejects_invalid_native_spans_even_with_matching_unit_hash(self):
+        for name in ('kernel', 'shell'):
+            path = ROOT / 'unikernel/lx' / (name + '.ml')
+            receipt = tomllib.loads(Path(str(path) + '.soma-parts.toml').read_text())
+            for case in ('format', 'output', 'size', 'oversize', 'boolean-size', 'hash', 'duplicate', 'missing', 'padding'):
+                altered = deepcopy(receipt)
+                parts = [p for p in altered['parts'] if 'artifact' in p]
+                if case == 'format': altered['format'] = 2
+                elif case == 'output': altered['output'] = 'another.ml'
+                elif case == 'size': parts[0]['size'] = -1
+                elif case == 'oversize': parts[0]['size'] = path.stat().st_size + 1
+                elif case == 'boolean-size': parts[0]['size'] = True
+                elif case == 'hash': parts[0]['sha256'] = '0' * 64
+                elif case == 'duplicate': parts[1]['artifact'] = parts[0]['artifact']
+                elif case == 'missing': altered['parts'].pop()
+                else: next(p for p in altered['parts'] if 'whitespace' in p)['whitespace'] = '\v'
+                with self.subTest(unit=name, case=case), patch.object(projection.tomllib, 'loads', return_value=altered):
+                    with self.assertRaises(ValueError):
+                        projection.read_source(path)
 
 
 if __name__ == '__main__':
