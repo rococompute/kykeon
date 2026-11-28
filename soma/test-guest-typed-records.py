@@ -13,7 +13,13 @@ with NativeProject('guest_public_runtime.ml', 'guest_public_runtime.mli',
     project.run('build')
     receipt = tomllib.loads((project.native('guest_public_runtime') / 'verification.toml').read_text())
     name = 'typed_address_piece_respects_configured_window'
-    assert receipt['used-assumptions'] == ['Corelib.Numbers.Cyclic.Int63.PrimInt63.int']
+    expected = {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}
+    expected.update('Corelib.Numbers.Cyclic.Int63.Uint63Axioms.' + name for name in
+        ['add_spec', 'sub_spec', 'ltb_spec', 'leb_spec', 'lor_spec', 'lsl_spec', 'lsr_spec',
+         'eqb_correct', 'eqb_refl', 'of_to_Z'])
+    expected.update('Corelib.Numbers.Cyclic.Int63.Sint63Axioms.' + name for name in ['ltb_spec', 'leb_spec'])
+    assert set(receipt['used-assumptions']) == expected
+    assert receipt['invariants'][0]['assumptions'] == ['Corelib.Numbers.Cyclic.Int63.PrimInt63.int']
     assert name in {row['name'] for row in receipt['invariants']}
     protected = [*(project.products / name for name in project.outputs),
                  *(project.products / '.receipts' / (target + '.toml') for target in project.targets)]

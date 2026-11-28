@@ -1,7 +1,8 @@
 (** Address translation and captured-space memory traversal. Native spaces,
     storage, callbacks and raw memory operations are explicit boundaries. *)
 From Soma Require Native.
-From Soma Require NativeWord CheckedArithmetic PageGeometry.
+From Soma Require NativeWord CheckedArithmetic PageGeometry CheckedWord.
+From Soma Require NativeSemantics NativeTotal NativeControl.
 From Corelib Require Import PrimInt63 Uint63Axioms.
 From Stdlib Require Import List Bool Strings.String ZArith Lia.
 Import ListNotations.
@@ -338,5 +339,5 @@ Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).
 
 Verification Properties "active_piece_uses_piece_window; checked_page_piece_accepts_span; checked_piece_uses_bounded_count; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; word16_allocates_before_store_and_translation"
-  Invariants "checked_page_piece_is_bounded"
-  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+  Invariants "checked_page_piece_is_bounded; piece_window_is_forward_and_bounded; active_piece_callback_span_is_bounded; bounded_pieces_program_is_total"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec".

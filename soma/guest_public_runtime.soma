@@ -108,4 +108,4 @@ Definition main := (commands,r_sp,r_pc,r_pstate,r_tpidr,r_esr,r_far).
 
 Verification Properties "explicit_cstring_limit_is_preserved; space_create_keeps_the_unprotected_defaults"
   Invariants "typed_address_piece_respects_configured_window"
-  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec".

@@ -9,7 +9,14 @@ with NativeProject('guest_memory.ml', 'guest_memory.mli') as project:
     project.run('build')
     native = project.native('guest_memory')
     receipt = tomllib.loads((native / 'verification.toml').read_text())
-    assert receipt['used-assumptions'] == ['Corelib.Numbers.Cyclic.Int63.PrimInt63.int']
+    expected = {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}
+    expected.update('Corelib.Numbers.Cyclic.Int63.Uint63Axioms.' + name for name in
+        ['add_spec', 'sub_spec', 'ltb_spec', 'leb_spec', 'lor_spec', 'lsl_spec', 'lsr_spec',
+         'eqb_correct', 'eqb_refl', 'of_to_Z'])
+    expected.update('Corelib.Numbers.Cyclic.Int63.Sint63Axioms.' + name for name in ['ltb_spec', 'leb_spec'])
+    assert set(receipt['used-assumptions']) == expected
+    original_bound = next(r for r in receipt['invariants'] if r['name'] == 'checked_page_piece_is_bounded')
+    assert original_bound['assumptions'] == ['Corelib.Numbers.Cyclic.Int63.PrimInt63.int']
     assert 'checked_page_piece_is_bounded' in {r['name'] for r in receipt['invariants']}
     assert 'checked_piece_uses_bounded_count' in {r['name'] for r in receipt['properties']}
     assert 'checked_page_piece_accepts_span' in {r['name'] for r in receipt['properties']}

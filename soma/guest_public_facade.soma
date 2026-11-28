@@ -12,4 +12,4 @@ Definition main :=
 
 Verification Properties ""
   Invariants ""
-  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec".

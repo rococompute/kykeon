@@ -127,3 +127,262 @@ Theorem raw_poke_preserves_buffer_and_range : forall S B C (native : intrinsics 
   Native.Invoke (fun _ => @poke_bytes B C ops address buffer offset count)
     (fun value => Native.Return (Native.Continue (next value))).
 Proof. reflexivity. Qed.
+
+
+(** Machine-word refinement of actual windows and callback transitions. *)
+Local Open Scope Z_scope.
+
+Lemma page_count_word_refinement position stop size encoded :
+  checked_page_piece position stop = Some (size,encoded) ->
+  NativeWord.signed encoded = size /\
+  NativeWord.signed (add position encoded) = NativeWord.signed position + size /\
+  NativeWord.signed position < NativeWord.signed (add position encoded) <= NativeWord.signed stop.
+Proof.
+  intro Read.
+  apply checked_page_piece_is_bounded in Read as [Ordered [Bound [Page Encoding]]].
+  pose proof (CheckedWord.decode_bounds stop) as Stop.
+  assert (CheckedArithmetic.fits size) as Fits by
+    (unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *; lia).
+  assert (NativeWord.signed encoded = size) as Count.
+  { rewrite Encoding. apply CheckedWord.decode_encode. exact Fits. }
+  assert (NativeWord.signed (add position encoded) = NativeWord.signed position + size) as Advance.
+  { unfold add. rewrite CheckedWord.decode_add.
+    - now rewrite Count.
+    - rewrite Count. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *; lia. }
+  repeat split; try assumption; lia.
+Qed.
+
+Lemma boundary_window position before candidate :
+  NativeWord.signed position < NativeWord.signed before ->
+  NativeWord.signed position < NativeWord.signed (boundary position before candidate) <= NativeWord.signed before.
+Proof.
+  intro Before. unfold boundary.
+  destruct (lt position candidate && lt candidate before) eqn:Selected.
+  - apply andb_true_iff in Selected as [After Smaller].
+    apply CheckedWord.signed_lt_spec in After, Smaller. lia.
+  - lia.
+Qed.
+
+Lemma folded_boundary_window candidates position before :
+  NativeWord.signed position < NativeWord.signed before ->
+  NativeWord.signed position < NativeWord.signed (fold_left (boundary position) candidates before) <= NativeWord.signed before.
+Proof.
+  revert before. induction candidates as [|candidate rest IH]; intros before Before; cbn.
+  - lia.
+  - pose proof (boundary_window position before candidate Before) as [After Smaller].
+    specialize (IH (boundary position before candidate) After). lia.
+Qed.
+
+Lemma minimum_window position stop ending :
+  NativeWord.signed position < NativeWord.signed stop ->
+  NativeWord.signed position < NativeWord.signed ending ->
+  NativeWord.signed position < NativeWord.signed (minimum stop ending) <= NativeWord.signed stop.
+Proof.
+  intros Stop Ending. unfold minimum. destruct (le stop ending) eqn:Selected; [lia|].
+  assert (NativeWord.signed ending < NativeWord.signed stop) as Smaller.
+  { destruct (Z_le_dec (NativeWord.signed stop) (NativeWord.signed ending)) as [Before|After]; [|lia].
+    apply CheckedWord.signed_le_spec in Before. unfold le in Selected. congruence. }
+  lia.
+Qed.
+
+Lemma nonpaged_window S native (space : S) position stop :
+  paged native space position = false ->
+  0 <= NativeWord.signed position < NativeWord.signed stop ->
+  let ending := minimum stop (fold_left (boundary position)
+    [native_lo native space;native_hi native space;native_cow_lo native space;native_cow_hi native space] high_base) in
+  0 < NativeWord.signed (sub ending position) /\
+  NativeWord.signed ending = NativeWord.signed position + NativeWord.signed (sub ending position) /\
+  NativeWord.signed ending <= NativeWord.signed stop.
+Proof.
+  intros Paged Ordered. cbn zeta.
+  unfold paged in Paged. apply orb_false_iff in Paged as [Below _].
+  assert (NativeWord.signed position < NativeWord.signed high_base) as High.
+  { destruct (Z_le_dec (NativeWord.signed high_base) (NativeWord.signed position)) as [After|Before]; [|lia].
+    apply CheckedWord.signed_le_spec in After. unfold le in Below. congruence. }
+  pose proof (folded_boundary_window
+    [native_lo native space;native_hi native space;native_cow_lo native space;native_cow_hi native space]
+    position high_base High) as Fold.
+  pose proof (minimum_window position stop
+    (fold_left (boundary position)
+      [native_lo native space;native_hi native space;native_cow_lo native space;native_cow_hi native space] high_base)
+    ltac:(lia) ltac:(lia)) as Window.
+  pose proof (CheckedWord.decode_bounds stop) as StopBound.
+  unfold sub. rewrite CheckedWord.decode_sub.
+  - repeat split; lia.
+  - unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *. lia.
+Qed.
+
+Theorem piece_window_is_forward_and_bounded : forall S native (space : S) position stop ending count,
+  0 <= NativeWord.signed position < NativeWord.signed stop ->
+  piece_window native space position stop = (ending,count) ->
+  0 < NativeWord.signed count /\
+  NativeWord.signed ending = NativeWord.signed position + NativeWord.signed count /\
+  NativeWord.signed ending <= NativeWord.signed stop.
+Proof.
+  intros S native space position stop ending count Ordered Window.
+  unfold piece_window in Window. destruct (paged native space position) eqn:Paged.
+  - pose proof (CheckedWord.decode_bounds stop) as StopBound.
+    destruct (checked_page_piece_accepts_span position stop Ordered ltac:(exact (proj2 StopBound))) as [size [encoded Read]].
+    rewrite Read in Window. inversion Window; subst ending count.
+    pose proof (page_count_word_refinement position stop size encoded Read) as [Count [Advance Enclosed]].
+    repeat split; lia.
+  - injection Window as <- <-. now apply nonpaged_window.
+Qed.
+
+Theorem active_piece_callback_span_is_bounded : forall S native (space : S) beginning stop position callback next,
+  0 <= NativeWord.signed beginning <= NativeWord.signed position ->
+  NativeWord.signed position < NativeWord.signed stop ->
+  exists ending count,
+  step native (Pieces space beginning stop position callback next) =
+    Apply callback (xl native space position) (sub position beginning) count
+      (fun _ => Pieces space beginning stop ending callback next) /\
+  0 < NativeWord.signed count /\
+  NativeWord.signed (sub position beginning) = NativeWord.signed position - NativeWord.signed beginning /\
+  0 <= NativeWord.signed (sub position beginning) /\
+  NativeWord.signed (sub position beginning) + NativeWord.signed count <=
+    NativeWord.signed stop - NativeWord.signed beginning /\
+  0 <= NativeWord.signed stop - NativeWord.signed ending <
+    NativeWord.signed stop - NativeWord.signed position.
+Proof.
+  intros S native space beginning stop position callback next Ordered Before.
+  destruct (piece_window native space position stop) as [ending count] eqn:Window.
+  pose proof (piece_window_is_forward_and_bounded S native space position stop ending count ltac:(lia) Window)
+    as [Positive [End Enclosed]].
+  assert (lt position stop = true) as Active by (apply CheckedWord.signed_lt_spec; exact Before).
+  pose proof (CheckedWord.decode_bounds position) as PositionBound.
+  assert (NativeWord.signed (sub position beginning) = NativeWord.signed position - NativeWord.signed beginning) as Offset.
+  { unfold sub. apply CheckedWord.decode_sub.
+    unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *. lia. }
+  exists ending,count. split.
+  - rewrite active_piece_uses_piece_window by exact Active. now rewrite Window.
+  - repeat split; try assumption; lia.
+Qed.
+
+
+(** Conditional total correctness of the actual Native piece driver. *)
+Import NativeSemantics.
+Local Open Scope Z_scope.
+Section PieceLoop.
+Variable foreign : forall A : Type, (unit -> A) -> world -> NativeSemantics.result A -> world -> Prop.
+Variable named : forall A B : Type, string -> string -> A -> world -> NativeSemantics.result B -> world -> Prop.
+Context {S K : Type}.
+Variable native : intrinsics S.
+Variable space : S.
+Variable length_primitive : PrimInt63.int -> PrimInt63.int -> PrimInt63.int.
+Variable apply : K -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> Native.program unit.
+Variable beginning stop : PrimInt63.int.
+Hypothesis callback_total : forall w callback physical offset count,
+  0 <= NativeWord.signed offset /\ 0 <= NativeWord.signed count /\
+  NativeWord.signed offset + NativeWord.signed count <= NativeWord.signed stop - NativeWord.signed beginning ->
+  NativeTotal.total foreign named (fun _ _ => True) (w,apply callback physical offset count).
+
+Definition piece_loop_post (_ : world) (answer : NativeSemantics.result guest_memory.result) :=
+  answer = Returned Memory_unit \/ exists error, answer = Raised error.
+
+Theorem bounded_piece_loop_is_total : forall callback position w,
+  0 <= NativeWord.signed beginning <= NativeWord.signed position ->
+  NativeWord.signed position <= NativeWord.signed stop ->
+  NativeTotal.total foreign named piece_loop_post
+    (w,Native.Loop (scalar_transition native length_primitive apply)
+      (Pieces space beginning stop position callback (fun _ => Done Memory_unit))).
+Proof.
+  intro callback.
+  refine (well_founded_induction_type
+    (well_founded_ltof _ (fun position : PrimInt63.int =>
+      Z.to_nat (NativeWord.signed stop - NativeWord.signed position)))
+    (fun position => forall w,
+      0 <= NativeWord.signed beginning <= NativeWord.signed position ->
+      NativeWord.signed position <= NativeWord.signed stop ->
+      NativeTotal.total foreign named piece_loop_post
+        (w,Native.Loop (scalar_transition native length_primitive apply)
+          (Pieces space beginning stop position callback (fun _ => Done Memory_unit)))) _).
+  intros position IH w Ordered Upper.
+  destruct (lt position stop) eqn:Active.
+  - pose proof (proj1 (CheckedWord.signed_lt_spec position stop) Active) as Before.
+    destruct (piece_window native space position stop) as [ending count] eqn:Window.
+    pose proof (piece_window_is_forward_and_bounded S native space position stop ending count ltac:(lia) Window)
+      as [Positive [End Enclosed]].
+    eapply NativeControl.total_loop_continue with
+      (next := Apply callback (xl native space position) (sub position beginning) count
+        (fun _ => Pieces space beginning stop ending callback (fun _ => Done Memory_unit))).
+    + cbn [scalar_transition traversal_step]. now rewrite Active,Window.
+    + eapply NativeControl.total_loop_step. cbn [scalar_transition].
+      eapply (NativeControl.total_bind (before_post:=fun _ _=>True)
+        (current:=(w,apply callback (xl native space position) (sub position beginning) count))).
+      * apply callback_total.
+        pose proof (CheckedWord.decode_bounds position) as PositionBound.
+        assert (NativeWord.signed (sub position beginning) =
+          NativeWord.signed position - NativeWord.signed beginning) as Offset.
+        { unfold sub. apply CheckedWord.decode_sub.
+          unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *. lia. }
+        rewrite Offset. repeat split; lia.
+      * intros final value _. destruct value. apply NativeTotal.return_is_total.
+        cbn [NativeControl.loop_resume]. apply (IH ending).
+        -- unfold ltof. apply Z2Nat.inj_lt; lia.
+        -- lia.
+        -- exact Enclosed.
+      * intros final error _. cbn. right. eexists. reflexivity.
+  - eapply NativeControl.total_loop_continue with (next := Done Memory_unit).
+    + cbn [scalar_transition traversal_step]. now rewrite Active.
+    + eapply NativeControl.total_loop_finish.
+      * reflexivity.
+      * left. reflexivity.
+Qed.
+End PieceLoop.
+
+Section PieceProgram.
+Variable foreign : forall A : Type, (unit -> A) -> world -> NativeSemantics.result A -> world -> Prop.
+Variable named : forall A B : Type, string -> string -> A -> world -> NativeSemantics.result B -> world -> Prop.
+Context {S K : Type}.
+Variable native : intrinsics S.
+Variable length_primitive : PrimInt63.int -> PrimInt63.int -> PrimInt63.int.
+Variable apply : K -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> Native.program unit.
+Variable address count : PrimInt63.int.
+Hypothesis callback_total : forall w callback physical offset size,
+  0 <= NativeWord.signed offset /\ 0 <= NativeWord.signed size /\
+  NativeWord.signed offset + NativeWord.signed size <= NativeWord.signed count ->
+  NativeTotal.total foreign named (fun _ _ => True) (w,apply callback physical offset size).
+
+Definition piece_program_post (_ : world) (answer : NativeSemantics.result unit) :=
+  answer = Returned tt \/ exists error, answer = Raised error.
+
+Theorem bounded_pieces_program_is_total :
+  CheckedArithmetic.span_valid (NativeWord.signed address) (NativeWord.signed count) ->
+  forall callback w, NativeTotal.total foreign named piece_program_post
+    (w,pieces_program native length_primitive apply address count callback).
+Proof.
+  intros [Start [Count End]] callback w.
+  assert (NativeWord.signed (add address count) = NativeWord.signed address + NativeWord.signed count) as Stop.
+  { unfold add. apply CheckedWord.decode_add.
+    unfold CheckedArithmetic.fits, CheckedArithmetic.minimum. lia. }
+  assert (NativeTotal.total foreign named piece_loop_post
+    (w,Native.Loop (scalar_transition native length_primitive apply)
+      (pieces_with native address count callback (fun _ => Done Memory_unit)))) as Loop.
+  { unfold pieces_with. destruct (current native tt) as [captured|] eqn:Captured.
+    - eapply bounded_piece_loop_is_total.
+      + intros final cb physical offset size [Offset [Size Bound]].
+        apply callback_total. repeat split; try assumption. rewrite Stop in Bound. lia.
+      + lia.
+      + rewrite Stop. lia.
+    - eapply NativeControl.total_loop_step. cbn [scalar_transition].
+      eapply (NativeControl.total_bind (before_post:=fun _ _=>True)
+        (current:=(w,apply callback address zero count))).
+      + apply callback_total. change (0 <= 0 /\ 0 <= NativeWord.signed count /\
+          0 + NativeWord.signed count <= NativeWord.signed count). repeat split; lia.
+      + intros final value _. destruct value. apply NativeTotal.return_is_total.
+        cbn [NativeControl.loop_resume]. eapply NativeControl.total_loop_finish.
+        * reflexivity.
+        * left. reflexivity.
+      + intros final error _. cbn. right. eexists. reflexivity. }
+  unfold pieces_program, Native.loop_then.
+  eapply (NativeControl.total_bind (before_post:=piece_loop_post)
+    (current:=(w,Native.Loop (scalar_transition native length_primitive apply)
+      (pieces_with native address count callback (fun _ => Done Memory_unit))))).
+  - exact Loop.
+  - intros final value ReturnedValue. unfold piece_loop_post in ReturnedValue.
+    destruct ReturnedValue as [Equal|[error Equal]].
+    + inversion Equal; subst value. cbn. apply NativeTotal.return_is_total. left. reflexivity.
+    + discriminate.
+  - intros final error _. right. eexists. reflexivity.
+Qed.
+End PieceProgram.
