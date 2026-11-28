@@ -1179,13 +1179,21 @@ Evidence with normally installed Soma `74c38b8a0b`:
   `build/guest-typed-records-targeted-exit.txt`.
 
 Five preexisting runtime products change and two canonical record modules are
-added; the native graph's compiled inventory now declares 1,155 units. The full
-build, isolated unpromoted image link, differential executables, disposable VM
-suites and fresh full audit are running under
-`build/guest-typed-records-full-validation.sh`. Their terminal result belongs in
-`build/guest-typed-records-full-exit.txt`; completion is not claimed while that
-job is live. `KYKEON_IMAGE` lets the offline runner select the isolated image
-without replacing the image used by the live calculator market.
+added; the native graph's compiled inventory declares 1,155 units. The first
+full native build passed. The isolated image/test phase then rejected the
+removed egress variant still named by a legacy host-test module list, before
+VM tests or the full audit ran. That test list is now native graph-owned:
+`test_native_schema` publishes the 526 current schema modules, and the host
+Dune test library reads `build-info/test_native_schema_modules.sexp` instead
+of the stale legacy file.
+
+The repaired full build, isolated unpromoted image link, differential
+executables, disposable VM suites and fresh full audit are running under
+`build/guest-typed-records-repaired-full-validation.sh`. Their terminal result
+belongs in `build/guest-typed-records-repaired-full-exit.txt`; completion is not
+claimed while that job is live. `KYKEON_IMAGE` lets the offline runner select
+the isolated image without replacing the image used by the live calculator
+market.
 
 Production policy coverage is now 54 invariants across 16 modules, plus the
 separate descriptor proof client. The remaining Guest function imports, other
