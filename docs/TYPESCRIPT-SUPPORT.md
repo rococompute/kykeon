@@ -88,4 +88,5 @@ KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
 The stage-only check produced the Node rootfs on Zucc. An empty sysroot
 correctly failed while resolving the dynamic loader, and an altered executable
 failed its SHA-256 check. The Node guest launch
-requires a built Kykeon image.
+requires a built Kykeon image. Use `--version-only` to isolate initial process
+startup from the runtime behavior probe.

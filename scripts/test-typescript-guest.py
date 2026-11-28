@@ -55,7 +55,7 @@ def prepare(toolchain, sysroot, run):
              f"{probe}=/home/agent/node-probe.mjs"],
             check=True, env={**os.environ, "TMPDIR": str(run)},
         )
-    return guest_path
+    return guest_path, spec["version"]
 
 
 def main():
@@ -63,18 +63,22 @@ def main():
     parser.add_argument("toolchain", type=Path)
     parser.add_argument("sysroot", type=Path, help="Linux ARM64 library sysroot")
     parser.add_argument("output_parent", type=Path)
-    parser.add_argument("--stage-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage-only", action="store_true")
+    mode.add_argument("--version-only", action="store_true")
     args = parser.parse_args()
     run = Path(tempfile.mkdtemp(prefix="typescript-guest.", dir=args.output_parent.resolve()))
     print(f"Guest experiment: {run}", flush=True)
-    node = prepare(args.toolchain.resolve(), args.sysroot.resolve(), run)
+    node, version = prepare(args.toolchain.resolve(), args.sysroot.resolve(), run)
     if args.stage_only:
         return 0
 
+    arguments = "--version" if args.version_only else "/home/agent/node-probe.mjs"
+    expected = f"v{version}" if args.version_only else "Node runtime probe passed"
     command = [
         str(HERE / "scripts/run.sh"), str(run / "rootfs.tar"),
         "--stdin-null", "--console=raw", "--timeout=20", "--cwd=/home/agent",
-        f"--cmd={node}\\ /home/agent/node-probe.mjs",
+        f"--cmd={node}\\ {arguments}",
     ]
     image = Path(os.environ.get("KYKEON_IMAGE", HERE / "unikernel/dist/agent.hvt"))
     image_id = digest(image)
@@ -90,7 +94,7 @@ def main():
             raise
     (run / "exit-status.txt").write_text(f"{status}\n")
     if status != 0 or not any(
-        line.strip() == b"Node runtime probe passed"
+        line.strip() == expected.encode()
         for line in (run / "console.log").read_bytes().splitlines()
     ):
         return 1
