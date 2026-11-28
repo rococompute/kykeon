@@ -534,3 +534,34 @@ properties and one invariant, with `PrimInt63.int` as its logical assumption.
 Only this proof-only Kykeon source imports `NativeSemantics`; no runtime root
 imports it or `NativeWord`. This targeted refresh is separate from the full
 387-root graph pass on `1d736748fb`, not a claim of another full pass.
+
+## Universal total-correctness interface
+
+Soma `9eba2db111` adds `Soma.NativeTotal` over the same actual small-step
+relation. Its `total` judgment requires accessibility of every successor and
+progress or a satisfied terminal postcondition at every reachable state. An
+unsupported operation cannot pass merely because it has no outgoing steps.
+The ranking theorem requires a preserved invariant, strict rank decrease on
+every transition and progress/postcondition coverage. Measures are proof
+objects, not runtime fuel or extra guest-input caps.
+
+The judgment excludes coinductive divergence, provides a finite result or
+exception execution, survives every execution prefix, and ensures every finite
+maximal execution satisfies its postcondition. Typed foreign-call rules cover
+every permitted return and exception and their resulting worlds. `entry_total`
+connects these properties to the actual `Native.Export`/`entry_runs` boundary.
+Negative proofs reject a spinning loop, an unsupported string-length operation
+and a permitted false result under a true-only specification.
+
+The native theory generator/install and all 24 new proof assumption checks
+pass; `build/native-total-assumptions.log` also records the 51 storage/control
+results, five checked-index results and the existing contract groups. The
+primitive inventory is unchanged from the storage extension. No logical axiom,
+gradual evidence or proof-irrelevance assumption was added.
+
+This is a stronger proof interface, not 82 completed loop proofs. Concrete
+production invariants, progress and measures must still be discharged; the
+descriptor client's current theorem remains an existential execution witness.
+Tables, general string/path/word operations, remaining callbacks, scopes,
+promises, implementation refinement and the other baseline requirements remain
+open. No production runtime behavior or running market was changed.
