@@ -463,16 +463,18 @@ requires the `descriptor_scan_proof` metadata node, publishing
 check the proof; its extracted main is excluded from the runtime module set.
 No runtime OCaml product or application was changed.
 
-This added proof dependency changes the graph hash, so its complete production
-refresh/audit is running separately from the completed ABI-only graph:
+This added proof dependency changes the graph hash. Its complete production
+refresh/audit subsequently finished successfully, separately from the ABI-only graph:
 `build/native-semantics-production-build.log`,
 `build/native-semantics-production-audit.log`, and terminal status in
-`build/native-semantics-production-exit.txt`. Expected extraction coverage is
-379 runtime-library roots plus one proof-only root and seven outer boot roots.
-A successful full audit of this newest graph is not claimed until that process
-finishes and its products/receipts are checked.
+`build/native-semantics-production-exit.txt` (exit 0).
+`build/native-semantics-production-validation.json` records 379 runtime-library
+roots, one proof-only root and seven outer boot roots in each pass. All 1,156
+runtime ML/Mli products and seven boot products remained unchanged, and all
+1,154 compiled-unit receipt links checked. That full pass used model
+`1d736748fb`; the later storage extension is checked separately below.
 
-Verification gap 2 remains open. Vectors/tables/buffers, string/path/word
+Verification gap 2 remains open. Tables, general string/path/word
 operations, multiargument/pure callbacks, borrowed scopes and promise/deferred
 scheduling still need semantic rules. Physical lifetime/GC, resource exhaustion
 and compiler/native implementation refinement are not proved by this abstract
@@ -480,3 +482,55 @@ heap. Unsupported operations are stuck, never silently pure. See Soma's
 `doc/native-semantics.md` for the precise boundary. Security specifications,
 word bounds, typed links, native laws, complete invariant coverage, EL0,
 runtime/TCB binding, the broker and the Pantheon requirements remain open.
+
+## Native storage semantics and signed-index conformance
+
+Soma `f853c4642e` extends the actual-syntax model with generic vectors, byte
+buffers and built-in faults. Array updates preserve header length, identities,
+other addresses and reference contents. Buffer append preserves aliases while
+earlier contents snapshots retain their value. Universal step/execution
+theorems preserve heap well-formedness, storage representation bounds and the
+backend profile, conditional on the corresponding explicit foreign laws.
+These are semantic invariants, not additional production-module coverage.
+
+The shared `NativeWord` layer guards the signed index before conversion to a
+logical natural and proves soundness, completeness, negative, past-end and
+empty cases. The 64-bit storage limits are actual OCaml representation bounds,
+not new application caps. This is initial infrastructure for gap 5; it does
+not prove syscall range checks, arithmetic refinement or allocator histories.
+
+Runtime checks found an observable native/bytecode distinction: native array
+bounds checks reuse their registered exception, while bytecode safe-array
+calls allocate a fresh exception. The world now records the backend and
+preserves that distinction. Empty vectors are canonical; nonempty arrays and
+ordinary payload faults receive fresh identities; `Not_found` is a singleton.
+Physical allocation failure, GC/lifetime observations and compiler/runtime
+refinement remain outside this abstract model.
+
+Evidence in `build/native-storage-assumptions.log` checks 51 semantic results
+and five checked-index results. Bit interpretation exposes the existing kernel
+primitives `PrimInt63.int`, `sub`, `ltb`, `eqb`, `land`, `lor`, `lsl` and `lsr`;
+their eight names are explicitly inventoried in the assumption fixture. No
+new arithmetic-specification axiom, admitted proof, gradual evidence or
+proof-irrelevance escape is used. This expanded kernel-primitive inventory is
+separate from the native source gate's logical-assumption classification.
+
+`build/native-storage-conformance.log` records successful checks of actual
+extracted storage entries under native and bytecode OCaml, including 162 signed
+index cases per backend, both signed extremes, generic aliases, unchanged
+lengths, byte buffers and exception identities. Actual runtime observations
+and object limits become kernel-checked Gallina computation obligations.
+The test client is test-only OCaml; Python emits those proof obligations,
+never production OCaml. `build/native-storage-descriptor-proof-test.log`
+records both the proof-client build/audit and rejection of a renamed required
+invariant without altering the previous products/receipts. Runtime products
+and application processes were not changed by this proof-library extension.
+
+After installing that storage model normally, the actual production
+`descriptor_scan_proof` target rebuilt and passed a fresh audit. Logs:
+`build/native-storage-production-proof-build.log` and
+`build/native-storage-production-proof-audit.log`. It still reports three
+properties and one invariant, with `PrimInt63.int` as its logical assumption.
+Only this proof-only Kykeon source imports `NativeSemantics`; no runtime root
+imports it or `NativeWord`. This targeted refresh is separate from the full
+387-root graph pass on `1d736748fb`, not a claim of another full pass.
