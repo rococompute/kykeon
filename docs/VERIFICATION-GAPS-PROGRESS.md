@@ -1112,13 +1112,20 @@ output and receipts deleted; its extraction root remains checked. The current
 library contains 1,155 runtime ML/MLI products and 1,153 compiled inventory
 units (the two catalog files are compile-time inputs).
 
-The repaired full production build has passed; its fresh audit is running:
+The repaired full production build and fresh audit both passed (exit 0), with
+all 387 roots checked independently in each pass:
 `build/guest-page-count-repaired-full-build.log`,
 `build/guest-page-count-repaired-full-audit.log` and terminal status in
 `build/guest-page-count-repaired-full-exit.txt`.
 `build/guest-page-count-runtime-approved.json` snapshots the 1,156 approved
-products before removing the obsolete variant. Full audit completion and
-receipt-link validation are not claimed while that process is live.
+products before removing the obsolete variant. The repaired snapshot
+`build/guest-page-count-runtime-repaired-approved.json` confirms all remaining
+1,155 products are byte-identical to that approved baseline.
+`build/guest-page-count-repaired-receipt-links.json` records a further check of
+2,460 library and eight boot receipts: configuration hashes, exact assembled
+bytes, whole-artifact hashes, verification links and inventory-to-unit receipt
+hashes all match. The boot inventory has seven units. This validates the
+checked source graph; the complete linked TCB receipt requirement remains open.
 
 The policy inventory now counts 53 invariants across 15 production Source
 policy modules. It remains far short of substantive all-module coverage.
