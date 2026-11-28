@@ -35,10 +35,16 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
   symbol definition earlier. The fixture linked at `0x10000000` and executed
   instructions from three locations in its declared memory, exiting 0.
   These fixtures exercise Solo5 directly.
-- The first Kykeon image build failed because the pre-existing Soma compiler
-  lacks the `project` command. The local `soma-build` switch has OCaml 4.14.2,
-  and `kykeon-host` has OCaml 5.5.2. The latter lacks the Linux HVT Mirage
-  toolchain.
+- The pre-existing Soma compiler lacked `project`. The published Soma
+  baseline was built with OCaml 4.14.2, and the Linux HVT tools were installed
+  in a separate OCaml 5.5.2 switch using the Mirage overlay and patched
+  Solo5. Mirage configured the HVT target successfully.
+- Two Kykeon builds using parallel Soma imports stopped when a newly compiled
+  library was missing from a worker's directory listing. Serial import
+  checking advanced beyond both failures. A targeted cold extraction of
+  `kernel_descriptor_readiness_root.soma` also passed with the
+  [Soma directory refresh patch](https://github.com/rococompute/soma/commit/3e804b266).
+  Full image generation and guest startup remain unverified.
 - The Linux offline launcher attaches a local datagram socket to the tender
   and discards guest Ethernet frames. It reached Solo5's `test_net.hvt` guest
   main with no TAP setup. The smoke ended at its watchdog because the test
@@ -55,6 +61,37 @@ timeout 8 tenders/hvt/solo5-hvt --mem=128 tests/test_hello/test_hello.hvt
 timeout 8 tenders/hvt/solo5-hvt --mem=128 tests/test_user_memory/test_user_memory.hvt
 timeout 8 tenders/hvt/solo5-hvt --mem=384 tests/test_user_memory_high/test_user_memory_high.hvt
 ```
+
+## Asahi image build notes
+
+Use the current Soma runtime and core, and an isolated Mirage switch with the
+patched Solo5. For a Soma Dune build, set `ROCQLIB` to
+`_build/install/default/lib/coq` under the Soma checkout. The image Makefile
+accepts `SOMA` and `KYKEON_SWITCH`. `SOMA_PROOF_JOBS=0` checks imports serially.
+Limit Dune concurrency with `DUNE_JOBS`.
+
+Mirage configuration produces `mirage/agent-hvt.opam`. For the isolated Linux
+switch, the default monorepo solver selected packages lacking Dune builds.
+Providing the local opam repository mirrors and explicit platform variables
+produced a 43-entry cross-build lock and fetched all 43 repositories. The
+repository order below selects the Dune ports, then the Rococompute overlay,
+then the standard package index.
+
+```sh
+opam_repository_root=$(opam var root)/repo
+repos="[file://$opam_repository_root/opam-overlays,file://$opam_repository_root/kykeon-ts-overlay,file://$opam_repository_root/default]"
+vars="[[opam-version,$(opam --version)],[os,linux],[arch,arm64],[os-family,fedora],[monorepo,opam-monorepo]]"
+opam exec --switch "$linux_switch" -- opam monorepo lock \
+  --require-cross-compile --build-only agent-hvt --ocaml-version 5.5.2 \
+  --opam-repositories="$repos" --add-global-opam-vars="$vars" \
+  -l "$run/agent-hvt.opam.locked"
+opam exec --switch "$linux_switch" -- opam monorepo pull \
+  -l "$run/agent-hvt.opam.locked" -r "$PWD"
+```
+
+Run those commands from the configured `unikernel` directory. On Zucc,
+`kykeon-ts-overlay` is the local mirror of the pinned Rococompute Mirage
+overlay. Keep build and staging directories off the small `/tmp` tmpfs.
 
 ## Host reference recipe
 
