@@ -98,3 +98,35 @@ Theorem descriptor_words_select_only_the_requested_field :
     object_word references flags position object Object_flags = flags object /\
     object_word references flags position object Object_position = position object.
 Proof. repeat split. Qed.
+
+(** First-free boundary in machine-word successor order. This invariant is
+    independent of integer no-wrap laws; the membership provider must still
+    implement the supplied lookup. These proof-only definitions are not part
+    of the runtime export. *)
+Fixpoint fd_scan_candidate (count : nat) (first : PrimInt63.int) : PrimInt63.int :=
+  match count with
+  | O => first
+  | S remaining => fd_scan_candidate remaining (PrimInt63.add first 1%uint63)
+  end.
+Definition fd_scan_busy_prefix (lookup : PrimInt63.int -> bool) first count :=
+  forall index, index < count -> lookup (fd_scan_candidate index first) = true.
+Definition fd_scan_free_boundary lookup first count :=
+  fd_scan_busy_prefix lookup first count /\ lookup (fd_scan_candidate count first) = false.
+Definition fd_scan_boundary {F O P S Flow A} lookup count
+    (action : @descriptor_action F O P S Flow A) :=
+  match action with
+  | Descriptor_scan first _ => fd_scan_free_boundary lookup first count
+  | _ => False
+  end.
+
+Theorem descriptor_scan_preserves_free_boundary : forall F O P S Flow A lookup first count
+    (next : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  fd_scan_boundary lookup (Datatypes.S count) (Descriptor_scan first next) ->
+  fd_scan_boundary lookup count (reply_member (scan_step first next) (lookup first)).
+Proof.
+  intros F O P S Flow A lookup first count next [Busy Free].
+  assert (lookup first = true) as Present by (exact (Busy 0 (PeanoNat.Nat.lt_0_succ count))).
+  cbn [scan_step reply_member]. rewrite Present. split.
+  - intros index Bound. exact (Busy (Datatypes.S index) (proj1 (PeanoNat.Nat.succ_lt_mono _ _) Bound)).
+  - exact Free.
+Qed.

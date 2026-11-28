@@ -395,5 +395,5 @@ Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@clo
   @allocate_fd,@install_fd,@open_fd_object,@close_fd_object,@close_fd,@filter_fd).
 
 Verification Properties "clear_cloexec_keeps_entry; close_removes_before_object_release; close_updates_refs_first; empty_range_has_no_effect; ioctl_cloexec_precedes_kind_lookup; missing_close_has_no_mutation; missing_control_has_no_mutation; missing_dup_has_no_mutation; missing_ioctl_has_no_mutation; missing_seek_has_no_mutation; native_descriptor_close_at_provider_boundary; native_descriptor_scan_continues; open_reads_kind_first; same_descriptor_dup_rejected; scan_busy_slot_increments; scan_empty_slot_finishes; socket_final_close_clears_flow_before_queueing; terminal_resize_keeps_read_order; unknown_other_ioctl_rejected; unknown_terminal_ioctl_rejected"
-  Invariants ""
+  Invariants "descriptor_scan_preserves_free_boundary"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

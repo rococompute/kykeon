@@ -60,4 +60,61 @@ Theorem allocate_fd_has_first_free_execution : forall first count,
   free_boundary (member ops) first count -> forall w,
   entry_runs foreign named w (allocate_fd ops first) w (Returned (candidate count first)).
 Proof. intros first count Hboundary w. now apply scan_has_first_free_execution. Qed.
+
+Lemma scan_membership_total A post first (next : PrimInt63.int -> @descriptor_action F O P S Flow A) w :
+  total foreign named post (w, Native.Loop (execute_step ops)
+    (if member ops first then Descriptor_scan (PrimInt63.add first 1%uint63) next else next first)) ->
+  total foreign named post (w, Native.Loop (execute_step ops) (scan_step first next)).
+Proof.
+  intro Continue. apply total_loop_step.
+  cbn [scan_step execute_step advance]. apply total_invoke.
+  - exists (Returned (member ops first)), w. exact (proj1 (Hsnapshot first w)).
+  - intros final value Call.
+    destruct (proj2 (Hsnapshot first w) (Returned value) final Call) as [Equal World].
+    inversion Equal; subst. apply return_is_total. exact Continue.
+  - intros final error Call.
+    destruct (proj2 (Hsnapshot first w) (Raised error) final Call) as [Equal _]. discriminate.
+Qed.
+
+Theorem scan_total_correctness : forall first count,
+  free_boundary (member ops) first count -> forall w,
+  total foreign named (fun final answer => final = w /\ answer = Returned (candidate count first))
+    (w, Native.Loop (execute_step ops) (Descriptor_scan first (fun value => Descriptor_done value))).
+Proof.
+  intros first count. revert first. induction count as [|count IH]; intros first Boundary w.
+  - destruct Boundary as [_ Free]. cbn in Free.
+    eapply total_loop_continue; [reflexivity|]. apply scan_membership_total.
+    rewrite Free. eapply total_loop_finish; [reflexivity|]. auto.
+  - pose proof (scan_free_boundary_is_preserved _ _ _ Boundary) as Next.
+    destruct Boundary as [Busy _].
+    destruct (scan_busy_prefix_advances _ _ _ Busy) as [First _].
+    eapply total_loop_continue; [reflexivity|]. apply scan_membership_total.
+    rewrite First. exact (IH _ Next w).
+Qed.
+
+Theorem allocate_fd_total_correctness : forall first count,
+  free_boundary (member ops) first count -> forall w,
+  entry_total foreign named (fun final answer => final = w /\ answer = Returned (candidate count first))
+    (allocate_fd ops first) w.
+Proof. intros first count Boundary w. now apply scan_total_correctness. Qed.
+
+Theorem allocate_fd_every_execution : forall first count,
+  free_boundary (member ops) first count -> forall w final answer,
+  entry_runs foreign named w (allocate_fd ops first) final answer ->
+  final = w /\ answer = Returned (candidate count first).
+Proof.
+  intros first count Boundary w final answer Run.
+  eapply total_entry_runs_satisfy with
+    (post := fun final answer => final = w /\ answer = Returned (candidate count first)); [|exact Run].
+  exact (allocate_fd_total_correctness first count Boundary w).
+Qed.
+
+Theorem allocate_fd_cannot_diverge : forall first count,
+  free_boundary (member ops) first count -> forall w,
+  ~ diverges foreign named w
+    (Native.Loop (execute_step ops) (Descriptor_scan first (fun value => Descriptor_done value))).
+Proof.
+  intros first count Boundary w.
+  eapply (total_excludes_divergence (scan_total_correctness first count Boundary w)).
+Qed.
 End Scan.

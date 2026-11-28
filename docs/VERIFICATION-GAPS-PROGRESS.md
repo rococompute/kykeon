@@ -561,7 +561,62 @@ gradual evidence or proof-irrelevance assumption was added.
 
 This is a stronger proof interface, not 82 completed loop proofs. Concrete
 production invariants, progress and measures must still be discharged; the
-descriptor client's current theorem remains an existential execution witness.
+descriptor client at that stage remained an existential execution witness;
+the stronger client is recorded below.
 Tables, general string/path/word operations, remaining callbacks, scopes,
 promises, implementation refinement and the other baseline requirements remain
 open. No production runtime behavior or running market was changed.
+
+## Universal descriptor scan and required production invariant
+
+Soma `13605cc16c` adds eight checked compositional results in `NativeControl`.
+Sequencing preserves all intermediate worlds and exception outcomes; primitive
+calls require progress and contracts for every permitted return/exception;
+loop unfolding covers every actual successor. Typed elimination views avoid
+injecting existential type indices or assuming proof irrelevance. The normal
+native theory generator/install succeeds, and
+`build/native-control-assumptions.log` checks all eight results alongside the
+51 semantic, five word and 24 universal-total results and existing groups.
+The kernel-primitive inventory is unchanged; no logical axiom was added.
+
+The actual `allocate_fd` proof now establishes **universal total correctness**
+under the already explicit exact, total, stable membership snapshot and a
+finite busy prefix ending at a free candidate. Induction on the prefix length
+provides well-founded descent. Every allowed execution returns that candidate
+in machine-word successor order and leaves the world unchanged; execution
+cannot diverge. This covers the scan entry of the production `Native.Loop`,
+not every branch of the descriptor executor or the remaining loop sites.
+The earlier existential witnesses keep their distinct names/classification.
+
+`kernel_descriptor` now requires the quantified invariant
+`descriptor_scan_preserves_free_boundary`. Its actual busy-slot decision and
+membership reply preserve the same first-free boundary after advancing. The
+proof client reuses that production module's proof-only boundary definitions.
+This adds a required invariant to a production module; the proof client's
+separate invariant is not counted as another production-module invariant.
+The descriptor module's existing trace equations remain properties, not
+invariants.
+
+`build/native-descriptor-total-test.log` records four successful cases through
+the actual native build graph: normal build/fresh audit; rejecting a validly
+renamed proof-client invariant; rejecting a validly renamed universal
+total-correctness property; and rejecting a validly renamed production
+descriptor invariant. Previous final products and proof receipts survive
+each rejection unchanged. The descriptor ML/Mli are byte-identical to the
+published runtime products. The proof-only receipt now requires seven
+properties and one invariant.
+
+After installing the committed control library normally, the production build
+and fresh audit of the descriptor ML/Mli and proof metadata targets also pass:
+`build/native-descriptor-total-production-build.log`,
+`build/native-descriptor-total-production-audit.log` and
+`build/native-descriptor-total-validation.json`. All 641 tracked runtime
+ML/Mli files in that snapshot remain unchanged. These are targeted checks of
+the changed roots, not another complete 387-root production-graph audit.
+
+These results do not prove existence of a free slot, numeric lowest-fd
+minimality without wrapping, or that the actual mutable table implements the
+snapshot law. Those native-provider and arithmetic obligations remain open.
+They also do not establish the other security specifications, complete Native
+semantics, all-module invariant coverage, typed links, EL0, full runtime/TCB
+binding, Soma broker/inbox work or Pantheon requirements from the baseline.

@@ -3,19 +3,13 @@
     The snapshot contract below remains an explicit premise: coupling it to
     the native fd table and proving no-wrap numeric minimality remain open. *)
 From Corelib Require Import PrimInt63.
-From Soma Require Import Native NativeSemantics.
+From Soma Require Import Native NativeSemantics NativeTotal NativeControl.
 From Stdlib Require Import Arith.PeanoNat Lia Strings.String.
 Import kernel_descriptor.
 
-Fixpoint candidate (count : nat) (first : PrimInt63.int) : PrimInt63.int :=
-  match count with
-  | O => first
-  | S remaining => candidate remaining (PrimInt63.add first 1%uint63)
-  end.
-Definition busy_prefix (lookup : PrimInt63.int -> bool) first count :=
-  forall index, index < count -> lookup (candidate index first) = true.
-Definition free_boundary lookup first count :=
-  busy_prefix lookup first count /\ lookup (candidate count first) = false.
+Definition candidate := fd_scan_candidate.
+Definition busy_prefix := fd_scan_busy_prefix.
+Definition free_boundary := fd_scan_free_boundary.
 Definition membership_snapshot {F O P S Flow} (ops : @effects F O P S Flow)
     (foreign : forall A : Type, (unit -> A) -> world -> result A -> world -> Prop) :=
   forall number w,
@@ -24,6 +18,6 @@ Definition membership_snapshot {F O P S Flow} (ops : @effects F O P S Flow)
       answer = Returned (member ops number) /\ w' = w).
 Definition main := tt.
 
-Verification Properties "scan_busy_prefix_advances; scan_has_first_free_execution; allocate_fd_has_first_free_execution"
+Verification Properties "scan_busy_prefix_advances; scan_has_first_free_execution; allocate_fd_has_first_free_execution; scan_total_correctness; allocate_fd_total_correctness; allocate_fd_every_execution; allocate_fd_cannot_diverge"
   Invariants "scan_free_boundary_is_preserved"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
