@@ -6,7 +6,7 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
 
 | Capability | Linux ARM64 reference | Kykeon guest |
 | --- | --- | --- |
-| Node 26.13.1 runtime | Async files, symlinks, timers, randomness, worker thread, child exit/output and Wasm probe | Pending |
+| Node 26.13.1 runtime | Async files, symlinks, timers, randomness, worker thread, child exit/output and Wasm probe | Same probe passed on Asahi HVT |
 | npm 11.20.0 and package scripts | Offline locked install, typecheck, build and test | Pending |
 | TypeScript 6.0.3 JavaScript compiler | Typecheck, JS and declaration emission, type error with no output | Pending |
 | TypeScript 7.0.2 native compiler | Same calculator checks via npm launcher and Linux ARM64 platform executable | Pending |
@@ -44,8 +44,9 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
   checking advanced beyond both failures. A targeted cold extraction of
   `kernel_descriptor_readiness_root.soma` also passed with the
   [Soma directory refresh patch](https://github.com/rococompute/soma/commit/3e804b266).
-  The bounded full build reached 340 checked extractions and timed out before
-  linking the image. Full Kykeon boot and Node startup remain unverified.
+  A subsequent tmpfs build completed Soma generation. After declaring the
+  `re` package in the image manifest, the refreshed 44-entry dependency
+  lock linked the HVT image on Asahi.
 - The Linux offline launcher attaches a local datagram socket to the tender
   and discards guest Ethernet frames. It reached Solo5's `test_net.hvt` guest
   main with no TAP setup. The smoke ended at its watchdog because the test
@@ -128,8 +129,9 @@ KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
 
 The stage-only check produced the Node rootfs on Zucc. An empty sysroot
 correctly failed while resolving the dynamic loader, and an altered executable
-failed its SHA-256 check. The Node guest launch
-requires a built Kykeon image. Use `--version-only` to isolate initial process
+failed its SHA-256 check. The linked Asahi image ran `node --version` and the Node behavior probe
+successfully. The Linux runner supplies a documentation-range address with no
+gateway so Mirage can start on the offline tender without DHCP. Use `--version-only` to isolate initial process
 startup from the runtime behavior probe.
 
 ## Next.js acceptance fixture
@@ -174,3 +176,9 @@ KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
 Use `--stage-only` with `--next-cache` to validate assembly without an image.
 On the ARM64 host this produced a 499 MiB rootfs with the source and native
 SWC module. The Linux launch uses the existing offline attachment.
+
+The first Asahi HVT Next.js run loaded the staged rootfs and began executing
+the real Next.js build. The tender terminated on a KVM translation fault
+at guest PC `0xbf17e714`, before a completed build or HTTP response. A
+bounded syscall trace reproduced the same PC. The unmodified Node probe
+passed on the same image and tender.

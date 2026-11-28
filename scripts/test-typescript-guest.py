@@ -9,6 +9,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from linux_payload import elf_info, runtime_libraries
@@ -116,6 +117,10 @@ def main():
         "--stdin-null", "--console=raw", f"--timeout={guest_timeout}", f"--cwd={cwd}",
         f"--cmd={guest_command}",
     ]
+    if sys.platform == "linux":
+        # The offline tender has no DHCP server. Use a documentation address
+        # with no gateway so Mirage can start without waiting for a lease.
+        command.extend(["--ipv4=192.0.2.1/32", "--ipv4-only=true"])
     image = Path(os.environ.get("KYKEON_IMAGE", HERE / "unikernel/dist/agent.hvt"))
     image_id = digest(image)
     (run / "command.txt").write_text(f"image sha256 {image_id}\n{shlex.join(command)}\n")
