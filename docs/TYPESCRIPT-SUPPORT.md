@@ -66,3 +66,20 @@ timeout 60 scripts/test-typescript-reference.sh "$run/toolchain" "$run"
 The [manifest](../scripts/typescript-toolchain.json) pins the distribution
 archives and records their direct ELF dependencies. Guest packaging still needs
 a pinned transitive libc and library closure and a versioned staging path.
+
+## Standalone Node guest experiment
+
+Use the [guest probe](../scripts/test-typescript-guest.py) with a Linux ARM64
+sysroot. It reuses the ELF dependency resolver, records the exact files in the
+rootfs, and checks the probe's success marker under a host watchdog. On Asahi
+the local system root can serve as the sysroot for this experiment.
+
+```sh
+scripts/test-typescript-guest.py "$run/toolchain" / "$run" --stage-only
+KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
+  scripts/test-typescript-guest.py "$run/toolchain" / "$run"
+```
+
+The stage-only check produced the Node rootfs on Zucc. An empty sysroot
+correctly failed while resolving the dynamic loader. The Node guest launch
+requires a built Kykeon image.

@@ -8,6 +8,7 @@
     "sha256": "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd",
     "archiveRoot": "node-v26.13.1-linux-arm64",
     "entrypoint": "bin/node",
+    "entrypointSha256": "de21e5b6e081aa16f86413aeba8c77fac44670cb6fe2748cc7c00329e6e6aa3a",
     "npmEntrypoint": "lib/node_modules/npm/bin/npm-cli.js",
     "license": "LICENSE",
     "glibcMinimum": "2.28",
