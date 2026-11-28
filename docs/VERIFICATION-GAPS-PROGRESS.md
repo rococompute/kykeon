@@ -1516,7 +1516,25 @@ conditional bounds do not silently certify malformed files. Current production
 coverage is 64 required invariants across 17 modules, plus the separate
 descriptor proof-client invariant.
 
-A complete default build and fresh audit of the integrated proof-only changes
-are running in `build/elf-header-full-build.log` and
-`build/elf-header-full-audit.log`, with separately captured exit-code files.
-Final receipt links and the all-runtime-byte comparison remain to be checked.
+The complete default build and fresh audit each passed all 387 roots, with
+observed exit 0 captured separately in `build/elf-header-full-build-exit.txt`
+and `build/elf-header-full-audit-exit.txt`. Logs are in
+`build/elf-header-full-build.log` and `build/elf-header-full-audit.log`.
+`build/elf-header-full-receipt-links.json` validates 2,469 library and eight boot
+receipts, their artifact/assembly/verification/inventory links, 1,155 runtime
+units and 526 host-test schema units. All 1,157 runtime products remain
+byte-identical to the validated baseline. All eight prior ELF and 27 prior
+lifecycle property/invariant fingerprints are unchanged; the previously
+reviewed stronger Guest Native-totality fingerprint remains the sole explained
+Guest contract change. The installed image retains SHA-256
+`601c09e9a355d72f23c908739b0b4882ad217b8010856e83ceba794d41413d26`.
+
+The existing Dune ELF header and lifecycle-root suites also build and pass on
+native and bytecode OCaml. `build/nonbreaking-existing-host-results.log` records
+3,515 original-OCaml ELF comparisons per backend, including effects, promises,
+cancellation and exact faults, plus lifecycle initialization, generic aliases,
+physical equality, context/lifetime and allocation checks. The new test modules
+do not disturb the existing host-test module inventory. No compatibility
+failure requiring a revert was found. No image installation or restart was
+performed; mapping runtime policy corrections remain deferred under the
+current compatibility constraint.
