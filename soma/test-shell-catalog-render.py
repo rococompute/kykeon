@@ -5,9 +5,8 @@ Publication belongs to Soma's native graph. These tests parse observations
 without rendering or modifying production OCaml.
 """
 from pathlib import Path
-import copy
 import hashlib
-import json
+import tomllib
 import re
 import shlex
 import tempfile
@@ -87,67 +86,85 @@ def declarations(product: str) -> dict[str, list[str]]:
         result[name] = static_names(match.group("expression"))
     return result
 
+NATIVE = Path('unikernel/lx/.extract/extract_shell_catalog')
+
+
+def inventory(root):
+    rows = [(line.split(' ', 1)) for line in (root / NATIVE / '.soma-ocaml-files').read_text().splitlines()]
+    if (any(len(row) != 2 or Path(row[0]).name != row[0] or
+            re.fullmatch('[0-9a-f]{64}', row[1]) is None for row in rows)
+            or len({row[0] for row in rows}) != len(rows)):
+        raise CatalogError('malformed native compiler product inventory')
+    return dict(rows)
+
+
+def native_product(root, name, products):
+    if Path(name).name != name or digest((root / NATIVE / name).read_bytes()) != products[name]:
+        raise CatalogError('catalog native compiler artifact differs: ' + name)
+    return (root / NATIVE / name).read_bytes()
+
+
 def audited_declarations(root: Path = ROOT) -> dict[str, str]:
+    """Read observations from native compiler evidence, never the Python driver."""
     try:
-        manifest = json.loads((root / "build/soma-shell_catalog.json").read_text())
-        source_paths = [root / "soma/shell_catalog.soma", root / "soma/shell_catalog.exp"]
+        native = root / NATIVE
+        products = inventory(root)
+        receipt = tomllib.loads((native / 'verification.toml').read_text())
+        source_paths = [root / 'soma/shell_catalog.soma', root / 'soma/shell_catalog.exp']
         expected_sources = {path.name: digest(path.read_bytes()) for path in source_paths}
-        if manifest["source"] != expected_sources or manifest["assumptions"] != []:
-            raise CatalogError("catalog Source/contracts or assumptions do not match extraction audit")
+        extension = root / 'soma/shell_catalog.ext'
+        expected_sources[extension.name] = digest(extension.read_bytes()) if extension.exists() else 'absent'
+        if (receipt['module'] != 'shell_catalog' or receipt['source-sha256'] != expected_sources['shell_catalog.soma'] or receipt['trusted'] != [] or receipt['used-assumptions'] != []
+                or {row['file']: row['sha256'] for row in receipt['inputs']} != expected_sources):
+            raise CatalogError('catalog source or assumptions differ from native verification')
         properties = set(re.findall(r'^Theorem ([A-Za-z_][A-Za-z0-9_]*)\b', source_paths[1].read_text(), re.M))
-        if not properties or set(manifest["properties"]) != properties:
-            raise CatalogError("catalog contracts do not match extraction audit")
-        for name in ("shell_catalog.ml", "shell_catalog.mli"):
-            data = (root / "unikernel/lx" / name).read_bytes()
-            if digest(data) != manifest["products"][name]:
-                raise CatalogError("catalog compiler product does not match extraction audit: " + name)
-        actual = declarations((root / "unikernel/lx/shell_catalog.ml").read_text())
+        if (not properties or {row['name'] for row in receipt['properties']} != properties
+                or receipt['property-count'] != len(properties) or receipt['invariant-count'] != 0):
+            raise CatalogError('catalog contracts differ from native verification')
+        definitions = {row['name']: row for row in receipt['definitions']}
+        for suffix in ('ml', 'mli'):
+            if (root / 'unikernel/lx' / ('shell_catalog.' + suffix)).read_bytes() != native_product(root, 'prog.' + suffix, products):
+                raise CatalogError('catalog publication differs from whole compiler program')
+        actual = declarations((root / 'unikernel/lx/shell_catalog.ml').read_text())
         for name in NAMES:
             if actual[name] != source_names(source_paths[0].read_text(), name):
-                raise CatalogError("extracted catalog disagrees with its direct Source definition: " + name)
-        path = root / "unikernel/lx/shell_catalog_native_literal_declarations.manifest"
-        if digest(path.read_bytes()) != manifest["products"][path.name]:
-            raise CatalogError("catalog declaration manifest differs from extraction audit")
-        lines = path.read_text().splitlines()
-        if lines[0] != "soma-native-literal-declarations-v1":
-            raise CatalogError("unknown catalog declaration manifest")
+                raise CatalogError('extracted catalog disagrees with its direct Source definition: ' + name)
+        lines = native_product(root, 'native_literal_declarations.manifest', products).decode().splitlines()
+        if lines[0] != 'soma-native-literal-declarations-v1':
+            raise CatalogError('unknown catalog declaration manifest')
         rows = [shlex.split(line) for line in lines[1:]]
-        if [(row[3], row[4]) for row in rows] != [("shell_catalog." + name, name) for name in NAMES]:
-            raise CatalogError("catalog declaration inventory differs")
-        abi_path = root / "unikernel/lx/shell_catalog_native_abi.manifest"
-        if digest(abi_path.read_bytes()) != manifest["products"][abi_path.name]:
-            raise CatalogError("catalog ABI differs from extraction audit")
-        abi = [shlex.split(line) for line in abi_path.read_text().splitlines()[1:]]
+        if [(row[3], row[4]) for row in rows] != [('shell_catalog.' + name, name) for name in NAMES]:
+            raise CatalogError('catalog declaration inventory differs')
+        abi = [shlex.split(line) for line in native_product(root, 'native_abi.manifest', products).decode().splitlines()[1:]]
         values = {}
         for owner, source, source_hash, symbol, name, filename, product_hash, signature_hash, ml, mli, identity_hash, contract in rows:
-            if manifest['literal_declarations'][symbol] != {'owner': owner, 'contract': contract, 'name': name, 'artifact': filename}:
-                raise CatalogError("catalog declaration checked owner contract differs")
-            if (owner, source, source_hash) != ("shell_catalog.main", "shell_catalog.soma", expected_sources["shell_catalog.soma"]):
-                raise CatalogError("catalog declaration Source differs")
-            if not re.fullmatch(r"soma_literal_[0-9a-f]{64}\.declaration", filename):
-                raise CatalogError("invalid catalog declaration filename")
-            identity = "\n".join(("native-literal-declaration-v1", "shell_catalog", symbol))
-            if digest(identity.encode()) != identity_hash or not any(row[:3] == [owner, "shell_catalog", source_hash] and row[3].replace("\\n", "\n") == identity for row in abi):
-                raise CatalogError("catalog declaration ABI identity differs")
-            if (manifest["products"]["shell_catalog.ml"], manifest["products"]["shell_catalog.mli"]) != (ml, mli):
-                raise CatalogError("catalog declaration compiler input differs")
-            for suffix, expected in (("", product_hash), ("-interface", signature_hash)):
-                data = (root / "unikernel/lx" / (filename + suffix)).read_bytes()
-                if digest(data) != expected or expected != manifest["products"][filename + suffix]:
-                    raise CatalogError("catalog declaration artifact differs")
-            declaration = (root / "unikernel/lx" / filename).read_text()
-            match = re.fullmatch(r"let " + name + r" =\n(?P<expression>.*)\n", declaration, re.S)
-            signature = (root / "unikernel/lx" / (filename + "-interface")).read_text()
-            if match is None or re.fullmatch(r"val " + name + r" : string list\n", signature) is None:
-                raise CatalogError("catalog declaration shape differs")
-            if static_names(match.group("expression")) != actual[name] or actual[name] != source_names(source_paths[0].read_text(), name):
-                raise CatalogError("extracted catalog disagrees with its direct Source definition: " + name)
+            if contract != definitions[owner]['contract']:
+                raise CatalogError('catalog declaration checked owner contract differs')
+            if (owner, source, source_hash) != ('shell_catalog.main', 'shell_catalog.soma', expected_sources['shell_catalog.soma']):
+                raise CatalogError('catalog declaration Source differs')
+            if not re.fullmatch(r'soma_literal_[0-9a-f]{64}\.declaration', filename):
+                raise CatalogError('invalid catalog declaration filename')
+            identity = '\n'.join(('native-literal-declaration-v1', 'shell_catalog', symbol))
+            if digest(identity.encode()) != identity_hash or not any(row[:3] == [owner, 'shell_catalog', source_hash] and row[3].replace('\\n', '\n') == identity for row in abi):
+                raise CatalogError('catalog declaration ABI identity differs')
+            if (products['prog.ml'], products['prog.mli']) != (ml, mli):
+                raise CatalogError('catalog declaration compiler input differs')
+            for suffix, expected in (('', product_hash), ('-interface', signature_hash)):
+                if digest(native_product(root, filename + suffix, products)) != expected:
+                    raise CatalogError('catalog declaration artifact differs')
+            declaration = (native / filename).read_text()
+            match = re.fullmatch(r'let ' + name + r' =\n(?P<expression>.*)\n', declaration, re.S)
+            signature = (native / (filename + '-interface')).read_text()
+            if match is None or re.fullmatch(r'val ' + name + r' : string list\n', signature) is None:
+                raise CatalogError('catalog declaration shape differs')
+            if static_names(match.group('expression')) != actual[name]:
+                raise CatalogError('extracted catalog disagrees with its direct Source definition: ' + name)
             values[name] = declaration
         return values
     except CatalogError:
         raise
     except (OSError, KeyError, TypeError, ValueError, IndexError) as error:
-        raise CatalogError("missing or malformed catalog extraction audit: " + str(error)) from error
+        raise CatalogError('missing or malformed native catalog evidence: ' + str(error)) from error
 
 def rendered(shell, values):
     try:
@@ -166,12 +183,18 @@ def rendered(shell, values):
 
 
 def audited_paths():
-    receipt = json.loads((ROOT / 'build/soma-shell_catalog.json').read_text())
-    products = ['shell_catalog.ml', 'shell_catalog.mli',
-                'shell_catalog_native_literal_declarations.manifest', 'shell_catalog_native_abi.manifest']
-    products += [name for name in receipt['products'] if '.declaration' in name]
-    return ['soma/shell_catalog.soma', 'soma/shell_catalog.exp'] + [
-        'unikernel/lx/' + name for name in products] + ['build/soma-shell_catalog.json']
+    products = ['prog.ml', 'prog.mli', 'native_literal_declarations.manifest', 'native_abi.manifest']
+    products += [name for name in inventory(ROOT) if '.declaration' in name]
+    return ['soma/shell_catalog.soma', 'soma/shell_catalog.exp',
+            'unikernel/lx/shell_catalog.ml', 'unikernel/lx/shell_catalog.mli'] + [
+        str(NATIVE / name) for name in [*products, '.soma-ocaml-files', 'verification.toml']]
+
+
+def rehash(root, name):
+    file = root / NATIVE / '.soma-ocaml-files'
+    products = inventory(root)
+    products[name] = digest((root / NATIVE / name).read_bytes())
+    file.write_text(''.join(name + ' ' + value + '\n' for name, value in products.items()))
 
 def copy_audit(root):
     for relative in audited_paths():
@@ -179,8 +202,8 @@ def copy_audit(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes((ROOT / relative).read_bytes())
 
-class RendererTests(unittest.TestCase):
-    def test_actual_product_renders_idempotently_without_touching_other_regions(self):
+class CatalogTests(unittest.TestCase):
+    def test_actual_product_matches_ordered_whole_declarations(self):
         shell = (ROOT / "unikernel/lx/shell.ml").read_text()
         values = audited_declarations()
         self.assertEqual(rendered(shell, values), shell)
@@ -227,13 +250,14 @@ class RendererTests(unittest.TestCase):
                     audited_declarations(root)
                 path.write_bytes(original)
             path = root / paths[-1]
-            original = json.loads(path.read_text())
-            for key, value in [('assumptions', ['unexpected']), ('properties', {}),
-                               ('source', {}), ('products', {})]:
-                bad = copy.deepcopy(original)
-                bad[key] = value
-                path.write_text(json.dumps(bad))
-                with self.subTest(key=key), self.assertRaises(CatalogError):
+            original = path.read_text()
+            for before, after in [('used-assumptions = []', 'used-assumptions = ["unexpected"]'),
+                                  ('[[properties]]', '[[ignored]]'),
+                                  ('[[inputs]]', '[[ignored]]'),
+                                  ('[[definitions]]', '[[ignored]]')]:
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after))
+                with self.subTest(section=before), self.assertRaises(CatalogError):
                     audited_declarations(root)
             path.write_text('{broken')
             with self.assertRaises(CatalogError):
@@ -245,10 +269,9 @@ class RendererTests(unittest.TestCase):
             copy_audit(root)
             path = root / 'unikernel/lx/shell_catalog.ml'
             path.write_text(path.read_text().replace('"sh" ::', '"unexpected" ::', 1))
-            manifest = root / 'build/soma-shell_catalog.json'
-            data = json.loads(manifest.read_text())
-            data['products']['shell_catalog.ml'] = digest(path.read_bytes())
-            manifest.write_text(json.dumps(data))
+            native = root / NATIVE / 'prog.ml'
+            native.write_bytes(path.read_bytes())
+            rehash(root, 'prog.ml')
             with self.assertRaisesRegex(CatalogError, 'disagrees'):
                 audited_declarations(root)
 
@@ -257,15 +280,13 @@ class RendererTests(unittest.TestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 copy_audit(root)
-                receipt_path = root / 'build/soma-shell_catalog.json'
-                receipt = json.loads(receipt_path.read_text())
-                metadata = root / 'unikernel/lx/shell_catalog_native_literal_declarations.manifest'
+                metadata = root / NATIVE / 'native_literal_declarations.manifest'
                 lines = metadata.read_text().splitlines()
                 rows = [shlex.split(line) for line in lines[1:]]
                 row = rows[0]
                 if case in ['value', 'extra_code', 'name', 'signature']:
                     suffix, index = ('-interface', 7) if case == 'signature' else ('', 6)
-                    path = root / 'unikernel/lx' / (row[5] + suffix)
+                    path = root / NATIVE / (row[5] + suffix)
                     text = path.read_text()
                     if case == 'value': text = text.replace('"sh" ::', '"unexpected" ::', 1)
                     elif case == 'extra_code': text += 'let sneaky = failwith "side effect"\n'
@@ -273,7 +294,7 @@ class RendererTests(unittest.TestCase):
                     else: text = text.replace('string list', 'bool list')
                     path.write_text(text)
                     row[index] = digest(path.read_bytes())
-                    receipt['products'][path.name] = row[index]
+                    rehash(root, path.name)
                 elif case == 'input': row[8] = '0' * 64
                 elif case == 'identity': row[10] = '0' * 64
                 elif case == 'contract': row[11] = '0' * 64
@@ -281,8 +302,7 @@ class RendererTests(unittest.TestCase):
                 elif case == 'inventory': rows.reverse()
                 metadata.write_text(lines[0] + '\n' + '\n'.join(' '.join(shlex.quote(value) for value in item) for item in rows) + '\n')
                 if case == 'malformed': metadata.write_text('soma-native-literal-declarations-v1\n"unclosed\n')
-                receipt['products'][metadata.name] = digest(metadata.read_bytes())
-                receipt_path.write_text(json.dumps(receipt))
+                rehash(root, metadata.name)
                 with self.assertRaises(CatalogError):
                     audited_declarations(root)
 

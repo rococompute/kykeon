@@ -1,82 +1,51 @@
 #!/usr/bin/env python3
-"""Reject actual catalog extraction with incomplete or corrupted publications."""
-import hashlib
-import importlib.util
+"""Actual native publication rejects missing catalog declarations without repair.
+
+Metadata corruption and declaration semantics are covered by the read-only
+catalog regression. This exercises the real build boundary, without the
+retired Python generator's publication tables or wrapper compiler.
+"""
 import os
 from pathlib import Path
+import shlex
+import shutil
+import subprocess
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('generation', ROOT / 'soma/generate-allocator.py')
-generation = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generation)
+configured = os.environ.get('SOMA', str(ROOT.parent / 'soma/_build/install/default/bin/soma'))
+compiler = shutil.which(configured) or configured
+config = (ROOT / 'kykeon.build.toml').read_text()
+plan = tomllib.loads(config)['build']
+metadata = ROOT / 'unikernel/lx/.extract/extract_shell_catalog/native_literal_declarations.manifest'
+artifact = next(row[5] for line in metadata.read_text().splitlines()[1:]
+                if (row := shlex.split(line))[4] == 'shell_builtins')
+target, node = next((name, value) for name, value in plan['publish'].items()
+                    if value['extract'] == 'extract_shell_catalog' and value['file'] == artifact)
 
-
-def hashes(directory):
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.iterdir() if p.is_file()}
-
-
-def main():
-    actual_compiler = generation.compiler()
-    cases = {
-        'missing': (None, 'Missing checked catalog literal declarations'),
-        'inventory': (None, 'Unexpected checked catalog declaration inventory'),
-        'source': (2, 'Literal declaration Source differs'),
-        'artifact': (6, 'Literal declaration artifact differs'),
-        'signature': (7, 'Literal declaration artifact differs'),
-        'program': (8, 'Literal declaration complete inputs differ'),
-        'interface': (9, 'Literal declaration complete inputs differ'),
-        'identity': (10, 'Literal declaration ABI identity differs'),
-        'contract': (11, 'Literal declaration owner contract differs'),
-        'abi': (None, 'Literal declaration ABI identity differs'),
-    }
-    for case, (index, expected) in cases.items():
-        with tempfile.TemporaryDirectory(prefix='kykeon-catalog-publication-gate-') as temporary:
-            root = Path(temporary)
-            source, output = root / 'soma', root / 'output'
-            source.mkdir()
-            output.mkdir()
-            (root / 'build').mkdir()
-            module = 'shell_catalog'
-            for suffix in ('.soma', '.exp'):
-                (source / (module + suffix)).write_bytes((ROOT / 'soma' / (module + suffix)).read_bytes())
-            wrapper = None
-            if case in ('missing', 'inventory'):
-                path = source / (module + '.soma')
-                lines = path.read_text().splitlines()
-                path.write_text('\n'.join(line for line in lines if not (
-                    line.startswith('OCaml Native Literal Declaration') and
-                    (case == 'missing' or 'From shell_builtins.' in line))) + '\n')
-            else:
-                # Test-only evidence corruption after real compilation. This
-                # wrapper creates no OCaml source or production runtime logic.
-                wrapper = root / 'compiler'
-                mutation = (' p=out/"native_abi.manifest"\n'
-                            ' p.write_text("\\n".join(l for l in p.read_text().splitlines()'
-                            ' if "native-literal-declaration-v1" not in l)+"\\n")\n') if case == 'abi' else (
-                            ' p=out/"native_literal_declarations.manifest"\n'
-                            ' lines=p.read_text().splitlines();row=shlex.split(lines[1]);row[' + str(index) + ']="0"*64\n'
-                            ' p.write_text(lines[0]+"\\n"+" ".join(shlex.quote(v)for v in row)+"\\n"+"\\n".join(lines[2:])+"\\n")\n')
-                wrapper.write_text('#!/usr/bin/env python3\nimport sys,subprocess,shlex\nfrom pathlib import Path\n'
-                    + 'args=sys.argv[1:];rc=subprocess.call([' + repr(actual_compiler) + ']+args)\n'
-                    + 'if rc==0 and args and args[0]=="extract":\n'
-                    + ' out=Path(args[args.index("-o")+1])\n' + mutation + 'sys.exit(rc)\n')
-                wrapper.chmod(0o755)
-            for name in ('shell_catalog.ml', 'shell_catalog.mli', 'shell_catalog_native_literal_declarations.manifest'):
-                (output / name).write_bytes(b'previous checked product\n')
-            before = hashes(output)
-            generation.ROOT = root
-            os.environ['SOMA'] = str(wrapper) if wrapper else actual_compiler
-            try:
-                generation.generate(output, module)
-            except RuntimeError as error:
-                assert expected in str(error), (case, error)
-            else:
-                raise AssertionError(case + ' accepted an incomplete/unauthenticated catalog declaration')
-            assert hashes(output) == before, 'rejection changed prior products'
-            assert not (root / 'build/soma-shell_catalog.json').exists(), 'rejection published a receipt'
-            print('PASS:', case, 'rejected; prior products unchanged/no receipt', flush=True)
-
-
-if __name__ == '__main__':
-    main()
+for case in ('missing', 'inventory'):
+    with tempfile.TemporaryDirectory(prefix='kykeon-native-catalog-') as temporary:
+        root = Path(temporary)
+        source = root / 'soma'
+        source.mkdir()
+        for suffix in ('.soma', '.exp'):
+            shutil.copyfile(ROOT / 'soma' / ('shell_catalog' + suffix), source / ('shell_catalog' + suffix))
+        file = source / 'shell_catalog.soma'
+        file.write_text('\n'.join(line for line in file.read_text().splitlines() if not (
+            line.startswith('OCaml Native Literal Declaration') and
+            (case == 'missing' or 'From shell_builtins.' in line))) + '\n')
+        project = root / 'project.toml'
+        project.write_text(config.replace('directory = "unikernel/lx"', 'directory = "products"', 1))
+        output = root / 'products' / node['output']
+        output.parent.mkdir(parents=True)
+        previous = b'previous checked whole declaration\n'
+        output.write_bytes(previous)
+        result = subprocess.run([compiler, 'project', 'build', '--config', str(project), '--target', target],
+                                text=True, capture_output=True)
+        assert 'OCaml: extracted shell_catalog.soma' in result.stdout, result.stdout + result.stderr
+        assert result.returncode != 0 and artifact in result.stderr, result.stdout + result.stderr
+        assert output.read_bytes() == previous, 'failed publication changed its prior output'
+        assert not (root / 'products/.receipts' / (target + '.toml')).exists()
+        assert not list((root / 'products/.extract').glob('*.stage'))
+        print('PASS:', case, 'native publication rejects absent whole declaration; prior output unchanged')

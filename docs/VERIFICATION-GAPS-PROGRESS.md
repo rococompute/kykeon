@@ -223,3 +223,16 @@ Logs: `build/native-updated-harness-tests.log` and
 `build/native-interpreter-harness-test.log`. The initial broader clean run is
 still live and contains its original harness failures; a complete suite pass
 requires rerunning the repaired rules after that process finishes.
+
+
+The catalog regressions no longer consume `build/soma-shell_catalog.json` or
+flat legacy metadata. They inspect the native extraction inventory, source-owned
+verification receipt, owner contract hashes and complete published program.
+All seven read-only regression tests pass, including rehashed changed names,
+extra code, signatures, ABI/contract/input identities, order and malformed
+metadata. The catalog's generator-dependent publication test now invokes the
+real native graph: removing all declarations or only the required shell
+catalog declaration fails publication, preserves its prior output, publishes
+no unit receipt and cleans staging. Logs: `build/native-catalog-reader-test.log`
+and `build/native-catalog-publication-test.log`. Native fresh audit remains the
+production authority; these Python readers are observation/corruption tests.
