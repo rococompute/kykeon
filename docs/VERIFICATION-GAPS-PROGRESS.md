@@ -1440,3 +1440,28 @@ integrated producer policy are running in `build/futex-native-full-build.log`
 and `build/futex-native-full-audit.log`; final receipt-link validation is still
 pending. The live calculator image has not been rebuilt or restarted. All other
 scope-table rows remain active.
+
+## Next mapping arithmetic case: confirmed high-region endpoint wrap
+
+The next input-validation work has a concrete unfixed counterexample in
+`kernel_mapping.mmap`. With the actual high-region bounds (8 GiB to 1 TiB), a
+positive already-page-aligned length of `4611686018427383808`, anonymous/private
+flags 34 and a provider reply whose next cursor is the high-region base, the
+current code emits `Mapping_high_next (-4611686009837457408)` instead of
+rejecting the oversized span. Its initial length/rounding guard passes; the
+later endpoint addition wraps before the signed upper-bound comparison.
+
+`build/mapping-high-cursor-overflow-probe.json` pins the current Source hash,
+arguments, provider reply and native/bytecode observations. The isolated probe
+at `.coordination/mapping-overflow-probe/probe.exp` is kernel checked against
+the actual imported policy and proves that the emitted next cursor is negative
+although the requested length is positive. Both actual extracted backends
+produce the same action. This observes the emitted action, without executing
+its native heap update or attempting the enormous allocation. It is evidence
+of remaining work, not a completed correction.
+
+Validate high-region alignment and whole spans before computing or issuing
+wrapping endpoints, then use the shared checked-word contracts for the related
+`mremap`, `munmap` and `brk` cases. Preserve ordinary valid behavior and record
+intentional fixes to the frozen overflow cases separately. The canonical
+Source remains frozen while the integrated futex full build/audit runs.
