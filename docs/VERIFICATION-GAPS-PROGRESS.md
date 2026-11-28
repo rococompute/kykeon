@@ -1342,8 +1342,23 @@ The exact-assumption, storage and string regressions pass in
 `build/native-tables-text-regression.log`. The actual production Guest word/
 loop obligations, omission/law checks and rejecting mutations pass unchanged
 against the preview library in `build/native-tables-guest-word-gates.log`.
-A full default Kykeon build and fresh audit are running against the isolated
-preview installation; their completion and receipt links still need checking.
+The full default native build and fresh audit both passed all 387 roots
+against the isolated preview installation (exit 0 in
+`build/native-tables-full-exit.txt`).
+`build/native-tables-full-receipt-links.json` checks 2,469 library and eight
+boot receipts, their exact artifact/assembly/verification/inventory links,
+1,155 runtime units and 526 host-test schema units. All 1,157 runtime products
+remain byte-identical; the installed calculator image is still SHA-256
+`601c09e9a355d72f23c908739b0b4882ad217b8010856e83ceba794d41413d26`.
+
+All 28 prior Guest proof assumption sets are identical, and 27 contracts and
+witnesses are byte-identical. The dependency-sensitive contract and witness of
+`bounded_pieces_program_is_total` intentionally change: `NativeTotal.total`
+now refers to the enlarged `step` relation and typed heap. The Source theorem,
+proof and program are unchanged, and the stronger relation was freshly checked
+by the kernel. `build/native-tables-reviewed-guest-contract-change.json` pins
+and explains the single reviewed old/new fingerprint pair. This is not treated
+as an unexplained hash mismatch or an unchanged contract.
 
 Native hash/equality/representation refinement, mutable-key exclusion or an
 appropriate model, other key domains, seed consumption, physical allocation/
