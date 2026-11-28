@@ -1,3 +1,5 @@
+From Soma Require CheckedWord NativeWord CheckedArithmetic.
+From Stdlib Require Import ZArith.
 Theorem missing_handler_disabled : sigchld_handled None = false.
 Proof. reflexivity. Qed.
 Theorem short_handler_disabled : sigchld_handled (Some "abc") = false.
@@ -215,5 +217,106 @@ Proof.
   rewrite Equal. split.
   - eapply futex_scan_preserves_waiter_accounting; exact History.
   - eapply futex_scan_never_wakes_more_entries_than_present; exact History.
+Qed.
+
+(** The machine count starts at zero. A wake occurs only below the signed
+    limit, so incrementing by one cannot wrap, even at max_int. These bounds
+    describe finite completed scan observations, not callback termination. *)
+Local Open Scope Z_scope.
+
+Lemma futex_increment_below_signed_limit count :
+  0 <= NativeWord.signed count -> le limit count = false ->
+  NativeWord.signed (add count one) = NativeWord.signed count + 1 /\
+  0 <= NativeWord.signed (add count one) <= NativeWord.signed limit.
+Proof.
+  intros Nonnegative Guard.
+  assert (NativeWord.signed count < NativeWord.signed limit) as Below.
+  { apply Z.lt_nge. intro Reverse. apply CheckedWord.signed_le_spec in Reverse.
+    unfold le in Guard. congruence. }
+  pose proof (CheckedWord.decode_bounds limit) as Limit.
+  assert (NativeWord.signed one = 1) as One by (vm_compute; reflexivity).
+  assert (NativeWord.signed (add count one) = NativeWord.signed count + 1) as Advance.
+  { unfold add. rewrite CheckedWord.decode_add.
+    - now rewrite One.
+    - rewrite One. unfold CheckedArithmetic.fits, CheckedArithmetic.minimum in *; lia. }
+  split; [exact Advance|]. rewrite Advance. lia.
+Qed.
+
+Theorem futex_scan_history_bounds_requested_wakes : forall count pending fired remaining final,
+  futex_scan_history count pending fired remaining final ->
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeWord.signed final = NativeWord.signed count + Z.of_nat (List.length fired) /\
+  0 <= NativeWord.signed final <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros count pending fired remaining final Run. induction Run; intro Count.
+  - cbn. split; [lia|exact Count].
+  - cbn. split; [lia|exact Count].
+  - destruct (futex_increment_below_signed_limit count (proj1 Count) H) as [Advance Next].
+    assert (0 <= NativeWord.signed (add count one) <= Z.max 0 (NativeWord.signed limit)) as Within.
+    { pose proof (Z.le_max_r 0 (NativeWord.signed limit)). lia. }
+    destruct (IHRun Within) as [Final Bound].
+    cbn [List.length]. rewrite Nat2Z.inj_succ. split; [rewrite Advance in Final; lia|exact Bound].
+Qed.
+
+Theorem actual_futex_scan_bounds_requested_wakes : forall pending wakes remaining final,
+  futex_scan_observation zero pending wakes remaining final ->
+  Z.of_nat (List.length wakes) = NativeWord.signed final /\
+  0 <= NativeWord.signed final <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros pending wakes remaining final Run.
+  destruct (actual_finite_futex_scan_has_history _ _ _ _ _ Run) as [fired [History Wakes]].
+  assert (NativeWord.signed zero = 0) as Zero by (vm_compute; reflexivity).
+  assert (0 <= NativeWord.signed zero <= Z.max 0 (NativeWord.signed limit)) as Initial.
+  { rewrite Zero. pose proof (Z.le_max_l 0 (NativeWord.signed limit)). lia. }
+  destruct (futex_scan_history_bounds_requested_wakes _ _ _ _ _ History Initial) as [Final Bound].
+  rewrite Wakes, length_map. rewrite Zero in Final. split; [lia|exact Bound].
+Qed.
+
+(** A prefix counts each wake request as soon as the actual action emits it.
+    It may stop before the callback returns or throws. Thus the bound does not
+    assume successful completion, callback totality or a later table update. *)
+Inductive futex_scan_prefix : PrimInt63.int -> list (T*W) -> list W -> Prop :=
+| Prefix_paused : forall count pending, futex_scan_prefix count pending []
+| Prefix_issued : forall count pending waiter next_count rest fired,
+    futex_scan_step address limit count pending continue =
+      Lifecycle_wake waiter (Lifecycle_futex_scan address limit next_count rest continue) ->
+    futex_scan_prefix next_count rest fired ->
+    futex_scan_prefix count pending (waiter::fired).
+
+Lemma actual_futex_scan_completion_is_prefix : forall count pending wakes remaining final,
+  futex_scan_observation count pending wakes remaining final ->
+  futex_scan_prefix count pending wakes.
+Proof.
+  intros count pending wakes remaining final Run.
+  induction Run; eauto using Prefix_paused, Prefix_issued.
+Qed.
+
+Lemma futex_scan_prefix_count_bound : forall count pending wakes,
+  futex_scan_prefix count pending wakes ->
+  0 <= NativeWord.signed count <= Z.max 0 (NativeWord.signed limit) ->
+  NativeWord.signed count + Z.of_nat (List.length wakes) <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros count pending wakes Run. induction Run as [count pending|count pending waiter next_count rest fired H Run IHRun]; intro Count.
+  - cbn. lia.
+  - destruct pending as [|[thread original] pending]; [discriminate H|].
+    cbn [futex_scan_step] in H. destruct (le limit count) eqn:Guard; [discriminate H|].
+    inversion H; subst.
+    destruct (futex_increment_below_signed_limit count (proj1 Count) Guard) as [Advance Next].
+    assert (0 <= NativeWord.signed (add count one) <= Z.max 0 (NativeWord.signed limit)) as Within.
+    { pose proof (Z.le_max_r 0 (NativeWord.signed limit)). lia. }
+    specialize (IHRun Within).
+    cbn [List.length]. rewrite Nat2Z.inj_succ. rewrite Advance in IHRun. lia.
+Qed.
+
+Theorem actual_futex_scan_prefix_bounds_requested_wakes : forall pending wakes,
+  futex_scan_prefix zero pending wakes ->
+  Z.of_nat (List.length wakes) <= Z.max 0 (NativeWord.signed limit).
+Proof.
+  intros pending wakes Run.
+  assert (NativeWord.signed zero = 0) as Zero by (vm_compute; reflexivity).
+  assert (0 <= NativeWord.signed zero <= Z.max 0 (NativeWord.signed limit)) as Initial.
+  { rewrite Zero. pose proof (Z.le_max_l 0 (NativeWord.signed limit)). lia. }
+  pose proof (futex_scan_prefix_count_bound _ _ _ Run Initial) as Bound.
+  rewrite Zero in Bound. lia.
 Qed.
 End FutexHistories.
