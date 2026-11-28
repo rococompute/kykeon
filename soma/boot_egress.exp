@@ -1,0 +1,52 @@
+Theorem unrestricted_egress_is_true : forall rules address port,
+  allowed true rules address port = true.
+Proof. reflexivity. Qed.
+
+Theorem malformed_egress_is_denied : forall rules address port reason,
+  IPv4.of_string address = IPv4.Failed reason -> allowed false rules address port = false.
+Proof. intros. unfold allowed. now rewrite H. Qed.
+
+Theorem empty_restricted_rules_deny : forall address port,
+  allowed false [] address port = false.
+Proof. intros. unfold allowed. destruct (IPv4.of_string address); reflexivity. Qed.
+
+(** Existing primitive word equality is explicit in the specification. No
+    law equating a foreign reply with a geometric decision is assumed, and
+    no new PrimInt63/Z arithmetic axiom is introduced. *)
+Definition port_specification required port :=
+  match required with None => True | Some number => PrimInt63.eqb number port = true end.
+
+Theorem port_matches_specification : forall required port,
+  port_matches required port = true <-> port_specification required port.
+Proof. intros [number|] port; cbn [port_matches port_specification]; tauto. Qed.
+
+Theorem restricted_egress_has_geometric_rule : forall rules address port,
+  allowed false rules address port = true ->
+  exists parsed ending entry,
+    IPv4.of_string address = IPv4.Ready parsed ending /\
+    IPv4.address_language address (IPv4.value parsed) /\
+    In entry rules /\
+    (IPv4.network_base (fst entry) <= IPv4.value parsed <
+      IPv4.network_base (fst entry) + IPv4.block_size (IPv4.bits (fst entry)))%Z /\
+    port_specification (snd entry) port.
+Proof.
+  intros rules address port Allowed. unfold allowed in Allowed.
+  destruct (IPv4.of_string address) as [parsed ending|reason] eqn:Parsed; [|discriminate].
+  apply existsb_exists in Allowed as [entry [Member Both]].
+  apply andb_true_iff in Both as [Inside Port]. apply IPv4.contains_iff_interval in Inside.
+  apply port_matches_specification in Port.
+  exists parsed, ending, entry. split; [reflexivity|]. split.
+  - apply IPv4.address_language_iff. eauto.
+  - auto.
+Qed.
+
+Theorem restricted_egress_accepts_geometric_rule : forall rules address port parsed ending entry,
+  IPv4.of_string address = IPv4.Ready parsed ending -> In entry rules ->
+  (IPv4.network_base (fst entry) <= IPv4.value parsed <
+    IPv4.network_base (fst entry) + IPv4.block_size (IPv4.bits (fst entry)))%Z ->
+  port_specification (snd entry) port -> allowed false rules address port = true.
+Proof.
+  intros rules address port parsed ending entry Parsed Member Inside Port.
+  unfold allowed. rewrite Parsed. apply existsb_exists. exists entry.
+  split; [exact Member|]. apply andb_true_iff. split; [now apply IPv4.contains_iff_interval|now apply port_matches_specification].
+Qed.

@@ -7,12 +7,12 @@ substitutes for semantic specifications and proofs.
 
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
-| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 50 required production invariants across 13 library roots; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
+| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 52 required production invariants across 14 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
-| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL logic now Source; Source IPv4 grammar and CIDR library proved separately | Production CIDR integration and guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
+| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared signed-index/span checks in Z; Source scan cursor representation bounds | General PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
-| Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract | Egress, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
+| Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
 | Python 1: source-owned native proof gate and deletion of generator | Closed: native source policies/gate active; obsolete generator deleted | Full native build/audit and migrated regressions pass; substantive per-module invariants remain verification gap 1 |
@@ -884,8 +884,76 @@ checks and the linked image hash. The earlier unchanged 315,658-case workspace
 suite per backend remains applicable because its checked runtime products are
 unchanged.
 
-The fresh full audit is still running in
-`build/workspace-source-final-production-audit.log`; terminal success is not
-claimed before `build/workspace-source-final-production-exit.txt` appears and
-the process finishes. These receipt checks do not attest the entire linked
-image/toolchain TCB. All other rows of the scope table remain active.
+The fresh full audit subsequently completed with exit 0 and 387 extractions,
+matching the full build's 387. All receipt/output links and the 1,156-product
+baseline were rechecked after the audit. Evidence is recorded in
+`build/workspace-source-final-production-validation.json` and terminal exit 0
+in `build/workspace-source-final-production-exit.txt`. These receipt checks do
+not attest the entire linked image/toolchain TCB. All other rows of the scope
+table remain active.
+
+## Production egress decisions in Source
+
+`boot_outer_services.assemble` now installs the callback defined by the new
+Source `boot_egress.policy_program`. The old native IPv4 address/prefix types,
+parse callbacks, prefix-membership callback, record builder and untyped
+`Lx.Boot_policy.egress_policy_with` link were removed from that caller's
+bindings. The existing generic Boot_policy API remains for compatibility, but
+it no longer implements the production boot egress decision.
+
+The new policy parses prefixes and queried addresses with `Soma.IPv4`, scans
+slashes/colons with `TextScan`, and checks the actual CIDR geometry in Source.
+It retains the empty-list unrestricted policy, exact two-field port syntax,
+port-conversion-before-prefix error order, left-to-right configuration parsing,
+legacy wrapped decimal spellings and signed native ports without a new cap.
+The only native egress configuration bindings are `Stdlib.int_of_string` and
+construction of the existing `Ipaddr.Parse_error`. Source formats the error
+messages, with `Native.Nat_decimal` for error positions. Native exception slot,
+payload identity and configuration/query error phase are checked by tests.
+
+Two required quantified invariants prove both directions of the actual Source
+query decision: a restricted allowance has a successfully parsed address in the
+input grammar and an actual rule whose exact network interval contains it and
+whose optional port passes the existing word-equality primitive; conversely,
+such a rule permits the query. The port specification states that primitive
+check independently of the executable helper, so removing the check fails a
+proof. Four other required properties cover unrestricted behavior, malformed
+addresses, empty restricted rules and the port helper contract. Their only
+reported logical assumption is the existing kernel word type. No new native
+law, arithmetic proposition, handwritten OCaml or adapter was introduced.
+
+The production policy inventory is now 52 required invariants across 14 Source
+policy modules (the prior 13 library roots plus the imported boot egress
+module), with the descriptor proof-client invariant counted separately. This
+is still not all-module substantive coverage.
+
+Evidence with normally installed Soma `375a72b96f`:
+
+- `build/egress-source-production-build.log` and
+  `build/egress-source-production-audit.log`: all seven boot roots build and
+  pass a fresh native audit. All 1,156 library runtime products are unchanged;
+  all seven boot inventory receipt/output/configuration links match.
+- `build/egress-source-production-link.log` and exit 0 in
+  `build/egress-source-production-exit.txt`: the actual image links in the clean
+  isolated Dune directory. Image SHA-256 is
+  `11e42ae535acd80ecc4d994211fbe077862f72475c144ebfc39568f8a50078c7`.
+- `build/egress-source-integration-regression.log`: the concrete Source entry
+  used by the boot caller passes **214,723 comparisons per backend**, including
+  every CIDR width, signed ports, binary/wrapped inputs, configuration faults
+  and exception identity/phase. The actual boot graph requires the imported
+  geometric invariant; deleting it or bypassing CIDR, port or malformed-address
+  checks is rejected, preserving the prior publication and receipt.
+- `build/egress-source-vm.log` and `build/soma-egress-native/console.log`: an
+  offline isolated VM boots the actual image and tests `connect(2)` at both
+  boundaries of a host-bits-set `/8`, the separate `/32` rule, excluded addresses
+  and wrong ports. Allowed nonblocking connects start; denied ones return
+  `EACCES`. No existing application or marketplace was restarted by these tests.
+
+`build/egress-source-production-validation.json` records the result. CIDR and
+address decision implementation is now Source in the production path, not
+merely in an isolated library. Complete configuration-effect and native port
+conversion/exception refinement, the syscall-to-policy/packet-transport proof,
+cross-module typing, compiler/extraction refinement and EL0 isolation remain
+open. The model-free VM and differential checks are evidence, not proofs of
+those remaining properties. Guest translation and all other scope-table rows
+also remain active.

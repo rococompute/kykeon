@@ -3,6 +3,7 @@ From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import boot_outer_services_native.
+Import boot_egress.
 Local Open Scope string_scope.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -33,15 +34,7 @@ Definition assemble :=
     operations <- call build_driver ((fun milliseconds => ns (ms milliseconds)),
       (type_ terminal,(render,(contains terminal,unknown)))) ;;
     Native.Return (drive native operations script)) ;;
-  prefix <- call parse_prefix tt ;;
-  mem <- call prefix_contains tt ;;
-  apply_egress <- call apply_egress tt ;;
-  address <- Native.New_callback (fun _ text =>
-    outcome <- call parse_address text ;;
-    Native.Return (match outcome with Native.Ok value => Some value | Native.Error _ => None end)) ;;
-  egress <- Native.New_callback (fun _ entries =>
-    operations <- call build_egress (prefix,(address,mem)) ;;
-    Native.Return (apply_egress native operations entries)) ;;
+  egress <- Native.New_callback (fun _ => boot_egress.policy_program) ;;
   lookup <- Native.New_callback (fun _ => lookup_root) ;;
   clock <- call clock tt ;;
   command <- Native.New_callback3 (fun _ cwd env argv => call run_program (cwd,(env,argv))) ;;

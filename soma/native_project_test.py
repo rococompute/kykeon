@@ -23,12 +23,14 @@ class NativeProject:
                 shutil.copyfile(path, self.source / path.name)
         config = Path(os.environ.get('KYKEON_BUILD_CONFIG', ROOT / 'kykeon.build.toml')).read_text()
         plan = tomllib.loads(config)['build']
-        nodes = {**plan['publish'], **plan['unit']}
+        nodes = {**plan.get('publish', {}), **plan.get('unit', {})}
         self.targets = [next(name for name, unit in nodes.items() if unit['output'] == output)
                         for output in outputs]
         self.products = self.root / 'products'
         self.project = self.root / 'project.toml'
-        self.project.write_text(config.replace('directory = "unikernel/lx"', 'directory = "products"', 1))
+        self.reference_products = ROOT / plan['directory']
+        self.project.write_text(config.replace('directory = "' + plan['directory'] + '"',
+                                               'directory = "products"', 1))
         configured = os.environ.get('SOMA', str(ROOT.parent / 'soma/_build/install/default/bin/soma'))
         self.compiler = shutil.which(configured) or configured
         self.outputs = outputs
@@ -54,7 +56,7 @@ class NativeProject:
 
     def baseline(self):
         self.run('build')
-        self.expected = {self.products / output: (ROOT / 'unikernel/lx' / output).read_bytes()
+        self.expected = {self.products / output: (self.reference_products / output).read_bytes()
                          for output in self.outputs}
         self.assert_unchanged()
         self.expected.update({path: path.read_bytes() for target in self.targets

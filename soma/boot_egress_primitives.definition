@@ -1,0 +1,6 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Callback port_number : string -> PrimInt63.int := "Stdlib.int_of_string".
+OCaml Native Constructor parse_error : string -> string -> Handles.exception_value := "Ipaddr.Parse_error" 2.

@@ -40,6 +40,7 @@ separate from the native source gate's logical-assumption classification.
 |---|---|
 | Lwt | Scheduling, callbacks, promises and exception propagation |
 | Mirage tcpip, arp/charrua, network devices and related protocol libraries | Packet handling, addressing, network transport and the behavior below checked egress decisions |
+| Egress configuration native primitives | `Stdlib.int_of_string` retains the existing signed-port syntax, values and errors; `Ipaddr.Parse_error` constructs the existing exception and retains its payload. `boot_egress.soma` now owns IPv4 parsing, colon/slash scans and CIDR membership. Query proofs use the existing kernel word-equality primitive explicitly. Configuration primitive behavior, exception identity, compiler/extraction refinement and the link from policy to packet transport remain trusted/tested boundaries. |
 | Re | Regular-expression compilation and matching used by native bindings |
 | Digestif, mirage-crypto and RNG libraries, certificates/TLS dependencies | Hashes, cryptography, entropy and authenticated provider transport |
 | Other linked/vendored OCaml libraries | Every library in `unikernel/dune.build`, the generated Mirage graph and `unikernel/duniverse`; the named libraries above are not an exhaustive package lock |

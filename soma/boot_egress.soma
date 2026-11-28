@@ -1,0 +1,73 @@
+(** Concrete boot egress policy: all IP parsing, tokenization and CIDR
+    decisions are Source. Native operations retain only port conversion and
+    construction of the existing Ipaddr.Parse_error exception. *)
+From Soma Require Import Native.
+From Soma Require IPv4 TextScan.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii ZArith Lia.
+Import ListNotations.
+Import boot_egress_primitives.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition rule := (IPv4.prefix * option PrimInt63.int)%type.
+Definition prefix_text text := if TextScan.contains text "/"%char then text else text ++ "/32".
+
+Definition failure_message reason : Native.program string :=
+  match reason with
+  | IPv4.Need_more => Native.Return "not enough data"
+  | IPv4.Bad_character character position =>
+      decimal <- Native.Nat_decimal position ;;
+      Native.Return ("invalid character '" ++ String character "" ++ "' at " ++ decimal)
+  | IPv4.Octal_notation => Native.Return "octal notation disallowed"
+  | IPv4.Octet_bounds ordinal => Native.Return
+      ((match ordinal with 1 => "first" | 2 => "second" | 3 => "third" | _ => "fourth" end) ++
+        " octet out of bounds")
+  | IPv4.Invalid_prefix_size => Native.Return "invalid prefix size"
+  end.
+
+Definition prefix_program text : Native.program IPv4.prefix :=
+  let input := prefix_text text in
+  match IPv4.prefix_of_string input with
+  | IPv4.Ready prefix _ => Native.Return prefix
+  | IPv4.Failed reason =>
+      message <- failure_message reason ;;
+      error <- Native.Call_callback parse_error (message,input) ;;
+      Native.Throw error
+  end.
+
+Definition rule_program text : Native.program rule :=
+  match TextScan.split_on_char ":"%char text with
+  | [address;port] =>
+      number <- Native.Call_callback port_number port ;;
+      prefix <- prefix_program address ;;
+      Native.Return (prefix,Some number)
+  | _ => prefix <- prefix_program text ;; Native.Return (prefix,None)
+  end.
+
+Fixpoint rules_program entries (before : list rule) : Native.program (list rule) :=
+  match entries with
+  | [] => Native.Return (List.rev before)
+  | text :: rest => parsed <- rule_program text ;; rules_program rest (parsed :: before)
+  end.
+
+Definition port_matches (required : option PrimInt63.int) (port : PrimInt63.int) :=
+  match required with None => true | Some number => PrimInt63.eqb number port end.
+Definition allowed (unrestricted : bool) (rules : list rule) (address : string) (port : PrimInt63.int) :=
+  if unrestricted then true else
+  match IPv4.of_string address with
+  | IPv4.Failed _ => false
+  | IPv4.Ready parsed _ =>
+      existsb (fun entry => IPv4.contains (fst entry) parsed && port_matches (snd entry) port) rules
+  end.
+
+Definition policy_program entries :=
+  rules <- rules_program entries [] ;;
+  Native.Return (allowed (match entries with [] => true | _ => false end) rules).
+Definition policy entries := Native.Export (policy_program entries).
+Definition main := (policy,allowed).
+
+Verification Properties "unrestricted_egress_is_true; malformed_egress_is_denied; empty_restricted_rules_deny; port_matches_specification"
+  Invariants "restricted_egress_has_geometric_rule; restricted_egress_accepts_geometric_rule"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

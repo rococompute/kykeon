@@ -10,10 +10,6 @@ OCaml Native External Type time := "Int64.t".
 OCaml Native External Type strings (B : Type) := "Lx.Boot_policy.strings".
 OCaml Native External Type screen_ops := "Lx.Boot_screen_native.operations".
 OCaml Native External Type driver_ops := "Lx.Boot_policy.driver_operations".
-OCaml Native External Type egress_ops (P : Type; A : Type) := "Lx.Boot_policy.egress_intrinsics".
-OCaml Native External Type prefix := "Ipaddr.V4.Prefix.t".
-OCaml Native External Type address := "Ipaddr.V4.t".
-OCaml Native Polymorphic Variant ip_error := ["Msg" : string].
 OCaml Native External Type jj_ops (N : Type; E : Type) := "Lx.Boot_jj.operations".
 
 OCaml Native External Value strings_native : strings Native.text_buffer := "Lx.Boot_policy.native_strings".
@@ -31,16 +27,6 @@ OCaml Native Build build_driver :
   (string -> unit) -> driver_ops := "sleep" "type_" "screen" "contains" "unknown".
 OCaml Native External Value drive :
   strings Native.text_buffer -> driver_ops -> string -> promise unit := "Lx.Boot_policy.drive_with".
-
-OCaml Native External Value parse_prefix : string -> prefix := "Ipaddr.V4.Prefix.of_string_exn".
-OCaml Native External Callback parse_address : string -> Native.result address ip_error := "Ipaddr.V4.of_string".
-OCaml Native External Value prefix_contains : address -> prefix -> bool := "Ipaddr.V4.Prefix.mem".
-OCaml Native Build build_egress :
-  (string -> prefix) -> cb string (option address) -> (address -> prefix -> bool) ->
-  egress_ops prefix address := "parse_prefix" "parse_address" "prefix_contains".
-OCaml Native External Value apply_egress :
-  strings Native.text_buffer -> egress_ops prefix address -> list string -> string -> word -> bool :=
-  "Lx.Boot_policy.egress_policy_with".
 
 OCaml Native External Callback lookup : forall (cwd : string), string -> option node := "Lx.Vfs.lookup".
 OCaml Native External Value clock : unit -> word := "Lx.Kernel.mono_ns".
