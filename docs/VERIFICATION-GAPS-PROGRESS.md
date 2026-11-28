@@ -1103,14 +1103,22 @@ Evidence with normally installed Soma `189e94c3d1`:
   kernel policy, driver and program/stdio suites. These run disposable test VMs;
   no existing application or marketplace was restarted.
 
-Only `guest_memory.ml` and `.mli` differ from the approved 1,156-product library
-baseline. The complete production build followed by a fresh audit is now
-running, to refresh and recheck the full closed module/receipt graph:
-`build/guest-page-count-full-build.log`, `build/guest-page-count-full-audit.log`
-and terminal status in `build/guest-page-count-full-exit.txt`.
-`build/guest-page-count-runtime-approved.json` snapshots all 1,156 approved
-products before that pass. Full completion and receipt-link validation are not
-claimed while that process is live.
+Only `guest_memory.ml` and `.mli` had changed in the approved 1,156-product
+library baseline. The first complete refresh exposed an obsolete graph
+selector: the earlier Source egress rewrite no longer emits its private
+`ip_error` variant. The closed graph correctly rejected the absent artifact.
+That unused publication/unit was removed from the graph and its generated
+output and receipts deleted; its extraction root remains checked. The current
+library contains 1,155 runtime ML/MLI products and 1,153 compiled inventory
+units (the two catalog files are compile-time inputs).
+
+The repaired full production build has passed; its fresh audit is running:
+`build/guest-page-count-repaired-full-build.log`,
+`build/guest-page-count-repaired-full-audit.log` and terminal status in
+`build/guest-page-count-repaired-full-exit.txt`.
+`build/guest-page-count-runtime-approved.json` snapshots the 1,156 approved
+products before removing the obsolete variant. Full audit completion and
+receipt-link validation are not claimed while that process is live.
 
 The policy inventory now counts 53 invariants across 15 production Source
 policy modules. It remains far short of substantive all-module coverage.
