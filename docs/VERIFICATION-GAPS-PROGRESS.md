@@ -9,7 +9,7 @@ substitutes for semantic specifications and proofs.
 |---|---|---|
 | Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 50 required production invariants across 13 library roots; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
-| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL logic now Source with content proofs | CIDR and guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
+| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL logic now Source; Source IPv4 grammar and CIDR library proved separately | Production CIDR integration and guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared signed-index/span checks in Z; Source scan cursor representation bounds | General PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract | Egress, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
@@ -829,3 +829,63 @@ It does not narrow the current egress implementation or introduce a Kykeon
 adapter. Guest translation, other native laws, all-module invariants, typed
 links, remaining arithmetic/security/loop proofs, EL0/timers, complete TCB
 receipts and host/Pantheon work also remain open.
+
+## Source IPv4 byte grammar and acceptance/rejection correctness
+
+Soma `375a72b96f` adds 33 results, bringing the IPv4 library to **49 closed
+results**. The specification now identifies decimal characters independently
+by ASCII codes 48–57 and proves the runtime classifier agrees for all bytes.
+Decimal spans describe the actual input bytes and their left-folded modular
+value, rather than scanner transitions. Tokens require a nonempty maximal span
+inside the input; octets also exclude leading-zero decimal spellings.
+
+The dotted-quad grammar requires four tokens, exact dot delimiters, every
+value in `[0,255]` and the exact address polynomial. The prefix grammar adds
+the slash and decimal width in `[0,32]`. Both whole-input languages require
+the final cursor to equal the input length. Soundness and completeness connect
+the actual `IPv4.of_string`/`prefix_of_string` functions to those grammars and
+their numeric values. Rejection is equivalent to the absence of any grammar
+witness. No constructor-proof equality or proof-irrelevance axiom is needed.
+
+The legacy 63-bit decimal wrap remains explicit in both implementation and
+specification. These proofs do not silently harden the accepted numeric
+spelling policy. Exact failure reason/precedence/message refinement is still
+tested rather than proved; compiler/extraction refinement, runtime counter
+representation and production egress entry integration remain open.
+
+Evidence from the isolated compiler installation:
+
+- `build/ipv4-grammar-preview-build.log`: library and preview install pass.
+- `build/ipv4-grammar-assumptions.log`: all 49 IPv4 results have no logical
+  assumptions, and all existing semantic/control/text/storage/crypto/cast
+  inventory groups pass their explicit allowed-assumption checks.
+- `build/ipv4-grammar-differential.log`: unchanged actual parser/error/CIDR
+  suite passes 344,098 comparisons in both native and bytecode modes.
+- `build/ipv4-grammar-mutations.log`: unchanged Source library checks; six
+  corruptions are rejected at the corresponding proof: wrong digit classifier,
+  wrong decimal accumulation, omitted octal guard, wrong address polynomial,
+  wrong delimiter and ignored trailing input.
+
+No production Kykeon source or native binding was changed in this step. The
+normal compiler remains `760ad57ded` while its already-running production
+refresh finishes. The IPv4 implementation is still a separately proved
+foundation awaiting egress integration; this does not close gaps 3 or 6.
+
+## Fixed-compiler full production build and receipt checks
+
+The final full build with Soma `760ad57ded` completed **387 extractions**.
+All 1,156 runtime ML/Mli products match the fixed approved baseline; only the
+three workspace products differ from the original pre-migration baseline.
+The native closed-module inventory's 1,154 unit receipt hashes, their output
+hashes and configuration hashes all match. The seven outer boot unit receipt
+links and output/configuration hashes also match.
+`build/workspace-source-final-production-build-validation.json` records these
+checks and the linked image hash. The earlier unchanged 315,658-case workspace
+suite per backend remains applicable because its checked runtime products are
+unchanged.
+
+The fresh full audit is still running in
+`build/workspace-source-final-production-audit.log`; terminal success is not
+claimed before `build/workspace-source-final-production-exit.txt` appears and
+the process finishes. These receipt checks do not attest the entire linked
+image/toolchain TCB. All other rows of the scope table remain active.
