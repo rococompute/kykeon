@@ -48,8 +48,11 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
 - The Linux offline launcher attaches a local datagram socket to the tender
   and discards guest Ethernet frames. It reached Solo5's `test_net.hvt` guest
   main with no TAP setup. The smoke ended at its watchdog because the test
-  waits for a network peer. The Linux rootfs archive was checked for pax format
-  inputs and numeric UID/GID 1000.
+  waits for a network peer. The [HVT layout test](../test/hvt-layout/run.sh)
+  also booted through `scripts/run.sh` with a 4 GiB VM. It exercised the
+  Kykeon text address, guest memory region, offline network attachment and
+  rootfs block read in a small Solo5 fixture. The Linux rootfs archive used
+  pax format and numeric UID/GID 1000.
 
 Reproduce the Solo5 smoke with the experiment revision, then run these commands
 from its checkout.

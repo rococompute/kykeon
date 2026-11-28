@@ -1,0 +1,9 @@
+{
+  "type": "solo5.manifest",
+  "version": 1,
+  "devices": [
+    {"name": "rootfs", "type": "BLOCK_BASIC"},
+    {"name": "service", "type": "NET_BASIC"},
+    {"name": "guest", "type": "USER_MEMORY", "address": 2097152, "size": 3218079744}
+  ]
+}
