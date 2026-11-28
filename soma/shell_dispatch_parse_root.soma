@@ -4,3 +4,7 @@ Import shell_dispatch_parse_root_primitives.
 Definition body {H:Type} := Native.Export(Native.Call_callback (prepared H) tt).
 Definition main := @body.
 OCaml Native Static Assembly main As "Checked_shell_dispatch_parse_root" With [Value "parse_tokens" := body].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

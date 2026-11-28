@@ -53,3 +53,7 @@ Definition data_operations :=
     Native.Return (build length (fun text offset => code (get text offset)) slice)).
 
 Definition main := (socket_operations,data_operations).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

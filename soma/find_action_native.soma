@@ -156,3 +156,7 @@ Definition finish state := Native.Export (
 
 Definition main := (create, flush, lookup, compilation, intrinsics, evaluate, finish,
   state_follow, state_maxdepth, state_mindepth, state_regex).
+
+Verification Properties "clears_before_emitting"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

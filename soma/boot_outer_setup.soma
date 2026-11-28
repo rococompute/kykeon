@@ -54,3 +54,7 @@ From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With
  [Value "operations" := setup_operations].
 OCaml Native Lexical Scope main Open ["Lx"] Functor "Make" With ["B" : "Mirage_block.S"].
+
+Verification Properties "setup_exports_the_live_device_providers"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

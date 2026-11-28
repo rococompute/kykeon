@@ -191,3 +191,7 @@ End Execution.
 
 Definition main := (@start,@step,@copy_start,copy_after,finish,load_headers,claim_ranges,
                     map_ranges,phdr_address,@map_segments_with).
+
+Verification Properties "empty_claim_ranges; empty_load_selection; empty_map_ranges; explicit_phdr_uses_its_address; final_result_keeps_bias_and_break; fresh_copy_never_zeroes_after_read; missing_phdr_address_is_zero; native_segment_failure_builds_a_failed_promise; native_segment_raise_remains_synchronous; native_skipped_copy_does_not_touch_guest; no_headers_fail_without_effects; shared_readonly_copy_skipped"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

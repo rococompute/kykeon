@@ -21,3 +21,7 @@ Definition debug_program render :=
 Definition debug render := Native.Export (debug_program render).
 
 Definition main := (native,debug).
+
+Verification Properties "rendering_stays_inside_debug_callback"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

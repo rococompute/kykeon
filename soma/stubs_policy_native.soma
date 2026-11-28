@@ -59,3 +59,7 @@ Definition make_storage parse debug make :=
         (debug, (head, (make, install))))))))))))).
 
 Definition main := (make_native, make_storage).
+
+Verification Properties "lookup_uses_root_and_default_follow; write_keeps_zero_source_offset"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

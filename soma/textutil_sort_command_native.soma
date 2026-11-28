@@ -73,3 +73,7 @@ Definition run ctx options files := Native.Export
    Native.Call_callback run_sort (native,(ops,(options,files)))).
 
 Definition main := (native,stable_sort,@hash_sort,read_inputs,run).
+
+Verification Properties "hash_uses_exact_pair_comparison; stable_uses_checked_comparator"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

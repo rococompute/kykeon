@@ -177,3 +177,7 @@ Definition load_with {D N F} (ops : operations D N F) (device : D) :=
       (fun count => Native.Export (Native.Return count))).
 
 Definition main:=(@load_start,@step,@installation,@parse_header,padded,next_offset,assoc,@load_with).
+
+Verification Properties "completed_installation_returns_unit; completed_load_returns_count; completed_pax_replaces_pending; done_load_stable; empty_association; exact_block_padding; load_starts_at_zero; zero_size_has_no_padding"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

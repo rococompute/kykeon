@@ -46,3 +46,7 @@ Definition read_path := Native.Export (
 Definition write_path := Native.Export (
   write <- Native.New_callback4 (fun _ => write_program) ;; Native.Call_callback label_write write).
 Definition main := (kind_view,read_path,write_path).
+
+Verification Properties "resolve_returns_the_original_node"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

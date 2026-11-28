@@ -126,3 +126,7 @@ Definition flush_with {R} (flush : unit -> unit) (next : unit -> R) :=
   Native.Export (Native.Invoke flush (fun _ => Native.tail_invoke next)).
 
 Definition main := (path_provider, unknown_provider, @socket_factory, socket_provider, @flush_with).
+
+Verification Properties "clear_error_uses_the_original_socket; trace_reads_its_live_reference"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

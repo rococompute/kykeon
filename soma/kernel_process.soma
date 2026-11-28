@@ -740,3 +740,7 @@ Definition read_fmaps := @proc_fmaps.
 Definition read_sigreturn := @proc_sigreturn_pc.
 
 Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session,@read_pid,@read_fds,@read_cwd,@read_threads,@read_status,@read_space,@read_high_memory,@read_guest_window,@read_ppid,@read_vfork_waiter,@read_signal_actions,@read_exe,@read_cmdline,@read_env,@read_umask,@read_brk_lo,@read_brk,@read_brk_hi,@read_maps,@read_fixed,@read_owned_span,@read_fmaps,@read_sigreturn).
+
+Verification Properties "initial_descriptors_fresh; initial_maps_empty; initial_owned_space_empty; initial_pid_selected; initial_signal_table_fresh; initial_status_empty; initial_threads_empty; map_update_preserves_pid; parent_high_memory_inherited; parent_identity_inherited; parent_translation_inherited; parent_working_directory_inherited; session_uses_own_pid; umask_returns_previous; zero_group_selects_pid; zero_pid_selects_current"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

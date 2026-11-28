@@ -103,3 +103,7 @@ Definition compare_lines := Native.Export
 
 Definition main := (native, policy_key, parse_key, fields, key_text, leading_number, human,
   version_compare, compare_by, compare_lines, disorder).
+
+Verification Properties "public_key_projection_preserves_all_fields"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

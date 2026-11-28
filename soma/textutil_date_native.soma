@@ -114,3 +114,7 @@ Definition commands_program :=
 
 Definition commands := Native.Export commands_program.
 Definition main := (commands, absolute, options_with).
+
+Verification Properties "scanner_faults_are_recovered_at_the_absolute_boundary"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

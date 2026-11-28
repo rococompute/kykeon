@@ -46,3 +46,7 @@ Definition build (classify : obj -> ready_kind tty pipe epoll sock) (clock : uni
 
 Definition assemble classify clock := Native.Export (build classify clock).
 Definition main := assemble.
+
+Verification Properties "has_flow_observes_the_original_option"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

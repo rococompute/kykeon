@@ -39,3 +39,7 @@ Definition make_operations (root : node) (mk : kind -> word -> node)
       build lexical root kind find replace allocate make clock_now set errno classify)).
 
 Definition main := make_operations.
+
+Verification Properties "inode_view_reads_the_current_kind"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

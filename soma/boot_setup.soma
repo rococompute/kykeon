@@ -184,3 +184,7 @@ Definition run := run_action_with start.
 End Execution.
 
 Definition main := (@policy_entries,@read_with,@run_action_with,@run).
+
+Verification Properties "backend_port_converts_before_getters; empty_backend_returns_none_through_return_boundary; extra_backend_part_rejected; failed_block_read_requests_formatting; fetched_workspace_maps_before_bind; missing_backend_port_rejected; read_requests_block_before_inspecting_result; ready_setup_keeps_handles; reported_read_error_uses_primitive_rejection; setup_failure_is_stable; startup_requests_network_first; successful_block_read_finishes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

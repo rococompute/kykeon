@@ -326,3 +326,7 @@ Definition native_run native (storage : vfs_operations) cwd argv :=
 Definition main := (policy_exports, @run_with, @unescape_with, @cut_with,
   @parse_line_with, @run_runtime_with, @runtime_file_rules, @runtime_record,
   @runtime_run, @runtime_install, native_unescape, native_run).
+
+Verification Properties "comment_line_has_no_buffer_effect; completed_unescape_reads_buffer; cut_outside_input_has_no_substring_effect; default_git_error_preserved; empty_install_has_no_effect; empty_prefix_matches; empty_rule_lines_keep_filter_order; empty_rule_table_has_no_match; equal_length_keeps_first_rule; escape_escape_preserved; file_rule_wins_before_default_selection; file_rules_starts_with_lookup; full_prefix_count_preserved; install_maps_after_rule_loading; install_reads_rule_head_before_path_work; native_append_invokes_provider_then_continuation; native_map_catches_only_continuation; native_read_maps_only_after_provider; newline_escape_preserved; nonempty_prefix_rejects_empty_argv; nonmatching_rule_keeps_previous; nonoption_git_suffix_is_unchanged; paired_git_option_consumes_two_words; prefix_words_preserve_filter_order; record_append_orders_bytes_before_live_size; run_binds_rule_loading; runtime_completed_action_is_stable; tab_escape_preserved; unescape_allocates_original_capacity; unmatched_empty_command_succeeds; wildcard_consumes_one_word"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

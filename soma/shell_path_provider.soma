@@ -55,3 +55,7 @@ Definition bind_endpoints (ops : effects io node buffer out (unit -> promise str
     Native.Return (read ops, labelled)).
 
 Definition main := (make,make_with_owner,absolute,bind_endpoints).
+
+Verification Properties "inode_view_reads_the_supplied_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -4,6 +4,7 @@ directory = "native"
 targets = ["search"]
 
 [build.extract.source]
+verify = true
 file = "search_public_facade.soma"
 bindings = "Search_public_facade_bindings"
 

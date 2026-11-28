@@ -187,3 +187,7 @@ Definition release_for {H : Type} (ops : @effects H) owner space address count :
   perform ops (release owner space address count).
 
 Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks,@next_address,@frame_for,@release_for).
+
+Verification Properties "drop_unmaps_before_recycling; empty_drop_finishes; empty_scan_finishes; failed_map_does_not_record_frame; memory_view_preserves_cursor; memory_view_preserves_reservations; missing_high_page_faults; native_memory_done_returns_the_same_payload; native_memory_fault_is_the_supplied_fault; recycled_frame_removed_before_zero; released_entries_in_range"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

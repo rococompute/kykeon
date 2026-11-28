@@ -83,3 +83,7 @@ Definition redirect (stable : entry_value_type providers) owner expand get_chann
     Native.tail_invoke (fun _ => run effects persist delimiter items)).
 
 Definition main := (providers,redirect).
+
+Verification Properties "path_operations_read_the_live_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

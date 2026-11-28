@@ -73,3 +73,7 @@ Definition label_providers process normalizer object install thread condition :=
   Native.Return (make_process, (normalize, (make_object, (install_object, (make_thread,wait)))))).
 
 Definition main := (make, shell_factory, launch, label_providers).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

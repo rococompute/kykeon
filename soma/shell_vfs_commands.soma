@@ -195,3 +195,7 @@ Definition run_realpath owner output core maximum name args := Native.Export (
   Native.tail_invoke (fun _ => run operations name args)).
 
 Definition main := (clone_effects,copy,run_copy,run_link,modes,run_chmod,path_core,run_realpath).
+
+Verification Properties "shell_vfs_reads_the_current_directory"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

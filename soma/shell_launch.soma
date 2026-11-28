@@ -239,3 +239,7 @@ Definition run ops name args context := Native.Export (
 End Execution.
 
 Definition main := (policy_entries,@run).
+
+Verification Properties "chunk_without_nul_appends_before_reading; command_string_flag_is_sticky; empty_flags_continue; empty_options_keep_state; end_options_retains_arguments; executing_body_starts_subshell; flag_reversal_is_separate_from_initialization; grok_reads_current_environment_first; ignored_named_option_consumes_two_arguments; missing_trap_returns_status; named_option_consumes_two_arguments; native_direct_script_keeps_provider_promise; no_nul_empty_chunk_finishes; noexec_flag_is_sticky; noexec_skips_subshell; nul_chunk_appends_before_finishing; option_parser_does_not_grow_arguments; plus_command_does_not_enable; plus_noexec_does_not_clear; short_flag_preserves_order; short_noexec_is_sticky; short_option_indices_are_bounded; short_option_step_consumes_argument; stop_flag_consumes_token; trap_is_cleared_before_status; unknown_flag_does_not_set"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

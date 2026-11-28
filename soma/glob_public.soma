@@ -31,3 +31,7 @@ Definition strip_suffix := Native.Export (
   run <- Native.Call_callback policy_suffix tt ;; make_strip run).
 
 Definition main := (class_pred, lower, bracket, matches, is_pattern, strip_prefix, strip_suffix).
+
+Verification Properties "explicit_match_flag_is_borrowed; omitted_match_flag_is_false"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

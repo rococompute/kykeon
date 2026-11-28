@@ -123,3 +123,7 @@ Definition build := Native.Export
    Native.Call_callback label_build value).
 
 Definition main := (argument_intrinsics, compilation, evaluation, build).
+
+Verification Properties "empty_directory_reads_native_table"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

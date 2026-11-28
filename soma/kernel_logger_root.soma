@@ -7,3 +7,7 @@ Definition body := Native.Export (
  Native.Return(pack source)))).
 Definition main := body.
 OCaml Native Static Assembly main As "Checked_kernel_logger_root" With [Module "Log" := body].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

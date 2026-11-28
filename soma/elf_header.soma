@@ -192,3 +192,7 @@ Definition parse_with {N H} (ops : operations N H) bad node :=
     (fun parse => Native.Call_callback parse (start node))).
 
 Definition main := (policy_entries, @head_with, @parse_with).
+
+Verification Properties "absent_disk_fails; completed_table_stable; disk_head_returns_provider_promise; initial_read_size; memory_length_uses_signed_minimum; other_backing_fails; parsed_table_preserves_flat_result_and_header_list; zero_headers_complete"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

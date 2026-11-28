@@ -29,3 +29,7 @@ Definition expr_native_program :=
     (integer,(decimal,(word,(compare,(slice,(compile,(run,(regex_groups,(offset0,group))))))))).
 Definition expr_native := Native.Export expr_native_program.
 Definition main := expr_native.
+
+Verification Properties "native_expression_intrinsics_have_checked_bindings"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

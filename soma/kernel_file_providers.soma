@@ -411,3 +411,7 @@ Definition stderr_report
     Native.tail_invoke (fun _ => log body)).
 
 Definition main := (filesystem_intrinsics, filesystem, syscall_io, stderr_report).
+
+Verification Properties "process_field_reads_the_current_owner; snapshot_update_keeps_the_original_reference"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

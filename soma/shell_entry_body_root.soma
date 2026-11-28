@@ -23,3 +23,7 @@ Import shell_entry_body_root_primitives.
 Definition body := Native.Export(Native.Call_callback prepared_body tt).
 Definition main := body.
 OCaml Native Assembly body As "script_body".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

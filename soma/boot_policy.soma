@@ -246,3 +246,8 @@ Definition drive_with {B} (native : strings B) ops script := Native.Export (
 
 Definition main := (policy_entries, native_strings, @words_with, @unescape_with,
   @egress_policy_with, @split_with, @drive_with).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "completed_escape_reads_contents; completed_words_do_not_read_buffer; default_environment_has_ten_bindings; empty_base_preserves_extra; empty_rules_have_no_conversions; empty_step_list_stays_empty; enter_key_is_carriage_return; escape_more_advances; original_wait_guard_retained; split_more_advances; successful_wait_needs_no_sleep; unrestricted_egress_skips_address; wait_at_zero_still_reads_screen; words_more_advances"
+  Invariants "empty_egress_policy_is_unrestricted; malformed_egress_address_denied; restricted_egress_exactly_matching_rule; restricted_egress_monotone"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

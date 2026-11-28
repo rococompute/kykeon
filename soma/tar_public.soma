@@ -78,3 +78,7 @@ Definition fields := Native.Export (Native.Call_callback field_entries tt).
 Definition main := (fields,load).
 
 OCaml Native Public Projection main From fields As "(octal, cstr, pax)".
+
+Verification Properties "protected_directory_calls_the_checked_handler"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

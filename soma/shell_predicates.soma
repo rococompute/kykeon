@@ -403,3 +403,7 @@ End Test_execution.
 
 Definition expression_alias (value : native_expression) := value.
 Definition main := (policy_entries, expression_alias, regex_compiled, regex_rejected, @expr_eval_with,@test_eval_with).
+
+Verification Properties "and_evaluates_right_even_when_left_false; completed_expression_keeps_value; descendant_preserves_tokens; empty_expression_starts_call; empty_index_is_zero; false_empty_expression; false_zero_expression; file_identity_looks_up_left_first; missing_node_never_matches; native_expr_preserves_terminal_error; native_predicate_return_does_not_run_a_provider; nonempty_test_has_no_lookup; numeric_test_evaluates_right_first; or_evaluates_right_even_when_left_true; ordinary_binding_preserved; primary_literal_consumes_one; regex_clears_rematch_first; rematch_prefix_binding_removed; test_and_evaluates_right_even_when_false; test_or_evaluates_right_even_when_true; trailing_expression_argument_rejected; unknown_test_option_has_no_effect"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

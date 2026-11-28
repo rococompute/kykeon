@@ -42,3 +42,7 @@ Definition configured close_flow notify invalid_word invalid_unit := Native.Expo
     write16 read32 write32 peek poke invalid_word invalid_unit)).
 
 Definition main := (make, configured).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

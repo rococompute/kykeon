@@ -416,3 +416,7 @@ Definition value_message_with (missing : unit -> string) result :=
   end.
 Definition main := (@initial,@value_get,@set_var,@unset_var,@make_local,@assign_builtin,@unset_builtin,
   @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap,@read_environment,@read_directory,@read_positions,@read_status,@empty_locals,@value_kind_with,found_value_with,value_message_with,@read_functions).
+
+Verification Properties "default_exit_status_unmasked; empty_assign_unchanged; empty_set_unchanged; empty_trap_unchanged; empty_unset_unchanged; env_update_preserves_status; initial_functions_empty; initial_status_zero; local_without_frame_unchanged; negative_shift_count_keeps_positions; newest_binding_selected; removing_first_binding_preserves_tail; scope_restores_environment; scope_retains_status; scope_retains_substitution_status"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -56,3 +56,7 @@ Definition int_value {A} := Native.Export (
   Native.Call_callback (label_int_value A) (callback (raw strings))).
 
 Definition main := (getenv,abs,@usage,read_path,write_path,@int_value).
+
+Verification Properties "getenv_uses_the_original_environment; usage_uses_the_original_error_callback"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

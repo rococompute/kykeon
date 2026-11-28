@@ -62,6 +62,7 @@ def main():
                      for suffix in (".soma", ".exp")}
             names.update(generation.FOREIGN_SOURCES.get(module, ()))
             names.add("generate-allocator.py")
+            names.add("artifact_origin.py")
             for name in names:
                 shutil.copyfile(ROOT / "soma" / name, source / name)
             proof = source / (module + ".exp")
@@ -80,7 +81,7 @@ def main():
             result = subprocess.run(["python3", str(source / "generate-allocator.py"), "--module", module,
                                      "--output", str(output)], env=environment, text=True, capture_output=True)
             assert result.returncode != 0, module + " accepted a deleted invariant"
-            assert "proof audit failed: missing=" in result.stderr and theorem in result.stderr, result.stderr
+            assert "required invariant " + module + "." + theorem + " is missing" in result.stderr, result.stderr
             after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in output.iterdir()}
             assert before == after, module + " published unchecked products"
             print("PASS:", module, "rejects deleted", theorem, "before publication", flush=True)

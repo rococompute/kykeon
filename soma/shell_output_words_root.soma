@@ -9,3 +9,7 @@ Definition shell_quote := Native.Export(Native.Call_callback borrowed_quote tt).
 Definition backslash_quote := Native.Export(Native.Call_callback borrowed_backslash tt).
 Definition main := (opt_flags,(@has,(echo_escapes,(shell_quote,backslash_quote)))).
 OCaml Native Static Assembly main As "Checked_shell_output_words_root" With [Value "opt_flags" := opt_flags; Value "has" := has; Value "echo_escapes" := echo_escapes; Value "shell_quote" := shell_quote; Value "backslash_quote" := backslash_quote].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -57,3 +57,7 @@ Definition run_wc ctx options files :=
     Native.Call_callback launch_wc (native,(ops,(options,files)))).
 
 Definition main := (native,argument_cursor,head_arguments,run_cat,run_head,run_wc).
+
+Verification Properties "cursor_keeps_native_byte_providers"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

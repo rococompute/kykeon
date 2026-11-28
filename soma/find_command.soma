@@ -86,3 +86,7 @@ Definition expression_outcome (value : Native.result expression string) : native
   match value with Native.Ok result => inl result | Native.Error message => inr message end.
 Definition main := (@primary,@setup,setup_error,@after_setup,@run,run_native,
   predicate_outcome,action_outcome,expression_outcome).
+
+Verification Properties "action_fallback_preserves_handle; completion_is_deferred_to_traversal_bind; empty_expression_is_true_without_parse; empty_stream_reports_invalid_expression; error_prefix_is_find; predicate_error_raises_bad; predicate_precedes_action; setup_failure_maps_report_to_one"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

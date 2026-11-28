@@ -191,3 +191,7 @@ Definition expand_with (native : native_intrinsics) template group :=
 
 Definition main := (@build, @word_ok, @match_start, @match_step, @test_match, @spans,
   replacement_start, @replacement_step, @replace_line, build_matcher, expand_with, syntax_values, native_pattern_ok, native_pattern_error).
+
+Verification Properties "collecting_matches_continues_the_checked_step; completed_replacement_keeps_its_text; disabled_word_uses_native_test; empty_line_replacement_has_one_slice; empty_pattern_split; empty_patterns_flatten; empty_spans; explicit_icase_wins; failed_pattern_skips_primitive; past_end_match_skips_engine; rejected_span_not_emitted; replacement_emit_resets_scanner; replacement_name_moves_or_normalizes; word_test_uses_group_existence"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

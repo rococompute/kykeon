@@ -222,3 +222,7 @@ Definition perform mem ops action := Native.Export (
 Definition make_memory := Build_memory.
 
 Definition main := (read_object, write_object, wait_ready, perform, build_effects, @assign_field, make_memory).
+
+Verification Properties "closed_pipe_read_finishes; closed_pipe_wait_ready; closed_pipe_write_rejects_empty; directory_read_has_no_effect; empty_nonblocking_pipe_read; empty_pipe_wait_not_ready; event_zero_length_has_no_effect; failed_wait_is_interrupted; invalid_write_has_no_effect; native_send_keeps_primitive_promise; native_wait_binds_with_the_live_deadline; timer_requests_clock_first"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

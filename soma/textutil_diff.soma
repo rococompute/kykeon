@@ -430,3 +430,7 @@ Definition default_lines (_ : unit) : Native.entry native_lines :=
 Definition main := (policy_exports, @run_with, @myers, native_blocks,
   native_range_u, native_range_n, native_change_blocks, format_normal_into,
   format_unified_into, default_lines).
+
+Verification Properties "backtrack_insertion_uses_new_coordinate; backtrack_keep_precedes_existing_edits; completed_snake_commits_before_backtrack; empty_blocks; empty_format_range_skipped; empty_normal_format; exhausted_backtrack_finishes; failed_prefix_enters_suffix; final_format_range_does_not_increment; finished_format_stable; finished_myers_stable; hunks_are_nonempty; myers_requests_lengths_first; native_format_line_reads_data_and_length; native_frontier_write_keeps_successor; native_keys_read_left_length_before_right; no_key_options_preserve_text; prefix_comparison_guarded; search_lower_boundary_uses_right; search_upper_boundary_uses_left; unchanged_edits_have_no_blocks"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

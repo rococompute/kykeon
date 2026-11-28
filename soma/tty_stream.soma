@@ -237,3 +237,7 @@ Definition read_with native ops count := Native.Export (Native.Bind (run_program
   end)).
 
 Definition main := (policy_entries, ground, copy_parser, scalar_index, screen_choice, run_with, reply_with, feed_with, write_with, type_with, read_with).
+
+Verification Properties "carriage_return_checks_input_flag; echo_reads_live_local_flags; empty_feed_has_no_effect; empty_type_finishes; feed_reads_current_parser; finished_read_preserves_value; finished_stream_stable; native_stream_loop_has_no_transition_budget; native_stream_output_precedes_continuation; native_stream_screen_keeps_call_through_provider; native_stream_type_borrows_incoming_text; read_measures_input_first; reply_appends_before_notification; write_reads_output_flags_first"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

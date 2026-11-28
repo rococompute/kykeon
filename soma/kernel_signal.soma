@@ -215,3 +215,8 @@ Definition deliver_queued {T : Type} mem (effects : T -> effects) read
 
 Definition make_effects := @Build_effects.
 Definition main := (policy_entries, @perform, @make_effects, @deliver_to, @return_from, @deliver_queued).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "binding_preserves_context_write; empty_pending_has_no_effect; handler_one_has_no_context_effect; handler_zero_has_no_context_effect; removed_pending_has_no_selected_number; sigchld_default_ignored; sigkill_default_terminates; sigreturn_requests_stack_pointer_first"
+  Invariants "all_blocked_pending_has_no_effect; blocked_pending_prefix_is_skipped_for_selection; selected_pending_signal_is_deliverable; sigkill_cannot_be_masked"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

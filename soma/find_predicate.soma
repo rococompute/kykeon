@@ -235,3 +235,7 @@ Definition raw_age (time : entry -> timestamp)
 
 Definition main := (policy_entries, @compile_with, update, pattern_ok, pattern_error,
   directory_kind, ordinary_kind, character_kind, builtin_kind, link_kind, raw_entry_field, raw_age, compile_native, evaluate_native).
+
+Verification Properties "age_conversion_is_one_native_expression; age_preserves_strict_scalar_order; any_zero_permission_matches; depth_mutation_is_explicit; directory_executable_skips_mode; false_predicate; follow_mutation_is_explicit; follow_updates_the_existing_reference; group_argument_consumption_is_explicit; inode_is_observed_at_evaluation; missing_reference_has_original_error; true_predicate; unknown_predicate_is_unhandled; user_argument_consumption_is_explicit"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

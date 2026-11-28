@@ -234,3 +234,7 @@ Definition public_shape {F I : Type}
 
 Definition main := (@start, @step, @resolve_result, @no_interpreter, @interpreter_image,
   append, @load_with, @public_shape).
+
+Verification Properties "empty_append_retains_right; found_interpreter_retains_node; interpreter_mapping_preserves_final_map_phase; mismatched_headers_fail; mismatched_ranges_fail; missing_interpreter_fails; no_headers_complete; parsed_record_keeps_native_headers"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

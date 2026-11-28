@@ -47,3 +47,7 @@ Definition observe pending :=
     end).
 
 Definition main := (configuration,make,observe).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

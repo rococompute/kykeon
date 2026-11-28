@@ -5,3 +5,7 @@ Import shell_output_format_root_primitives.
 Definition printf_format := Native.Export(Native.Call_callback borrowed_format tt).
 Definition main := printf_format.
 OCaml Native Static Assembly main As "Checked_shell_output_format_root" With [Value "printf_format" := printf_format].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

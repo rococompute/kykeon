@@ -67,3 +67,7 @@ Definition body := Native.Export (
  Native.Return (effects,(execute,(clone,launch)))).
 Definition main := body.
 OCaml Native Assembly body As "(exec_effects, (do_execve, (clone_effects, do_clone)))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

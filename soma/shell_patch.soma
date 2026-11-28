@@ -250,3 +250,7 @@ Definition command e args := run e (patch_command (strings e) args) 45 127.
 End Runtime.
 
 Definition main := (policy_entries, native_strings, @apply, @command, @build_effects).
+
+Verification Properties "add_prepares_directory_before_recording; command_reads_stdin_without_arguments; command_uses_first_argument; empty_context_matches_without_array; empty_operations_report_changes; empty_patch_success; end_patch_stops_parsing; exact_search_falls_back_to_trimmed; failed_hunk_keeps_private_content; failed_operations_keep_status; missing_begin_rejected; missing_context_skips_write; missing_delete_parent_continues; move_deletes_before_building_write; position_search_retries_from_zero; tail_count_matches_length; trimmed_search_failure_finishes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

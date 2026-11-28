@@ -69,3 +69,7 @@ Definition main := native.
 From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With [Value "create" := native].
 OCaml Native Lexical Scope main Open ["Lx"].
+
+Verification Properties "original_console_order"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

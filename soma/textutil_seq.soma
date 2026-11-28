@@ -161,3 +161,7 @@ Definition native_with (render : string -> real -> string) := Native.Export (
   |}).
 Definition main := (@seq_start,@seq_step,@finish_values,@pad_value,decimal_places,@read_options,
   @run_from,@run_with,native_render_user,native_with).
+
+Verification Properties "empty_sequence_has_no_output; failed_result_keeps_diagnostic; failed_sequence_stable; finished_result_keeps_output; finished_sequence_stable; first_dot_controls_decimals; missing_sequence_argument_message; original_sequence_limit_retained"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

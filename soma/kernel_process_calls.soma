@@ -328,3 +328,7 @@ Definition native_run call thread parent:=Native.Export(native_perform_program(s
 Definition native_start_init argv env cwd tty stdin_null:=Native.Export(native_perform_program(start_init argv env cwd tty stdin_null)).
 End NativeExecution.
 Definition main:=(policy_main,@native_select,@native_reap,@native_initialize,@native_perform,@native_run,@native_start_init,@select_candidate,@make_effects,@with_spawn).
+
+Verification Properties "empty_children_find_has_no_effect; empty_resid_has_no_effect; empty_wait_returns_echild_without_waiting; execve_reads_path_first; exit_group_reads_status_first; exit_removes_thread_before_owner_read; exit_status_masks_to_one_byte; getpgid_argument_precedes_parent_pid; getpid_uses_captured_parent; getppid_uses_captured_parent; gettid_uses_thread; init_context_precedes_tid_read; init_failure_logs_before_127; init_success_reads_live_threads; mask_argument_precedes_state_update; missing_status_fault_follows_mark_and_remove; native_selection_done_preserves_value; native_wait_other_tags_interrupt; native_wait_success_preserves_child; nonblocking_empty_find_skips_wait; nonempty_wait_recollects_children; parent_pid_is_live_before_child_ppid; reap_marks_before_pid; session_update_precedes_result_pid; set_tid_reads_argument_before_store; setpgid_argument_precedes_parent_pid; startup_sets_console_first; unsupported_prctl_returns_einval; vma_named_prctl_is_accepted; wait4_reads_want_first; zero_groups_skips_output_pointer; zero_status_output_skips_status_read"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

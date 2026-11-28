@@ -35,3 +35,7 @@ Definition make_top
     (put,(buffer,(append,(contents,channels)))))))))).
 
 Definition main := make_top.
+
+Verification Properties "standard_output_preserves_the_named_native_channels"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

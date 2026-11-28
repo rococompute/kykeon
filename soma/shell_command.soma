@@ -541,3 +541,7 @@ Definition run_tool {C R : Type} (effects : tool_effects C R)
   end.
 
 Definition main := (classify, @run_tool).
+
+Verification Properties "bare_command_uses_lookup; command_empty_operand_uses_lookup; command_operand_recurses; command_path_operand_recurses; declared_commands_selected; echo_has_no_path_query; empty_name_is_external; git_with_jj_uses_wrapper; git_without_jj_is_external; non_tools_use_the_original_fallback; text_tools_call_their_selected_provider; tree_exactly_declared"
+  Invariants ""
+  Trust "".

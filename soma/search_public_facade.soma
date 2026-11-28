@@ -2,3 +2,7 @@
 Import search_publication.
 Definition main := (W,Command,public_matcher,public_opts,public_state,public_rule,
  grep_spec,rg_spec,rg_types,parse_ignore,ignore_verdict,members).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

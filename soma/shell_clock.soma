@@ -218,3 +218,7 @@ Definition time clock command finish args := Native.Export (
 End Time.
 
 Definition main := (policy_entries, compatibility_output, timeout_command, @sleep, @time, make_texts, @make_sleep, @select_scale).
+
+Verification Properties "all_uname_omits_duplicate_machine_fields; default_uname_is_system; dot_is_duration_character; duration_scales_to_nanoseconds; empty_time_still_binds_zero; hostname_keeps_raw_literal; minus_is_not_duration_character; negative_numeric_duration_keeps_command_tail; nproc_keeps_raw_literal; parse_reads_length_before_last; single_suffix_is_not_removed; sleep_d_uses_days; sleep_h_uses_hours; sleep_m_uses_minutes; sleep_multiplies_before_adding; sleep_parses_before_multiplier_scan; sleep_unknown_suffix_uses_seconds; time_end_clock_precedes_subtraction; time_nonoption_keeps_list; time_p_strips_only_first_option; time_reads_start_clock_first; timeout_delegates_original_tail; timeout_double_dash_is_stripped; timeout_kill_after_consumes_exactly_two; timeout_non_numeric_flag_retries_tail; timeout_requires_command; timeout_signal_consumes_exactly_two; whoami_keeps_raw_literal"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -42,3 +42,7 @@ Definition make :=
         (fun _ => read_stack stack) buffer_length length ready (read length) (write length) send)).
 
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

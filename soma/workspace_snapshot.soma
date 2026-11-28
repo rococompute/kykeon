@@ -181,3 +181,7 @@ Definition snapshot e path := Native.Export (
 End Runtime.
 
 Definition main := (policy_entries, @snapshot).
+
+Verification Properties "child_lookup_precedes_path_construction; directory_mode_is_read_after_children_flatten; directory_wire_fields_are_ordered; empty_exclusion_list_keeps_metadata; empty_snapshot_encodes_version_only; exceeded_count_stops_before_kind; exclusions_are_caller_data; file_length_precedes_total_update; file_wire_fields_keep_raw_data; missing_root_returns_failed_promise; nested_names_ignore_top_exclusions; original_file_limit_is_retained; original_node_limit_is_retained; original_total_limit_is_retained; root_child_keeps_name_verbatim; root_directory_flattens_without_mode_read; root_lookup_precedes_walk; root_name_uses_supplied_exclusions; supplied_name_is_excluded; traversal_increments_count_before_kind"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

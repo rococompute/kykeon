@@ -160,3 +160,7 @@ Definition register_public (runner : registration) : public_getters :=
 End Registration.
 
 Definition main:=(initial,advance,@select,@console_choices,order,@create,@register_string,@register_strings,@register_integer,@register_flag,@register_console,@register_public).
+
+Verification Properties "allow_is_last_stage; backend_occurrence_is_empty; broker_occurrence_is_empty; cmd_has_original_default; columns_default_one_twenty; columns_doc_is_absent; console_borrows_native_table; console_defaults_to_native_raw; console_uses_opaque_native_values; cwd_doc_is_absent; cwd_has_original_default; environment_uses_repeatable_term; finished_has_no_registration; finished_is_stable; jj_occurrence_is_empty; keys_occurrence_is_empty; late_allow_uses_repeatable_term; nameserver_original_default; original_eighteen_stages; primary_stops_before_allow; repeated_allow_starts_empty; repeated_dump_starts_empty; repeated_environment_starts_empty; rows_default_forty; rows_doc_is_absent; schema_has_eighteen_registrations; stdin_null_requests_native_false_flag; timeout_default_zero; token_occurrence_is_empty; trace_requests_native_false_flag; workspace_root_original_default"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

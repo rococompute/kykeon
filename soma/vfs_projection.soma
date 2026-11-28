@@ -23,3 +23,7 @@ Definition content_view_program : Native.program (node -> outcome) :=
 
 Definition content_view := Native.Export content_view_program.
 Definition main := content_view.
+
+Verification Properties "content_view_is_the_checked_native_entry"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

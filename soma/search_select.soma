@@ -77,3 +77,7 @@ Definition grep_file_ok native included excluded name :=
   negb (existsb (fun pattern => native_glob native false false pattern name) excluded).
 Definition grep_directory_excluded native excluded name := existsb (fun pattern => native_glob native false false pattern name) excluded.
 Definition main := (parse_ignore,ignore_verdict,glob_rules,file_ok,dir_ok,grep_file_ok,grep_directory_excluded).
+
+Verification Properties "bare_directory_marker_ignored; comment_rule_ignored; directory_rule_skips_file; empty_globs_preserved; empty_grep_filters_accept; empty_ignore_text; empty_ignore_verdict; missing_base_keeps_verdict; positive_glob_does_not_exclude_directory; space_strip_progress"
+  Invariants ""
+  Trust "".

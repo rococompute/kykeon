@@ -115,3 +115,8 @@ Definition reserve_free_in lo hi xs :=
 Definition main :=
   (page, initial, round_up, round_down, total_free, release, reserve_at,
    runs, allocation, is_free, reserve_free_in).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+  Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".

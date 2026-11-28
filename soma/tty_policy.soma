@@ -266,3 +266,7 @@ Definition commands := Native.Export (
   Native.Return (create, (default_termios, (flag, (icanon, (echo, (icrnl, (onlcr, (text, (contains, readable)))))))))).
 
 Definition main := (policy_entries, native, @run_with, store, commands).
+
+Verification Properties "control_offsets_advance; creation_allocates_utf8_first; default_dimensions_retained; empty_controls_complete; empty_grid_finishes_buffer; finished_policy_stable; native_complete_action_has_no_storage_effect; native_dimensions_follow_live_snapshot; negative_not_readable; one_readable; termios_allocates_36_bytes; zero_flags_disabled; zero_not_readable"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

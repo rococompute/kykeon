@@ -25,3 +25,7 @@ Definition abi := Native.Export (
   Native.Return (actual, build (fst actual))).
 
 Definition main := (clocks, registers, abi).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

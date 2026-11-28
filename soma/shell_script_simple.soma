@@ -104,3 +104,7 @@ Definition run := Native.Prepare (
     Native.tail_invoke (fun _ => run operations items (input,output)))).
 
 Definition main := (test_word,providers,run).
+
+Verification Properties "state_reads_before_the_simple_command_field"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

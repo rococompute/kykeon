@@ -90,3 +90,7 @@ From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With
  [Value "start" := start].
 OCaml Native Lexical Scope main Open ["Lx"].
+
+Verification Properties "console_read_uses_the_live_getter"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

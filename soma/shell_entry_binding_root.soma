@@ -6,3 +6,7 @@ Definition body := Native.Export(Native.Bind(Native.Call_callback bind_entries t
  Native.Bind(Native.Call_callback script tt)(fun script=>Native.Return(bind command script))))).
 Definition main := body.
 OCaml Native Assembly body As "(command, run_script)".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

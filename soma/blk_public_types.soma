@@ -1,3 +1,7 @@
 (** Only a nominal record publication; no runtime block policy or storage. *)
 Import blk_public_types_primitives.
 Definition main := t.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

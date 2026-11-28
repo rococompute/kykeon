@@ -196,3 +196,7 @@ Definition rg_stdin_label := "<stdin>".
 Definition main := (grep_spec,rg_spec,rg_types,grep_matching,rg_matching,grep_output,rg_output,choose_patterns,
   default_grep_files,default_rg_paths,grep_with_name,rg_with_name,rg_hidden,rg_no_ignore,grep_status,rg_status,
   added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial,grep_recursive,grep_follow,grep_name_given,rg_follow,rg_name_given,flatten_pattern_files,pattern_file_error,grep_getopt_error,rg_getopt_error,grep_missing_pattern,rg_missing_pattern,rg_regex_error,rg_unknown_type,grep_stdin_label,rg_stdin_label).
+
+Verification Properties "absent_option; absent_value; absent_values; disabled_ignores_read_no_rule_files; empty_pattern_files; empty_type_request_has_no_globs; empty_type_request_has_no_unknown; explicit_heading_disabled_by_vimgrep; grep_defaults_basic; list_files_needs_no_pattern; list_files_status_zero; one_pattern_file_keeps_lines; quiet_match_overrides_grep_errors; rg_defaults_sensitive; type_without_separator_unchanged"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

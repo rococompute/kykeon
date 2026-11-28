@@ -205,3 +205,7 @@ OCaml Native Lexical Scope main.
 OCaml Native Lexical Environment main
  Prefix [Exception sed_error;Types sed_public_types_primitives.public_storage;Values sed_publication.spec]
  Modules [] Local [].
+
+Verification Properties "raise_layout_keeps_exception"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

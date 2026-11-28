@@ -37,3 +37,7 @@ Definition providers invalid := Native.Export (
     ((get_frame memory,(page,release memory)), (ensure high_ops, child)))).
 
 Definition main := providers.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

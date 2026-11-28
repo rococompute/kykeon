@@ -301,3 +301,7 @@ Definition require_id (failure : string -> Handles.exception_value) id := Native
   end).
 
 Definition main := (policy_entries,@run_with,lookup,@read_file_with,require_id).
+
+Verification Properties "caught_failure_keeps_prefix_and_status; command_arguments_require_configuration; completed_command_stable; decoded_checkout_error_is_preserved; empty_arguments_show_help_with_failure; empty_install_has_no_vfs_effect; empty_reply_skips_json_parse; empty_seen_list_remembers; explicit_help_has_success; invalid_identifier_skips_actions; known_identifier_error_keeps_id; malformed_checkout_error_uses_empty_object; missing_checkout_is_rejected; native_missing_file_uses_return_none; native_output_maps_the_original_reply; nonwait_selection_keeps_original; read_file_looks_up_from_root; remembered_identifier_does_not_write; valid_identifier_has_no_error; wait_selection_keeps_arguments"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -28,3 +28,7 @@ Definition sleep fold length get substring parse zero seconds minutes hours days
 
 Definition make_lines := Native.Export (raw lines_effects).
 Definition main := (clocks, lines, sleep, make_lines).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

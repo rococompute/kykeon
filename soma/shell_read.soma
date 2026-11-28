@@ -215,3 +215,7 @@ Definition run ops args := Native.Export (
 End Storage.
 
 Definition main := (policy_entries,@run).
+
+Verification Properties "absent_cache_never_stores; absent_consumable_reads_stdin; assignment_remainder_is_strictly_smaller; cached_string_is_forwarded; consumable_reads_cache_first; count_option_consumes_two; delimiter_option_consumes_two; emitted_byte_clears_pending; empty_arguments_use_reply; empty_environment_uses_default_ifs; eof_status_is_one; eof_without_count_forwards_original_line; escaped_byte_is_emitted; escaped_instruction_both_emits_and_clears; exhausted_input_does_not_check_separator; final_variable_beyond_end_is_empty; found_status_is_zero; missing_cache_reads_stdin; multiple_variables_set_before_advancing; native_record_maps_before_assignment; no_variables_keeps_record_status; pending_escape_emits_nothing; raw_input_skips_unescaping; record_store_preserves_cache_handle; slash_sets_pending_escape; trailing_escape_has_no_emission; unescaping_allocates_buffer_first; variable_assignment_consumes_first_name; whitespace_requires_ifs_membership"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -102,3 +102,7 @@ Definition run output test expr join arithmetic builtin name args := Native.Expo
   Native.tail_invoke (fun _ => execute effects operation name args)).
 
 Definition main := (evaluate,run).
+
+Verification Properties "predicate_operations_observe_live_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

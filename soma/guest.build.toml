@@ -5,6 +5,7 @@ directory = "native"
 targets = ["guest"]
 
 [build.extract.guest_source]
+verify = true
 file = "guest_public_facade.soma"
 bindings = "Guest_public_facade_bindings"
 

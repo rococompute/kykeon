@@ -112,3 +112,7 @@ Definition queue_write lwt ops socket data (callback : complete_callback) := Nat
 End Execution.
 
 Definition main := (native_operators,@async_close,@queue_write,@make_close,@make_queue).
+
+Verification Properties "native_close_uses_original_queue_bind; native_write_uses_original_reply_map"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

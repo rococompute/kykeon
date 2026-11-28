@@ -107,3 +107,7 @@ Definition setup_stack_with {I} (ops : operations I) bad img argv envp execfn :=
   Native.Export (Native.Loop (run_step ops bad) (start (Build_intrinsics (length ops)) img argv envp execfn)).
 Definition main (_ : unit) :=
   (@start,@step,stack_size,hwcap,auxv,words,word_count,aligned_pointer,@setup_stack_with).
+
+Verification Properties "auxv_ends_with_null_entry; completed_words_keep_stack_mapping; empty_argv_moves_to_environment; empty_aux_flattening; empty_environment_moves_to_fields; empty_word_count; finished_stack_stable; original_stack_size_retained; stack_failure_raises_native_exception; stack_poke_precedes_exact_continuation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

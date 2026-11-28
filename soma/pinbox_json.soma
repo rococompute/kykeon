@@ -202,3 +202,7 @@ Definition finish_quote {B} (phase : quote_action B) :=
   match phase with Quote_done value => Some value | _ => None end.
 Definition main := (@start,@step,utf8_codes,@quote_start,@quote_step,obj,@member,@text,
   @start_parse,@advance_parse,@finish_parse,@start_quote,@advance_quote,@finish_quote).
+
+Verification Properties "advance_position_monotone; advance_preserves_source; ascii_utf8_single_byte; empty_object; end_of_input_rejected; first_duplicate_selected; incomplete_hex_does_not_advance; invalid_hex_advances_four; missing_member; native_parse_preserves_success_value; native_quote_preserves_completed_text; number_byte_advances; ordinary_string_byte_advances; quote_plain_byte_advances"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

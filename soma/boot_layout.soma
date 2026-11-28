@@ -114,3 +114,7 @@ Definition choose_kind {K : Type} (device symlink builtin : string -> K) request
 
 Definition main:=(@start,@ifmissing,@write_missing,@hosts,@zone,@localtime,@resolver,@make_builtins,
  @builtin_directories,@make_devices,@make_directories,utc,directories,devices,passwd,group,localhost,os_release,@run,@choose_kind).
+
+Verification Properties "builtin_mode_is_executable; builtins_use_bin_then_usr_bin; device_mode_is_world_rw; device_order_is_historical; directory_list_preserves_order; directory_order_is_historical; empty_broker_is_not_reread; empty_builtins_continue; empty_devices_continue; empty_directories_continue; existing_file_skips_writer; hosts_reads_broker_before_decision; initial_tmp_mode_is_sticky; localtime_keeps_target_and_mode; missing_file_invokes_writer; resolver_reads_only_when_invoked; zone_makes_parent_before_write"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

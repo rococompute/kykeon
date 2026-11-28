@@ -49,3 +49,7 @@ Definition hunks {A D E B F} (native : intrinsics A D E B F) old_text new_text :
  let blocks := native_blocks native edits in
  strip_headers native (native_format native 3%uint63 old new blocks).
 Definition main := (@hunks,@prepare,@key_line,@keys,@strip_headers).
+
+Verification Properties "hunk_stages_retain_order_and_context; last_missing_line_has_marker; no_first_header_has_empty_hunks; no_second_header_has_empty_hunks; two_headers_keep_exact_suffix"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

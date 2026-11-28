@@ -115,3 +115,7 @@ Definition run_pairs {R} (e : effects R) work := Native.Export (
   | _ => Native.Assert_failure "lx/mem_runtime_adapter.ml" 30 69 end).
 
 Definition main:=(@init,@reserve_at,@alloc,@reserve_free_in,@step,@run,@run_unit,@run_boolean,@run_address,@run_pairs).
+
+Verification Properties "allocation_ignores_reservation_result; allocation_reads_free_first; allocation_reservation_outcomes_agree; completed_action_stable; empty_zero_plan_continues; failed_reservation_does_not_publish; free_in_plan_publishes_exact_remaining; initial_plan_precedes_publication; initialization_reads_user_window_first; reserve_reads_free_before_live_high; successful_reservation_zeroes_before_publication; zero_plan_executes_before_continuation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -148,3 +148,7 @@ Definition run_checkpoint e workspace := Native.Export (
 End Runtime.
 
 Definition main := (policy_entries, @create, @run_call, @run_fetch, @run_checkpoint).
+
+Verification Properties "checkpoint_enters_mutex_scope_before_body; checkpoint_ignores_success_payload; checkpoint_snapshots_before_token_read; empty_capability_fails_before_lock; empty_fetch_reply_is_rejected; extra_fetch_reply_fields_are_rejected; fetch_reads_token_before_call; mutex_is_created_before_root_normalization; normalized_root_is_not_revalidated; original_backend_timeout_is_retained; original_timeout_message_is_retained; raw_root_empty_is_rejected; raw_root_slash_is_rejected; timer_is_created_before_exchange; valid_fetch_reads_root_after_call"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

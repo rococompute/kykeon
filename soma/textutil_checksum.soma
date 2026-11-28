@@ -141,3 +141,7 @@ Definition run_native ctx algo opts files := Native.Export (
 
 Definition main := (algorithm_kind,algorithm_tag,parse_listing,output_checksum,checksum_start,checksum_step,
   checksum_report,missing_result,verified_result,native_digest,digest,run_from,run_with,options,run_native).
+
+Verification Properties "binary_listing_marker_removed; default_inputs_read_stdin; empty_listing_ignored; extra_listing_space_kept; finished_checksum_stable; ignored_missing_still_increments; missing_status_does_not_suppress_output; unknown_digest_is_blake2b"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

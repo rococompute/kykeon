@@ -81,3 +81,7 @@ Definition page_for (effects : memory_effects hvm) :=
     Native.Return (fun p address => perform effects (page (high (state p)) (space (state p)) address))).
 
 Definition main := (@ranges_for, shared, process_maps, page_for).
+
+Verification Properties "shared_ranges_consults_current_table"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -132,3 +132,7 @@ OCaml Native Lexical Environment main
  Prefix [Modules elf_publication.layout;Exception bad;Types elf_claim_publication.public_claim;
          Values elf_publication.stack_size;Types elf_header_publication.public_phdr]
  Modules [] Local [].
+
+Verification Properties "default_claim_routes_to_fresh"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

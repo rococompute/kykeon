@@ -4,3 +4,7 @@ Import shell_expand_public.
 Definition parameter_value := Native.Export (
  Native.Bind (Native.Call_callback run tt) (Native.Call_callback label_expansion)).
 Definition main := parameter_value.
+
+Verification Properties "public_expansion_uses_the_checked_entry"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

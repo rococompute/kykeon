@@ -306,3 +306,7 @@ Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @done_unit,@done_text,@done_texts,@public_peek,@public_poke_sub,@public_memset,@public_memmove,
  @public_strlen,@public_get64,@public_get32,@public_get_i32,@public_set64,@public_set32,
  @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).
+
+Verification Properties "active_piece_uses_original_offsets; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; word16_allocates_before_store_and_translation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

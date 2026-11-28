@@ -137,3 +137,7 @@ Definition commands_program :=
 
 Definition commands := Native.Export commands_program.
 Definition main := commands.
+
+Verification Properties "change_reads_current_callback; output_reads_current_callback; parser_changes_rebuild_variant_wrapper"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

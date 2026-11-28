@@ -42,3 +42,7 @@ Definition queue_selected{S F Q C M W B}(socket:S)(data:string)(complete:C)(foun
  |Some flow=>Queue_prepare(write_start flow data complete)(fun callback=>Queue_current socket(fun previous=>queue_bound socket previous callback))end.
 Definition queue_start{S F Q C M W B}(socket:S)(data:string)(complete:C):queue_action S F Q C M W B:=Queue_flow socket(queue_selected socket data complete).
 Definition main:=(@close_bound,@close_start,@queue_start,@queue_selected,@queue_bound,@write_start,@write_finished,write_status).
+
+Verification Properties "callback_is_selected_before_queue; chain_continuation_publishes_exact_promise; close_is_async; complete_preserves_callback; failed_write_is_false; mapper_is_prepared_before_write; missing_flow_has_no_queue_access; queue_reads_flow_first; selected_callback_is_forwarded_verbatim; selected_flow_precedes_live_queue_read; successful_write_is_true"
+  Invariants ""
+  Trust "".

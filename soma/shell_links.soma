@@ -114,3 +114,7 @@ Definition perform {N F} (e : operations N F) (current : @action N F) := Native.
   Native.Bind (Native.New_callback (perform_step e)) (fun execute => Native.Call_callback execute current)).
 Definition run {N F} (e : operations N F) args := perform e (start args).
 Definition main:=(@start,@operands,@choose,@selected,@create,@perform,@run).
+
+Verification Properties "empty_operands_fail_without_filesystem; hardlink_increment_precedes_add; hardlinks_resolve_before_mutation; one_operand_preserves_original_args; parent_catch_ends_before_the_continuation; parent_lookup_precedes_entries; resolve_catch_ends_before_the_continuation; starts_with_native_option_parser; symbolic_choice_precedes_creation; symlinks_use_mode_0777; target_lookup_precedes_flags; three_operands_keep_native_length_guard; two_operands_keep_native_length_guard"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

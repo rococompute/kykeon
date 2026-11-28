@@ -267,3 +267,7 @@ Definition main := (policy_entries, canonical_source, native_read_plan, native_w
   @view_random, @view_other, @view_terminal, @view_reader, @view_writer, @view_pair,
   @view_event, @view_timer, @view_socket, @unwrap_owned, @get_pipe_word, @get_kind_word,
   @get_socket_word, @get_socket_flag, @make_intrinsics, @make_effects).
+
+Verification Properties "datagram_observes_only_queue_after_type; dead_wait_does_not_retry; file_has_no_buffer; interrupted_wait_does_not_retry; pair_buffer_read_selects_rx; pair_buffer_write_selects_tx; pair_read_selects_rx; pair_write_selects_tx; pipe_read_observes_writers_before_buffer; pipe_write_observes_generation_before_readers; reader_write_is_bad; send_captures_network_before_length; socket_send_rereads_current_view; successful_wait_retries; timed_out_wait_does_not_retry; tty_write_never_tests_readability; writer_read_is_bad"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

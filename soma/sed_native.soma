@@ -201,3 +201,7 @@ Definition command_services := Native.Export (
 
 Definition main := (address,native_address,second_address,native_second_address,pieces,native_pieces,
   policy_services,runtime_intrinsics,parser_from,make_parsers,command_services).
+
+Verification Properties "option_arg_optional_keeps_names; option_arg_required_keeps_names"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -263,3 +263,7 @@ End Runtime.
 Definition make_effects := @Build_runtime.
 
 Definition main := (policy_entries, native_observations, @run,@make_effects).
+
+Verification Properties "all_entries_skip_first_character; almost_all_entries_skip_first_character; any_missing_path_exits_two; default_sort_preserves_entries; directory_slash_suffix; empty_total_preserves_accumulator; file_phase_always_outputs; first_flag_written_before_output; header_output_retains_children; header_reads_first_flag_after_listing; human_1023_stays_decimal; human_1024_uses_kilobytes; human_megabyte_uses_megabytes; multiple_paths_need_headers_even_if_missing; no_arguments_default_to_dot; no_missing_paths_exit_zero; nonrecursive_after_output_finishes; recursive_output_visits_snapshot; resolution_consumes_one_argument; resolution_scan_preserves_argument_order; single_path_does_not_need_headers; timestamp_sort_precedes_size_sort; total_scan_matches_wrapping_fold; visibility_scan_does_not_grow_input; visibility_scan_preserves_input_order"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

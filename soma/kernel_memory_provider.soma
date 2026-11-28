@@ -64,3 +64,7 @@ Definition remove_reservation :=
       replace_field get put with_reservations owner ranges)).
 
 Definition main := (operations, in_resv, remove_reservation).
+
+Verification Properties "replace_passes_through_the_current_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -121,3 +121,7 @@ Definition finish_native {R} (success : selected * list string -> R) (failure : 
   end.
 Definition main := (@start,@step,@find_long,@same_entries,@matching,@short,@exact_long,digit,
   original_entry,start_native,advance_native,@finish_native).
+
+Verification Properties "completed_cluster_continues_arguments; digit_keeps_native_byte_range; empty_identity_suffix_agrees; empty_spec_starts_scan; empty_start_builds_spec; exact_long_first_wins; exact_long_skips_ambiguity; finished_preserves_option_and_operand_order; long_equals_splits_at_native_index; long_without_equals_keeps_complete_name; mismatched_identity_is_ambiguous; no_prefix_match_is_unknown; numeric_acceptance_uses_original_tail; numeric_failure_restarts_cluster; parsed_outcome_preserves_lists; prepared_entry_borrows_original_tuple; terminator_keeps_remaining_operands"
+  Invariants ""
+  Trust "".

@@ -144,3 +144,7 @@ Definition build_live_operations {P H S W T A : Type}
     (fun _ : unit => fault).
 
 Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready,@run_ensure,@run_cow_child,@build_live_operations).
+
+Verification Properties "cow_reads_low_then_limit; ensure_reads_root_before_high; existing_root_only_initializes; existing_window_is_observed_before_install; initial_high_stored_before_window_read; invalid_fork_root_does_not_mutate; missing_window_uses_zero_extents; ready_returns_same_high; valid_fork_stores_root_before_owned_and_parent_read; word_patch_targets_the_original_owner; zero_root_allocates_first"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

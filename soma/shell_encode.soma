@@ -59,3 +59,7 @@ Fixpoint encode_go fuel src pos (quoted : bool) acc :=
     else Some (finish_output acc) end.
 Definition encode src := encode_go (S (String.length src)) src 0 false [].
 Definition main := encode.
+
+Verification Properties "empty_encoding; literal_emission_preserved; marker_emission_enclosed; terminal_encoding_preserves_output; zero_encoding_budget_rejected"
+  Invariants ""
+  Trust "".

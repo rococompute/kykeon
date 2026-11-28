@@ -39,3 +39,7 @@ Definition startup {A : Type} spawn_slot exec_slot run_thread exec (initialize :
     Native.Invoke (fun _ => initialize run_thread) Native.Return)).
 
 Definition main := (tracing, fixed_images, futexes, unsupported, spawn_slot, exec_slot, link, @startup).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

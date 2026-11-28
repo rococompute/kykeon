@@ -266,3 +266,7 @@ Definition run size count env workspace :=
 End Execution.
 
 Definition main := (@policy_exports, @run_action_with, @run).
+
+Verification Properties "driver_delay_precedes_keys; dump_child_keeps_root_separator; dump_console_text_is_deferred_until_log_returns; failed_checkpoint_changes_zero_only; failed_checkpoint_keeps_nonzero; failed_checkpoint_logs_before_false; native_checkpoint_preserves_catch_and_map; native_driver_waits_before_keys; native_dump_file_remains_mapped; native_outcome_pick_binds_provider; positive_timeout_rereads_setting; quiet_final_console_skips_screen; signaled_status_adds_shell_offset; startup_reads_image_bounds_first; successful_checkpoint_keeps_code; successful_checkpoint_returns_true; terminal_notification_precedes_console; wait_exit_byte_is_decoded; zero_timeout_picks_only_main; zero_wait_status_exits_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

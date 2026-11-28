@@ -37,3 +37,7 @@ Definition addresses read write := Native.Export (
   Native.Return (decode,encode)).
 
 Definition main := (@create,@perform,addresses).
+
+Verification Properties "injected_memory_assembles_before_invocation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

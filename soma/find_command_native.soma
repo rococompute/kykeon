@@ -125,3 +125,7 @@ Definition run_program :=
 
 Definition run := Native.Export run_program.
 Definition main := (run, pop_program).
+
+Verification Properties "empty_native_stream_does_not_write"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

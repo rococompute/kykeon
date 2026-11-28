@@ -139,3 +139,7 @@ Definition main := (getenv,lines,unlines,starts_with,ends_with,drop,absolute,joi
  @entries_start,@compare_entry,@has,@value,@values,no_input,
  native_strings,native_absolute,
  @native_has,@native_value,@native_values,@native_int_value,native_no_input,@native_usage,@entries,sorted_entries,is_binary).
+
+Verification Properties "absent_integer_uses_default; comparison_zero_stops_membership; directory_table_is_observed_first; drop_keeps_signed_native_substring; empty_directory_keeps_name; empty_environment_is_absent; empty_generic_membership; entry_comparator_uses_only_names; first_environment_entry_wins; generic_filter_preserves_native_predicate_order; lines_use_checked_final_empty_policy; mapped_usage_returns_original_value; present_integer_trims_before_parse; root_directory_has_one_separator; too_short_prefix_skips_substring; too_short_suffix_skips_substring; unlines_maps_before_concat"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -49,3 +49,7 @@ Definition routes
          (fun cwd path => resolve resolver None None cwd path) (set io) in
        call_directory (Native.Quadruple stdin out io argv) prepare_directory effects args))))))).
 Definition main := routes.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

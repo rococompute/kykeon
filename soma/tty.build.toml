@@ -4,6 +4,7 @@ directory = "native"
 targets = ["tty"]
 
 [build.extract.source]
+verify = true
 file = "tty_public_facade.soma"
 bindings = "Tty_public_facade_bindings"
 

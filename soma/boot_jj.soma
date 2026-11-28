@@ -95,3 +95,7 @@ Definition run {N E} (ops : operations N E) env := Native.Export (
   Native.Call_callback interpret (start env)).
 
 Definition main:=(@start,@choose,@jj_guard,@git_guard,@initialize,@after_initial,completed,@run).
+
+Verification Properties "absent_git_initializes; empty_setting_skips_lookup; existing_git_skips_initialization; existing_jj_skips_git_check; failed_completion_keeps_error_untrimmed; failed_init_drops_unused_output; initialization_reads_clock_before_run; jj_is_checked_before_git; missing_executable_warns; nonempty_setting_checks_executable; startup_reads_setting_first; successful_completion_keeps_original_start; successful_init_runs_commit"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -69,3 +69,8 @@ Definition completed current : option (Native.result string string) :=
  end.
 
 Definition main := (start,step,unsafe_character,find_path,paths,make_entry,advance,completed).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "completed_bid_stable; empty_path_list; empty_path_lookup; failed_bid_stable; finished_files_keep_order; first_duplicate_path_selected; rejected_path_skips_contents"
+  Invariants "actual_finite_success_has_bid_history; completed_execution_validates_pending_paths; successful_bid_checks_every_selected_path; successful_bid_has_actual_finite_execution; successful_bid_visits_pending_paths_in_order"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

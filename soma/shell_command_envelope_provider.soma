@@ -41,3 +41,7 @@ Definition make_context_defaults :=
     context_provider pipe err out (fun owner => env (state owner)) (fun owner => cwd (state owner))).
 
 Definition main := (names, names_with, make_context_defaults, contexts_with).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

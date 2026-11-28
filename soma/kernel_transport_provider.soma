@@ -43,3 +43,7 @@ Definition make random queue_write notify invalid owner network :=
     Native.Call_callback build_again tt).
 
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

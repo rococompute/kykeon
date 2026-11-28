@@ -70,3 +70,7 @@ Definition main := (
   eopnotsupp, eafnosupport, etimedout, econnrefused, o_wronly, o_creat, o_excl, o_trunc,
   o_append, o_nonblock, o_directory, o_nofollow, o_cloexec, o_path,
   o_rdwr,mkobj).
+
+Verification Properties "explicit_flags_are_borrowed; explicit_path_is_borrowed"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

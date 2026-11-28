@@ -8,3 +8,7 @@ Definition body := Native.Export (
  Native.Call_callback invoke_create (create,(Some "Linux personality","lx")))).
 Definition main := body.
 OCaml Native Static Assembly main As "Checked_kernel_log_source_root" With [Value "src" := body].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

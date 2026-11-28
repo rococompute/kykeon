@@ -71,3 +71,7 @@ Definition run_with {I} (ops : operations I) usage args :=
     (handler err caught classify)).
 
 Definition main:=(@start,@after_configure,@handle,@run_with).
+
+Verification Properties "command_selection_keeps_arguments; configuration_precedes_selection; empty_invocation_helps_before_config; explicit_help_is_success; failed_report_uses_checked_message; other_exceptions_are_rethrown; wait_selection_keeps_rest"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

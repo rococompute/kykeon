@@ -30,3 +30,7 @@ Definition lay_down_system (broker nameserver : unit -> string) (names : list st
     Native.tail_invoke (fun _ => run ops names)).
 
 Definition main := lay_down_system.
+
+Verification Properties "namespace_lookup_uses_default_follow_from_root"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

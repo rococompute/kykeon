@@ -141,3 +141,7 @@ Definition entry_data := data.
 Definition main := (@step,untar,files_of,field,octal,next_block,@run_with,native_with,commands,entry_path,entry_mode,entry_data).
 
 OCaml Native Public Types main With [Type "entry" := entry].
+
+Verification Properties "empty_archive_starts_at_zero; empty_selection_preserves_order; failed_archive_stable; finished_archive_stable; parent_path_part_rejected; run_consumes_the_checked_archive_actions; selected_archive_filters_after_parsing; unsafe_path_keeps_original_name; zero_size_advances_one_block"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

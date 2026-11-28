@@ -18,3 +18,7 @@ Definition main := make_io.
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := shell_io_native.channel].
+
+Verification Properties "assemble_starts_with_empty_channels"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

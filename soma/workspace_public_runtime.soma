@@ -35,3 +35,7 @@ Definition main := assemble_operations.
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := workspace_public_primitives.t].
+
+Verification Properties "sleep_forwards_the_converted_duration"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

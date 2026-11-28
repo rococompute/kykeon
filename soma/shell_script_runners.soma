@@ -38,3 +38,7 @@ Definition run_scoped
         let initial := as_script run_list in initial script input output))).
 
 Definition main := @run_scoped.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

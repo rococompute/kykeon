@@ -117,3 +117,7 @@ Definition native_operations := Native.Export (
   Native.Return (Build_operations node archive_entry find list get_mode read (sort compare) create)).
 
 Definition main := (@start,@step,@read_result,lookup_path,child_path,names,skipped,@run_with,native_operations).
+
+Verification Properties "completed_walk_stable; empty_name_list_stays_empty; empty_relative_uses_root_directory; nested_vcs_names_are_kept; read_completion_prepends_captured_mode; root_child_uses_name; root_vcs_names_are_skipped; skipped_names_keep_public_order"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

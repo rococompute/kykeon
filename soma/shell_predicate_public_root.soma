@@ -10,3 +10,7 @@ Definition body := Native.Export (
  Native.Call_callback invoke (reborrow target,(native,effects))).
 Definition main := body.
 OCaml Native Assembly body As "test_eval".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

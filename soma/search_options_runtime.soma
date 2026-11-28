@@ -26,3 +26,7 @@ Definition spec options := Native.Export (map_options options).
 Definition grep := Native.Export (Native.Bind (Native.Call_callback grep_options tt) map_options).
 Definition rg := Native.Export (Native.Bind (Native.Call_callback rg_options tt) map_options).
 Definition main := (spec,grep,rg).
+
+Verification Properties "converted_tags_retain_the_name_list"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -207,3 +207,7 @@ Definition run_wc_with native ops options files :=
     (fun run => Native.Call_callback run (wc_start options files))).
 
 Definition main := (policy_entries, make_argument_cursor, run_stream_with, run_cat_with, run_head_with, run_wc_with).
+
+Verification Properties "argument_rewrite_preserves_order; cat_stores_transformation_state; checked_count_vector_bounded; checked_count_vector_length; completed_wc_stable; digit_cursor_matches_exact_span; digit_cursor_reads_only_consumed_input; digit_string_uses_exact_length; empty_files_read_stdin; error_names_preserved; head_stores_before_transform; missing_reads_keep_summary; multiple_is_length_test; plain_cat_has_no_state_store; quiet_suppresses_automatic_headers; render_follows_diagnostics; selected_count_bounded; single_is_length_test; stream_store_precedes_callback; tail_count_exact; verbose_header_overrides_quiet; wc_diagnostics_precede_rendering; wc_read_preserves_mapping_before_aggregation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

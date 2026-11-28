@@ -250,3 +250,7 @@ Definition first_simple_word {H} (value : command H) :=
   end.
 
 Definition main := (@parse,@dispatch_command,@first_simple_word).
+
+Verification Properties "redirections_suffix; skip_separators_suffix; take_advances_position; take_empty_unchanged; take_preserves_suffix; zero_fuel_rejects_command; zero_fuel_rejects_script"
+  Invariants ""
+  Trust "".

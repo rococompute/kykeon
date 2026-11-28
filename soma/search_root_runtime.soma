@@ -47,3 +47,7 @@ Definition read_output_options : Native.entry (opts -> output_options) :=
         (get_null options) (get_heading options) (get_replace options) (get_passthru options))).
 
 Definition main := (command_primitives, read_output_options).
+
+Verification Properties "primitive_assembly_preserves_the_supplied_matcher"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

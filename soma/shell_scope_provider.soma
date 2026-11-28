@@ -98,3 +98,7 @@ Definition directory_effects (update : state_type -> string -> state_type)
       ((fun text => stdout output text),(fun text => stderr output text))))))))))).
 
 Definition main := (environment_effects,path_effects,source_effects,canonical_fields,intrinsic_fields,directory_effects,environment_for,source_for).
+
+Verification Properties "state_patch_retains_the_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

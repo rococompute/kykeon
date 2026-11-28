@@ -39,3 +39,7 @@ Definition assemble : Native.program (intrinsics lines file edit block timestamp
 
 Definition native := Native.Export assemble.
 Definition main := native.
+
+Verification Properties "printer_preserves_the_borrowed_files"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

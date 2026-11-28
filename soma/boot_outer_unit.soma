@@ -1,2 +1,6 @@
 (** The original immediate unit argument at outer boot initialization. *)
 Definition unit_argument := tt.
+
+Verification Properties ""
+  Invariants ""
+  Trust "".

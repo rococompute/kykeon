@@ -7,3 +7,7 @@ Definition body := Native.Export(Native.Bind(Native.Call_callback target tt)(fun
  Native.Bind(Native.Call_callback intrinsic tt)(fun intrinsic=>Native.Return(target intrinsic)))).
 Definition main := body.
 OCaml Native Assembly body As "expr_eval".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

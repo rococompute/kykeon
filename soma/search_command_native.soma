@@ -203,3 +203,7 @@ Definition search_file p base runtime search_text format index ctx options state
     flags <- flags_program options ;;
     Native.Call_callback binary (intrinsics, (ops, (flags, (options, (state, (matcher, (label, (explicit, text))))))))).
 Definition main := (configured_options, spec, native, command_operations, grep_command, rg_command, search_file, binary_index).
+
+Verification Properties "directory_reads_kind_once; parser_forwards_optional_numeric"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

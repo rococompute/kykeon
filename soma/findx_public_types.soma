@@ -2,3 +2,7 @@
     No runtime provider, object conversion or extraction remapping is added. *)
 Import findx_public_types_primitives findx_tail_publication.
 Definition main := ((public_entry,(public_expression,public_expr)),findx_tail_publication.xargs).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

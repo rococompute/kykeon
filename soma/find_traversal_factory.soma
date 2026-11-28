@@ -49,3 +49,7 @@ Definition traverse cwd follow maxdepth mindepth depth_first is_quit evaluate fl
     Native.Call_callback run (native, (evaluate, (flush, (report, (set_failed, paths)))))).
 
 Definition main := traverse.
+
+Verification Properties "checked_resolve_uses_native_catch"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

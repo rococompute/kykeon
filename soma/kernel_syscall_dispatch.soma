@@ -238,3 +238,8 @@ Definition main := @dispatch_with.
 
 From Soma Require Import OCaml.
 OCaml Native Type Equation main Reuse kernel_syscall.syscall_kind As "Kernel_syscall.syscall_kind".
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "dispatch_clone_uses_current_registers; dispatch_compatibility_return_does_not_read_an_argument"
+  Invariants "unlisted_dispatch_has_no_argument_or_handler_effect"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

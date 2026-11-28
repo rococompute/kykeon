@@ -1,3 +1,7 @@
 (** Publish the whole checked module alias without a runtime unit. *)
 Import glob_public_aliases.
 Definition main := Policy.
+
+Verification Properties "policy_alias_marker_is_canonical"
+  Invariants ""
+  Trust "".

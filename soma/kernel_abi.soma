@@ -99,3 +99,7 @@ Definition assemble each_write each_timestamp memset set_u16 set_u32 set_u64 pok
   (write_operations each_write providers, timespec providers).
 
 Definition main := (stat_plan, statx_plan, read_timespec, timespec_plan, uname_plan, assemble).
+
+Verification Properties "null_timespec_has_no_read; null_timespec_performs_no_memory_access; stat_clears_before_fields; stat_converts_timestamp_once; statx_clears_before_fields; statx_converts_timestamp_once; timespec_nanoseconds_read_first; timespec_never_converts_timestamp; uname_clears_before_first_field; uname_never_converts_timestamp"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

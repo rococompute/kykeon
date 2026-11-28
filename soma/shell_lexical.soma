@@ -82,3 +82,7 @@ Definition raw_run {R H O} (build : (unit -> H) -> R -> list O)
 
 Definition main := (@after_lex,@materialize,@body_write,@convert,budget_error,
   @run_with,@convert_raw,@materialize_raw,@raw_run).
+
+Verification Properties "absent_lexer_result_exhausts; body_lookup_precedes_reference_assignment; heredoc_uses_current_array_reference; lexer_budget_message_is_canonical; materialization_preserves_phase_order; operator_uses_canonical_handler; present_lexer_result_keeps_handle; raw_run_rejects_before_materialization; redirect_uses_canonical_handler; word_uses_canonical_handler"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

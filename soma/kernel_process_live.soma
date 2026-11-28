@@ -150,3 +150,7 @@ Definition start_init (make : effects_factory) (spawn : thread -> unit) :=
       start (replace_spawn (invoke (make,(bad_arg,bad_path))) spawn) argv env cwd tty stdin_null))).
 
 Definition main := (build_effects,start_init).
+
+Verification Properties "field_reads_selected_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

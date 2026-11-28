@@ -34,3 +34,7 @@ Definition show effects label := Native.Export (
   Native.tail_invoke (fun _ => write effects rendered)).
 
 Definition main := show.
+
+Verification Properties "completed_screen_returns_the_rendered_text"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -392,3 +392,7 @@ Definition main := assemble.
 
 From Soma Require Import OCaml.
 OCaml Native Type Equation main Reuse kernel_syscall_dispatch.routes As "Kernel_syscall_dispatch.routes".
+
+Verification Properties "file_provider_uses_the_given_argument_and_path; mapping_uses_the_original_process"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

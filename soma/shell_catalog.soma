@@ -36,3 +36,7 @@ Definition main:=(builtins,shell_builtins).
 
 OCaml Native Literal Declaration main From builtins.
 OCaml Native Literal Declaration main From shell_builtins.
+
+Verification Properties "original_overlap_order; primary_excludes_bfs; primary_excludes_ugrep; primary_has_no_duplicates; primary_has_seventy_five_names; primary_keeps_inbox_last; primary_keeps_patch_aliases; primary_shell_aliases_remain_first; shell_excludes_shell_executables; shell_has_forty_one_names; shell_has_no_duplicates; shell_keeps_compgen_last; shell_keeps_source_aliases; shell_only_lookup_names_stay_uninstalled"
+  Invariants ""
+  Trust "".

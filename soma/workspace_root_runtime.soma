@@ -217,3 +217,7 @@ Definition checkpoint_for (providers : unit -> control_ops) := Native.Export (
 
 Definition main :=
   (snapshot,apply,exchange_operations,exchange,create_for,call_for,fetch_for,checkpoint_for).
+
+Verification Properties "call_forwards_the_original_request; create_forwards_the_original_label_values; lookup_borrows_the_path_from_root"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

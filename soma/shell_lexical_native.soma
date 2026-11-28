@@ -51,3 +51,7 @@ Definition with_lexer scan := Native.Export (using_program scan).
 Definition lex := Native.Export (
   scan <- Native.Call_callback lexer tt ;; using_program scan).
 Definition main := (with_lexer,lex).
+
+Verification Properties "explicit_lexer_uses_the_same_materializer"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

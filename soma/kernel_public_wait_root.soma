@@ -4,3 +4,7 @@ Import kernel_public_wait_root_primitives.
 Definition body {A:Type} := Native.Export(Native.Call_callback(prepared A)tt).
 Definition main := @body.
 OCaml Native Static Assembly main As "Checked_kernel_public_wait_root" With [Value "wait_until" := body].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

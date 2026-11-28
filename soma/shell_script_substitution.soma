@@ -51,3 +51,7 @@ Definition arithmetic output space prefix separator newline encode join trim dec
     Native.tail_invoke (fun _ => run effects payload)).
 
 Definition main := (capture,arithmetic).
+
+Verification Properties "wrapped_numeric_keeps_the_provider_body"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

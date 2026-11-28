@@ -314,3 +314,7 @@ Definition osc_buffer reply b := Native.Export (
 
 Definition main := (policy_entries, @run_with, native, operations_for, blank, scroll_up, scroll_down,
   clamp_screen, linefeed_screen, put_glyph, erase_line, resize_screen, params_buffer, csi_screen, osc_buffer).
+
+Verification Properties "clamp_reads_current_state; copy_reads_source_before_target; empty_modes_finish; empty_osc_unanswered; empty_params; erase_last_cell_finishes; finished_screen_stable; glyph_reads_wrap_before_storage; native_screen_loop_uses_live_state; native_screen_replies_before_continuing; negative_scroll_has_no_effect; private_keyboard_query_unanswered; resize_allocates_before_state; zero_scroll_has_no_effect"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

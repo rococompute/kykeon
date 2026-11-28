@@ -50,3 +50,7 @@ Definition evaluate {E} (tree : expression (E -> promise bool)) := Native.Export
   value <- Native.Call_callback return_bool tt ;;
   Native.Return (evaluate bind map value tree)).
 Definition main := (@parse_with,@evaluate).
+
+Verification Properties "primary_observes_written_stream"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

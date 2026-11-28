@@ -80,3 +80,7 @@ Definition nl_route
   Native.tail_invoke (fun _ => run input finish args)).
 
 Definition main := (tools,echo_to,printf_to,path_to,pwd_to,nl_route).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

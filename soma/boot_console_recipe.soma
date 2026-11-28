@@ -4,3 +4,7 @@ Import ListNotations.
 Local Open Scope string_scope.
 Definition console_occurrence {A:Type} (raw screen quiet:A) :=
   [("raw",raw);("screen",screen);("quiet",quiet)].
+
+Verification Properties "console_occurrence_order"
+  Invariants ""
+  Trust "".

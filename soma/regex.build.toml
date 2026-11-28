@@ -4,6 +4,7 @@ directory = "native"
 targets = ["regex"]
 
 [build.extract.source]
+verify = true
 file = "regex_public_facade.soma"
 bindings = "Regex_public_facade_bindings"
 

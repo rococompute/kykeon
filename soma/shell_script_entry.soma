@@ -18,3 +18,7 @@ Definition run {Prepared Script : Type}
       dispatch (fun text => write output text) map handler invalid prepared)).
 
 Definition main := @run.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

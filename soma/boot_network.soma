@@ -247,3 +247,7 @@ Definition make ops := Native.Export (network_program ops).
 End Execution.
 
 Definition main := (pure_entries, @make).
+
+Verification Properties "close_preserves_flow_handle; connect_parses_before_stack; connection_failure_formats_error; connection_success_wraps_flow; empty_prefixes_use_zero_address; first_prefix_ignores_tail; listen_reads_stack_before_registration; local_reads_stack_before_prefixes; native_callback_invokes_before_shared_unit; native_connect_maps_with_detached_flow_providers; native_udp_maps_reply_to_unit; read_data_copies_before_return; read_eof_returns_without_conversion; read_failure_formats_error; receive_copies_before_address_conversion; udp_copies_then_reads_stack_then_parses; udp_reply_is_ignored; write_copies_before_request; write_failure_formats_error; write_success_skips_error_format"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

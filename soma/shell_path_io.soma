@@ -230,3 +230,7 @@ Definition builtin_kind := Builtin.
 Definition character_kind := Character.
 Definition main := (policy_entries, @read, @write, @tee, @build_effects,
   directory_kind, other_kind, builtin_kind, character_kind).
+
+Verification Properties "append_keeps_ready_bind; append_observes_size_before_bind; builtin_image_is_lazy; character_write_does_nothing; dash_tee_argument_is_excluded; empty_tee_argument_skips_index; empty_tee_arguments_still_output; initial_read_cwd_error_uses_strerror; initial_write_cwd_error_retries_parent_cwd; literal_directory_message; long_append_is_selected; missing_write_reloads_cwd; native_classifier_rethrows_original_error; native_read_map_uses_borrowed_literals; nonnull_read_reloads_kind; null_read_keeps_shared_empty_result; ordinary_read_uses_map; overwrite_position_is_zero; overwrite_truncates_before_conversion; read_directory_is_error; read_observes_kind_before_dispatch; short_append_is_selected; tee_defers_flags_and_paths_until_input; tee_filter_consumes_one_argument; tee_filter_does_not_grow_arguments; tee_filter_preserves_argument_order; write_byte_copy_follows_length; write_observes_length_before_bytes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -117,3 +117,7 @@ Definition log_exec log path message := Native.Export (
 Definition main := (dump,log_error,log_result,log_block,log_signal,console,
   log_path,log_unsupported,log_denied,log_connect,log_connect_failed,log_dns,
   log_program,log_builtin,log_exec).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

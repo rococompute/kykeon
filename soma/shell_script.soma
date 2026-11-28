@@ -159,3 +159,7 @@ Definition run_command (stable : entry_value_type providers) owner condition sco
     Native.tail_invoke (fun _ => run effects (input,output) script)).
 
 Definition main := (condition,@stage,run_list,@consumable_context,view_command,providers,run_command).
+
+Verification Properties "state_projection_reads_the_current_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

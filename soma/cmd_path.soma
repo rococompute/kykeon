@@ -192,3 +192,7 @@ Definition other_kind := Other.
 
 Definition main := (policy_entries, @read_with, @write_with, read_native, write_native,
   char_kind, dir_kind, builtin_kind, other_kind).
+
+Verification Properties "append_reads_size_then_binds; builtin_image_keeps_binary_header; character_write_has_no_effect; create_allocates_before_add; failed_parent_is_noent; failed_write_resolve_tries_parent; full_write_has_closed_mapper; ordinary_read_has_closed_mapper; read_builtin_uses_image; read_character_is_empty; read_directory_reports_error; read_error_formats_only_resolve_failure; read_other_path_resolves_first; read_resolution_catches_only_provider; stdin_read_skips_resolution; truncate_precedes_bound_write; write_copy_precedes_raw_write; writes_resolve_before_classification"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

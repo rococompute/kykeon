@@ -244,3 +244,7 @@ Definition path_for (inode : node) (make : kind -> word -> node)
 
 Definition errnos := (2%uint63,(20%uint63,(17%uint63,(40%uint63,(21%uint63,(39%uint63,22%uint63)))))).
 Definition main := (live,content_for,path_for,bind_endpoints,errnos).
+
+Verification Properties "construct_uses_the_original_counter_cell; default_file_creation_borrows_the_input; default_lookup_keeps_the_supplied_directory"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

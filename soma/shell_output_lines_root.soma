@@ -7,3 +7,7 @@ Definition lines := Native.Export(Native.Call_callback borrowed_lines tt).
 Definition unlines := Native.Export(Native.Call_callback borrowed_unlines tt).
 Definition main := (lines,unlines).
 OCaml Native Static Assembly main As "Checked_shell_output_lines_root" With [Value "lines" := lines; Value "unlines" := unlines].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

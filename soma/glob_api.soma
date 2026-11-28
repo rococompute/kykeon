@@ -16,3 +16,7 @@ Definition bracket_with{P A}(invalid:string->option A)(length:P->PrimInt63.int)
    |Beyond=>None|Within position=>parse pattern position end
  end.
 Definition main:=(start,after_length,@bracket_with).
+
+Verification Properties "inside_executor_returns_original_result; negative_executor_skips_length; negative_guard_precedes_length; nonnegative_guard_reads_length; outside_executor_skips_parser; upper_bound_skips_parser; valid_bound_keeps_exact_index"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

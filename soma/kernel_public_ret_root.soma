@@ -2,3 +2,7 @@
 From Soma Require Import Native.
 Import kernel_public_ret_root_primitives.
 Definition main := ret.
+
+Verification Properties "return_export_marker_is_canonical"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

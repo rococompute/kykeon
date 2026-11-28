@@ -1,3 +1,7 @@
 (** Only checked native type/module publications; no runtime preparation. *)
 Import stubs_public_aliases stubs_public_view.
 Definition main := (Policy,rule_view).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

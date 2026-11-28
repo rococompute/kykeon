@@ -13,3 +13,7 @@ Definition native_program : Native.program (intrinsics context) :=
     (filter,(starts,(length,(substring,fun make => make tt)))).
 Definition native := Native.Export native_program.
 Definition main := native.
+
+Verification Properties "context_factory_preserves_borrowed_value"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

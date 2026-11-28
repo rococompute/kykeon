@@ -131,3 +131,7 @@ Definition message_for (paren brace dollar tilde : string) (site : site) :=
 
 Definition main:=(@paren_start,@brace_start,@dollar_start,@tilde_start,@finish,
   @close_paren,@close_brace,@tilde_prefix,@scan_dollar,literal,marker,@make_effects,message_for).
+
+Verification Properties "brace_past_end_is_none; dollar_past_end_is_invalid; literal_keeps_text_and_result; marker_keeps_payload_and_result; negative_brace_skips_length; negative_dollar_skips_length; negative_paren_skips_length; negative_tilde_skips_length; paren_past_end_rereads_length; tilde_past_end_is_invalid"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

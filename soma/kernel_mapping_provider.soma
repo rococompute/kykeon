@@ -68,3 +68,7 @@ Definition make :=
         memmove memset sync)).
 
 Definition main := (snapshot,make).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

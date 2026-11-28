@@ -20,3 +20,7 @@ Definition read_into_guest := Native.Export (
   Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
   Native.Return (run ops)))).
 Definition main := (chunk, max_cached, v, load, @iter, read_string, read_into_guest).
+
+Verification Properties "load_uses_the_native_operations"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

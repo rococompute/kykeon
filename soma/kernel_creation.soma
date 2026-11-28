@@ -142,3 +142,7 @@ Definition make_live_effects {P T S F H C : Type}
 
 Definition main:=(defaults,table_capacity,@process_start,@thread_start,@process_tables,@process_parent,
   @process_initial,@process_finish,@thread_record,@thread_finish,@process,@thread,default_stack,@native_thread,@make_live_effects).
+
+Verification Properties "absent_tid_uses_counter; initial_receives_opaque_state_and_tables; no_parent_never_reads_snapshot; original_table_capacity; original_thread_defaults; parent_snapshot_is_late; process_advances_before_allocating; process_allocates_signal_table_first; process_reads_counter_first; process_registers_exact_constructor_result; process_rereads_after_counter_store; supplied_tid_skips_counter; thread_publishes_exact_constructor_head; thread_reads_live_list_after_construction; thread_uses_shared_default_configuration"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

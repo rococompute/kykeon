@@ -240,3 +240,7 @@ Definition run_with native ops options files :=
     (fun loop => Native.Call_callback loop (sort_start options files))).
 
 Definition main := (policy_entries, @run_inputs_with, read_with, compare_native, raw_get_field, raw_slice_fields, run_with).
+
+Verification Properties "check_ignores_input_status_when_ordered; collect_empty_input_unchanged; completed_inputs_stable; default_input_is_stdin; finished_sort_stable; global_key_collection_preserves_order; hash_sort_uses_whole_pair_comparator; hashed_pair_borrows_payload; hashed_pair_places_hash_first; input_errors_reset_status; input_iteration_is_protected; last_option_value_wins; stdout_translates_input_error_to_two; successful_input_uses_max; successful_output_file_retains_input_status; tail_list_count_exact"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

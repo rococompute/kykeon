@@ -50,3 +50,7 @@ Definition paths {N} (lookup : string -> option (path_node N)) (entries : N -> l
   Native.loop_values (advance lookup entries) (finish (fun _ => invalid "index out of bounds"))
     (start pattern)).
 Definition main := (marked, fields, @paths).
+
+Verification Properties "substitution_binds_before_advancing"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

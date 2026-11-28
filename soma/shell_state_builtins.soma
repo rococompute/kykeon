@@ -42,3 +42,7 @@ Definition return_command := control_exit return_slot.
 Definition break_command := control_loop break_slot.
 Definition continue_command := control_loop continue_slot.
 Definition main := (fixed_updates,(exit_command,(return_command,(break_command,continue_command)))).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

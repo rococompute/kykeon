@@ -116,3 +116,7 @@ Definition inbox_token := token.
 
 Definition main := (configured,@resolve,valid_id,git_mode,@run_with,configure_native,resolve_native,
   inbox_host,inbox_address,inbox_port,inbox_token).
+
+Verification Properties "config_key_requires_space; configuration_reads_file_first; configured_reads_canonical_file; empty_config_has_no_fields; empty_environment_uses_file; empty_environment_value_uses_file; empty_identifier_rejected; first_environment_binding_selected; hyphen_identifier_accepted; literal_quad_skips_hosts; named_host_reads_hosts; run_exports_the_checked_effect; split_empty_has_one_part; zero_mode_not_executable"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

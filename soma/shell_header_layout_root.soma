@@ -2,3 +2,7 @@
 From Soma Require Import Native.
 Import shell_header_layout_root_primitives.
 Definition main := layout.
+
+Verification Properties "layout_marker_is_canonical"
+  Invariants ""
+  Trust "".

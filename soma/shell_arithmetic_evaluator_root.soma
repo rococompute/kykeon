@@ -8,3 +8,7 @@ Definition body := Native.Export (
  Native.Return (target parse format))))).
 Definition main := body.
 OCaml Native Assembly body As "arithmetic_evaluator".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

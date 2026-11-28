@@ -8,3 +8,7 @@ Definition drop_last_empty parts :=
   | [] => parts
   | last :: rest => if String.eqb last "" then reverse rest else parts
   end.
+
+Verification Properties "empty_parts_stay_empty"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

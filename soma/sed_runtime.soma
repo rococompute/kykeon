@@ -795,3 +795,7 @@ Definition dispatch_content {R I A : Type}
   end.
 
 Definition main := (@run_command_native,@run_native,@native_runtime_program,@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec,@build_exec_subst,@dispatch_execution,@dispatch_content).
+
+Verification Properties "backup_cursor_progress; backup_star_comparison_matches_numeric; backup_without_star_appends; empty_flush_clears_after_snapshot; empty_joined_input_is_empty; empty_label_lookup; final_writes_before_status; first_label_wins; flush_snapshots_queue; input_rechecks_live_index; joined_empty_file_adds_pending_separator; label_lookup_member; lexical_cursor_progress; native_buffer_append_precedes_continuation; native_code_get_preserves_signed_index; native_command_apply_covers_action_invocation; native_command_getopt_stays_synchronous; native_command_read_bind_keeps_one_scope; native_command_try_excludes_continuation; native_command_write_map_ignores_original_result; native_done_borrows_original_result; native_failure_drops_providers_before_callback; native_reference_store_precedes_continuation; native_table_find_keeps_native_lookup; output_reads_pending; pc_checks_live_length; preload_iteration_has_apply; preloaded_first_entry_wins; range_store_active_before_end; script_error_is_sticky; scripts_iteration_has_apply; writes_iteration_has_apply"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

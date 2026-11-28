@@ -159,3 +159,7 @@ Definition unimplemented e enosys := Native.Export (
   Native.Call_callback run (unknown enosys)).
 
 Definition main := (policy_entries, path_arg, @getsockopt_with, unimplemented).
+
+Verification Properties "disabled_trace_expands_without_log; enabled_trace_logs_before_expansion; first_unknown_stores_before_warning; internet_builds_canonical_view_before_args; internet_captures_clear_before_snapshot; internet_snapshots_error_before_type; known_unknown_skips_warning_and_write; missing_socket_still_reads_all_arguments; missing_uses_its_noop_role; original_enosys_is_negated; other_uses_its_noop_role; pair_uses_its_noop_role; path_reads_argument_first; path_reads_cstring_before_trace; socket_arguments_read_right_to_left; socket_enters_pruned_argument_phase; socket_reads_fd_argument_first; unknown_checks_membership_before_write"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

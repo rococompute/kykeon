@@ -60,3 +60,7 @@ Definition signal_api signal_memory effects state := Native.Export (
     (restore signal_memory effects state, queued signal_memory effects state pending))).
 
 Definition main := (memory,snapshot,for_thread,for_calls,signal_api).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

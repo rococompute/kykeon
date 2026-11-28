@@ -37,3 +37,7 @@ Definition entries : Native.entry
   Native.Return (@Native.Triple (string -> PrimInt63.int) (string -> string)
     (Native.callback string pairs) (octal native) (cstr native) pax)).
 Definition main := (entries,pax_with).
+
+Verification Properties "pax_with_exports_the_checked_loop"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

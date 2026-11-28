@@ -174,3 +174,7 @@ Definition run_with inbox args := run_from_with (start native inbox args).
 End Execution.
 
 Definition main := (policy_entries, @run_from_with, @run_with).
+
+Verification Properties "exact_poll_cap_preserved; excessive_poll_count_is_fifty_five; failed_recovery_has_no_request; failed_status_is_unfinished; finished_wait_stable; initial_wait_reads_live_clock; native_error_unpack_borrows_message; native_finished_mapping_is_unwrapped; native_found_mapping_is_inside_apply; negative_poll_count_is_zero; successful_recovery_preserved"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

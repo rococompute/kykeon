@@ -15,3 +15,7 @@ Definition main := (memory_file,inode_error,inode_errno,node_factory).
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Storage" := vfs_storage_native.data].
+
+Verification Properties "memory_file_borrows_live_buffer"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

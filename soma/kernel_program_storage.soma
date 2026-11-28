@@ -44,3 +44,7 @@ Definition accessors :=
           ((fun p offset length => slice (buffer p) offset length), dummy create))))))))))).
 
 Definition main := (file_mode,read_object,new_object,accessors).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

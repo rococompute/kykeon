@@ -48,3 +48,7 @@ Definition step native current:=match current with
 Definition completed current :=
   match current with Pax_done value => Some value | _ => None end.
 Definition main := (octal,cstr,start,step,completed).
+
+Verification Properties "completed_pax_stable; pax_starts_at_zero; pax_stops_at_end; replacement_retains_original_byte_rule; terminated_cstr_keeps_prefix; unterminated_cstr_retains_text"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

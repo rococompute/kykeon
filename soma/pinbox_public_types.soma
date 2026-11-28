@@ -2,3 +2,7 @@
     has no runtime providers and introduces no conversion functions. *)
 Import pinbox_public_types_primitives.
 Definition main := (public_json_value,(public_json,(public_inbox,public_entry))).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -75,3 +75,7 @@ Definition enter_with {I N} (native : name_effects I N) io argv :=
 Definition make_names := @Build_name_effects.
 Definition make_contexts := @Build_contexts.
 Definition main := (@enter,@context,@delegate,@enter_with,@make_names,@make_contexts).
+
+Verification Properties "context_reads_piped_before_fields; empty_entry_has_no_normalization; enter_with_empty_skips_all_providers; first_pass_starts_with_contains; first_plain_branch_repeats_contains; first_slash_branch_reads_cwd; missing_first_lookup_still_repeats_contains; nested_delegate_projects_error_before_owner; repeated_contains_is_an_explicit_request; second_builtin_target_is_borrowed_after_guard; second_missing_lookup_goes_directly_to_basename; second_pass_always_reads_fresh_cwd; selected_entry_borrows_remaining_list; successful_first_lookup_basename_precedes_second_pass"
+  Invariants ""
+  Trust "".

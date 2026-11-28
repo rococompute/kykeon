@@ -207,3 +207,7 @@ Definition make_effects := @Build_effects.
 Definition make_strings := Strings.
 
 Definition main := (policy_entries, @run, format_float, format_decimal, format_octal,view_directory, view_symlink, view_character, view_other, @make_effects, make_strings).
+
+Verification Properties "access_permissions_before_live_kind; completed_scan_calls_finalizer; default_permissions_before_kind; empty_files; empty_format_still_allocates; escaped_percent_only_character; file_fold_terminal_preserves_range; inode_field_is_live; output_terminal_carries_original_line; paired_format_removed; paired_format_wins; percent_cursor_advances_two; plain_cursor_advances_after_three_reads; resolve_only_before_describe; signed_block_wrapping"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

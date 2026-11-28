@@ -1,3 +1,7 @@
 (** Reexport existing owned native types without values or conversions. *)
 Import kernel_image_type_root_primitives.
 Definition main := storage.
+
+Verification Properties "storage_marker_is_canonical"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

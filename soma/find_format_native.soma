@@ -180,3 +180,7 @@ Definition commands_program :=
 
 Definition commands := Native.Export commands_program.
 Definition main := commands.
+
+Verification Properties "permissions_read_mode_before_kind; timestamp_uses_raw_optional_conversion"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

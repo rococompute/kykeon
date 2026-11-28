@@ -60,3 +60,7 @@ Definition for_thread invalid trace new_object install get_fd write16 write32 re
       build (read_object owner) (write_object owner) (send owner) arg)).
 
 Definition main := (make, for_thread).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

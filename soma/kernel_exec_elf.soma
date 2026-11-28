@@ -31,3 +31,7 @@ Definition providers (loader : load) (lookup : lookup) (stack : setup_stack) (cl
     Native.Return (load_for load_at loader resolve claim_for, stack_for setup stack)).
 
 Definition main := providers.
+
+Verification Properties "exec_load_keeps_chosen_claim; exec_stack_keeps_supplied_arguments"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -62,3 +62,7 @@ Definition body := Native.Export (
  Native.Return (reg,(set_reg,(unsigned,(signed,(fields,(get_fd,(close,(descriptor_factory,(descriptor,(fd,(allocate,(install,(open_object,(close_object,(close_fd,(close_cloexec,(pipe_capacity,(shared_maps,(ranges,(lookup,(mirror_effects,(mirror_write,(readiness,(poll_obj,(ready_mask,(gen_of,(epi_events,(deliverable,(alive,(interrupt,(wait,(apply_abi,(timespec,(write_timespec,(uname,tty_write)))))))))))))))))))))))))))))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(reg, (set_reg, (u32, (s32, (process_fields, (get_fd, (close_descriptor_flow, (descriptor_effects_factory, (descriptor_effects, (fd_effects, (alloc_fd, (install_fd, (obj_open, (obj_close, (close_fd, (close_cloexec, (pipe_cap, (shared_maps, (shared_ranges, (shared_lookup, (sysio_mirror_effects, (shared_mirror_write, (readiness_effects, (poll_obj, (ready_mask, (gen_of, (epi_events, (deliverable, (wait_alive, (set_wait_interrupt, (wait_effects, (apply_abi_writes, (ts_ns, (write_ts, (uname_buf, tty_write)))))))))))))))))))))))))))))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

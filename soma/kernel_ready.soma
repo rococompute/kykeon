@@ -199,3 +199,7 @@ Definition epi_events entry :=
 End Execution.
 
 Definition main := (policy_entries, @perform, @poll_obj, @mask_for, @gen_of, @epi_events).
+
+Verification Properties "always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

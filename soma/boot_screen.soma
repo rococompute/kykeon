@@ -24,3 +24,7 @@ Definition step {B:Type}(native:strings B)(s:state B):action B:=
  More(State(input s)(label s)(S(position s))(limit s)(append native(buffer s)byte))
  else Done(frame(label s)(contents native(buffer s))).
 Definition main:=(@start,@step,@append,frame,crlf).
+
+Verification Properties "completed_screen_does_not_read_input; frame_keeps_label_verbatim; initial_screen_begins_at_zero; newline_appends_cr_then_lf; other_bytes_are_preserved; scan_advances_one_byte"
+  Invariants ""
+  Trust "".

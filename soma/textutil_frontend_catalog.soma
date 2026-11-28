@@ -41,3 +41,7 @@ Definition public_tables := Native.Export (
   Native.Return (borrow_tables read build raw)).
 
 Definition main := (names_with, public_codes, public_tables).
+
+Verification Properties "catalog_borrows_its_canonical_tables"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

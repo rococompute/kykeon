@@ -89,3 +89,7 @@ Definition main := (segments,make,state,claim,process_api).
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := kernel_image_storage_native.fimg].
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

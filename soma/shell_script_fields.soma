@@ -64,3 +64,7 @@ Definition parameter owner invoke input := Native.Export (
   Native.tail_invoke (fun _ => run operations input)).
 
 Definition main := (live_context,marked_word,expand_word,expand_all,operand,parameter).
+
+Verification Properties "position_source_reads_current_shell_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

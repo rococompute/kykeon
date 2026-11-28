@@ -303,3 +303,7 @@ Definition futex ops thread := Native.Export (Native.Loop (run_step ops) (futex_
 End FutexExecution.
 
 Definition main := (policy_entries, @wait_until, @futex, @build_wait, @build_futex).
+
+Verification Properties "cleanup_clears_interrupt_first; cleanup_filter_uses_physical_primitive_order; dead_wait_has_no_condition; finite_wait_creates_change_before_sleep; futex_reads_arguments_in_declaration_order; interrupt_checks_promise_before_waking; interrupt_mapper_is_built_before_wake_mapper; missing_timespec_registers_infinite_deadline; native_futex_cleanup_uses_detached_providers; native_wait_binds_original_pending; retry_preserves_condition_identity; successful_wake_does_not_remove_waiter; unit_mapper_is_closed; wait_reads_alive_before_policy; wake_op_evaluates_second_wake_first"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

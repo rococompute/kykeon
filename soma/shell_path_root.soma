@@ -28,3 +28,7 @@ Definition body := Native.Export (
  Native.Return (absolute,(path_ops,(read_path,write_path)))).
 Definition main := body.
 OCaml Native Assembly body As "(abs, (path_io_native, (read_path, write_path)))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

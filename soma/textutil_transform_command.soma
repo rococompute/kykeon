@@ -233,3 +233,7 @@ Definition run native ctx which options operands := Native.Export (
     which options operands).
 
 Definition main := (policy_entries, native, run_with, run).
+
+Verification Properties "cmp_reads_both_before_error_decision; cmp_single_operand_names_missing_input; comm_reads_both_before_error_decision; completed_command_stable; cut_fields_have_precedence; cut_success_reports_zero; default_uniq_input_is_stdin; empty_newline_cursor_keeps_count; empty_tr_sets_precede_stdin; equal_cmp_data_skips_eof_report; integer_fields_trim_before_conversion; missing_cut_selection_precedes_reads; newline_count_uses_exact_cursor_length; newline_cursor_matches_fold; newline_cursor_reads_only_prefix; paste_read_errors_become_empty_columns; paste_reads_all_before_rendering; quiet_cmp_difference_skips_report; too_many_tr_sets_precede_stdin; tr_single_set_rejection_follows_stdin; uniq_ignores_extra_operands; uniq_read_error_precedes_options; uniq_reads_before_transform; uniq_stdout_status_is_zero; uniq_write_status_is_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

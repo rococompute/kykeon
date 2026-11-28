@@ -15,3 +15,7 @@ Definition make :=
       build (fun text => byte text 0%uint63) filter
         (fun _ => functions (state owner)) member builtin lookup output stdout stderr)).
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -5,3 +5,7 @@ Definition main := bind.
 
 OCaml Native Publication Frame main From bind As "Checked_kernel_public_bind_root"
  With [Operator "let*" := bind].
+
+Verification Properties "bind_export_marker_is_canonical"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

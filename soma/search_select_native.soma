@@ -25,3 +25,7 @@ Definition ignore_verdict := Native.Export (
   basename <- Native.Call_callback pathname_basename tt ;;
   using_program glob basename).
 Definition main := (ignore_verdict,with_providers).
+
+Verification Properties "forwards_explicit_glob_flags; verdict_uses_original_rule_list"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -29,3 +29,7 @@ Definition abi (apply : (unit -> PrimInt63.int) -> list abi_write -> unit) := Na
                  (fun address => apply (fun _ => 0%uint63) (uname address)))).
 
 Definition main := (@clock, register_io, build_image_memory, abi).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

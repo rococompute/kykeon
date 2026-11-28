@@ -223,3 +223,7 @@ Fixpoint lex_go fuel src pos st :=
     else Some (finish_lexer st) end.
 Definition lex src := lex_go (S (String.length src)) src 0 initial_lexer.
 Definition main := (delimiter_quoted, delimiter_text, read_body, lex).
+
+Verification Properties "body_after_input_empty; collect_body_in_bounds; delimiter_empty_text; delimiter_empty_unquoted; empty_lexer; finish_lexer_preserves_slots; flush_word_finishes_word; flush_word_preserves_slots; heredoc_allocates_one_slot; token_preserves_slots; trim_end_in_bounds; zero_lexer_budget_rejected"
+  Invariants ""
+  Trust "".

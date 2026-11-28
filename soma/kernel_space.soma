@@ -130,3 +130,7 @@ Definition space_prepare {H} (high : option H) root := match high with
 | None => if PrimInt63.eqb root 0%uint63 then Space_new_root else Space_existing_root end.
 Definition space_valid root := negb (PrimInt63.eqb root 0%uint63).
 Definition main := (@space_prepare,space_valid,@space_initial,@space_fork,@space_with_resv,@space_with_chunks,@space_with_cur,@space_with_cur_end,@space_with_spare,@space_with_next_va).
+
+Verification Properties "cow_borrows_parent_table; cow_has_no_owned_chunks; cow_inherits_reservations; cow_records_copy_range; cow_uses_child_owner; cow_uses_fresh_table; frame_cursor_update_keeps_owner; fresh_space_has_no_chunks; fresh_space_has_no_parent; fresh_space_has_no_reservations; fresh_space_uses_supplied_table; missing_zero_root_allocates; present_space_kept; recycling_keeps_parent_table; zero_root_invalid"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -1,3 +1,7 @@
 (** Only checked native type/module publications; no runtime preparation. *)
 Import mem_public_aliases mem_public_view.
 Definition main := (Policy,Runtime,range_view).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".

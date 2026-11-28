@@ -36,3 +36,7 @@ Definition main := (u16,u32,u64,copy_image,pt_load,pt_interp,pt_phdr).
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := elf_layout_native.image].
+
+Verification Properties "unsigned_word_keeps_the_native_read_and_masks_high_bits"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

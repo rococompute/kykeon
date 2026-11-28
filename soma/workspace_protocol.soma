@@ -188,3 +188,8 @@ Definition main:=(@encode,@put_int,@decode_start,@decode_step,@number,parts_star
  frame_limit,field_limit,entry_limit,file_limit,total_limit,valid_mode,@reverse,invalid_component,native,put_wire_int,encode_wire,decode_wire,parts,entries_with,entries).
 
 OCaml Native Public Types main With [Type "entry" := entry].
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "all_permission_bits_are_valid; complete_decoder_keeps_field_order; complete_decoder_rejects_trailing_bytes; dot_component_is_invalid; dotdot_component_is_invalid; empty_component_is_invalid; empty_path_is_rejected_before_nul_check; entries_decode_before_version_check; excessive_count_stops_before_fields; field_count_preserves_each_element; finished_entries_keep_order; historical_entry_limit; historical_field_limit; historical_file_limit; historical_frame_limit; historical_total_limit; incomplete_entry_is_rejected; integer_bytes_are_big_endian; negative_permissions_are_rejected; non_permission_bits_are_rejected; nonempty_path_checks_nul_before_components; ordinary_component_is_valid; path_splits_before_validation; truncated_number_needs_no_byte_read; valid_count_starts_at_header_end; zero_permissions_are_valid"
+  Invariants "accepted_entries_have_unique_paths; accepted_entries_have_validated_paths_modes_and_file_sizes; accepted_workspace_path_is_clean; decoded_number_respects_frame_limit; decoder_runs_count_fields; decoder_start_respects_field_limit; nonempty_decoder_run_cannot_cycle"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

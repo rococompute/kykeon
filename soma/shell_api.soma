@@ -20,3 +20,7 @@ Definition encoded (invalid:unit->string) result :=
 Definition parsed {S T} (result:option(S*T)) : option S :=
  match result with Some(script,_)=>Some script|None=>None end.
 Definition main := (checked_index,state_value,encoded,@parsed).
+
+Verification Properties "encoded_word_is_borrowed; failed_parse_is_absent; failure_uses_failure_constructor; found_value_is_borrowed; invalid_uses_invalid_constructor; missing_encoding_invokes_native_exception; negative_index_invokes_native_exception; parsed_script_is_borrowed; positive_index_is_returned; zero_index_is_returned"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

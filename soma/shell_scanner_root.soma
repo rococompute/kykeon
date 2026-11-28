@@ -30,3 +30,7 @@ Definition body := Native.Export (
  Native.Return (scanner,(close_paren,(close_brace,(ansi,(dollar,(tilde,(assignment,(encode,(display,(pattern,glob))))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(scanner_api_native, (close_paren, (close_brace, (ansi_c, (scan_dollar, (tilde_prefix, (in_assignment, (encode, (display, (to_pattern, glob_paths))))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

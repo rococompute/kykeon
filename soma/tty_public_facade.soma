@@ -4,3 +4,7 @@ Definition main :=
  (Screen,Stream,Policy,public_screen,public_parser,public_pstate,public_terminal,
   blank,policy_commands,scroll_up,scroll_down,clamp,linefeed,put_glyph,erase_line,
   resize,stream_commands,params,csi,osc).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -192,3 +192,8 @@ Definition build_operations := @Build_operations.
 
 Definition main := (policy_entries, native_lexical, split_native, normalize, default_follow,
   default_depth, @interpret, @resolve, @lookup, @parent, @entries, @add_entry, @mkdir_p, @install, @directory_view, @link_view, @other_view, build_operations).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "add_reads_directory_before_replace; depth_forty_is_still_allowed; dot_components_are_dropped; empty_canonical_path_is_root; empty_components_are_dropped; empty_install_fails_before_mkdir; empty_mkdir_returns_current_node; empty_parts_normalize_to_root; empty_walk_returns_current_node; entries_reject_non_directories; exceeded_depth_precedes_normalization; filtering_preserves_component_values; install_splits_before_creating_parent; lookup_catches_only_at_resolve_boundary; mkdir_does_not_normalize_dotdot; native_catch_boundary_keeps_body_and_handler; native_replace_advances_after_provider; native_split_passes_slash_and_original_text; nonempty_canonical_path_is_unchanged; parent_step_removes_previous_component; parent_steps_clamp_at_root; reverse_acc_preserves_list_order; reverse_matches_original; split_matches_original_filter; unfollowed_final_component_is_not_inspected"
+  Invariants "component_normalization_is_idempotent; component_normalization_never_grows; normalization_preserves_clean_components; normalized_components_are_clean"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

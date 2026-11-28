@@ -41,3 +41,7 @@ Definition assemble : Native.program state :=
 
 Definition initial := Native.Export assemble.
 Definition main := initial.
+
+Verification Properties "initial_exports_the_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

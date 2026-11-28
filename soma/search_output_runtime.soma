@@ -47,3 +47,7 @@ Definition specialize offsets format spans expand replace : Native.entry direct_
     Native.Call_callback label_direct (raw offsets format spans expand replace)).
 
 Definition main := (search_with_runtime, specialize).
+
+Verification Properties "output_provider_keeps_the_public_callable"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

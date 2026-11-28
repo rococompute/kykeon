@@ -1,3 +1,7 @@
 (** Nominal public Textutil schemas without runtime provider composition. *)
 Import textutil_public_types_primitives textutil_publication.
 Definition main := ((public_key,(public_dfile,public_edit)),(textutil_publication.O,textutil_publication.digest)).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Floats.PrimFloat.float; Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

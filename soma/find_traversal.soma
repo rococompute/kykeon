@@ -152,3 +152,7 @@ Definition traverse (native : native_intrinsics) (evaluate : find_entry.entry ->
   run_with native evaluate flush report set_failed (Traverse paths).
 
 Definition main := (@step, @run_with, traverse).
+
+Verification Properties "completed_work_returns; depth_first_checks_after_children; depth_first_skips_before_check; failed_check_skips_evaluation; missing_path_sets_status_before_flush; missing_starting_path_has_no_lookup_after_failure; more_advances_via_the_existing_step; roots_use_ordered_iteration; successful_check_maps_evaluation; terminal_preserves_evaluator_entry; traversal_establishes_catch_first; unhandled_error_stays_a_failure"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -73,3 +73,7 @@ Definition body := Native.Export (
  Native.Return (native,(source,(io,(queue,(transport,(effects,(read,(write,send))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(object_io_native, (io_source, (io_effects, (queue_transport_write, (transport_effects, (object_io_effects, (obj_read, (obj_write, sock_send))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

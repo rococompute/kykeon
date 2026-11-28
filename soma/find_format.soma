@@ -286,3 +286,7 @@ Definition ls_time_with (native : native_format) time := ls_time native time.
 
 Definition main := (policy_entries, directory_kind, link_kind, character_kind, ordinary_kind, builtin_kind,
   size_units_with, num_cmp_with, compare_with, parse_perm_with, format_with, ls_time_with).
+
+Verification Properties "builtin_kind_is_file; decimal_size_prefix; empty_symbolic_permission_finishes; equal_comparison_is_word_equality; escaped_newline; finished_format_uses_buffer_contents; format_literal_advances; native_format_finishes_without_extra_step; native_format_has_no_iteration_budget; permission_more_advances; unknown_escape_retained; width_dot_is_retained; width_scan_advances; zero_permissions"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

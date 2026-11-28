@@ -31,3 +31,7 @@ Definition iso_time := Native.Export (
  output <- Native.Call_callback render tt ;;
  Native.Return (format_with decompose to_word to_float subtract multiply (to_float 1000000000) output)).
 Definition main := iso_time.
+
+Verification Properties "negative_fraction_renders_as_zero; nonnegative_fraction_is_unchanged"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

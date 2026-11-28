@@ -25,3 +25,7 @@ Definition guest := Native.Export (
   create_program memset set_u16 set_u32 set_u64 poke get_u64).
 
 Definition main := (create, guest).
+
+Verification Properties "assembly_is_fully_bound_before_execution"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

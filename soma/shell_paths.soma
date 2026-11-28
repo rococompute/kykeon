@@ -169,3 +169,7 @@ Definition run {N} (e : effects N) name args := Native.Export (
   Native.Call_callback execute (start (path_strings (core e)) (max_missing e) name args)).
 
 Definition main:=(canonical_start,canonical_step,relative,@start,@sources_step,@file_start,@result_step,count_parts,append_remaining,native_strings,canonical,@run).
+
+Verification Properties "canonical_failure_counts_only_suffix; canonical_starts_with_normalization; canonical_success_consumes_component; common_empty_keeps_other_path; completed_canonical_forwards_resolved_string; components_have_no_empty_suffix_items; count_consumes_component; different_components_keep_original_tails; empty_count_keeps_accumulator; empty_missing_suffix_is_identity; exist_mode_requires_all_components; file_loop_consumes_first; ignored_relative_base_is_not_relative_to; link_failure_is_silent; link_mode_uses_unfollowed_lookup; missing_flag_wins_over_existing_and_follow; missing_mode_uses_native_maximum; no_files_keep_previous_status; parent_components_match_removed_base_count; parent_prefix_keeps_path_suffix; quiet_failures_do_not_report; relative_base_resolves_after_file_success; single_missing_component_matches_extension; strip_bypass_only_in_last_mode"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

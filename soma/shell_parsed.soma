@@ -235,3 +235,7 @@ Definition body := Native.Export (
     expand expand_all ((cap_set cap) io) (cap_with_status cap) (cap_allocate cap) (cap_append cap) (cap_contents cap) stdin out script))).
 Definition main := body.
 OCaml Native Assembly body As "run_parsed".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -2,3 +2,7 @@
 From Soma Require Import Native.
 Import shell_header_namespace_root_primitives.
 Definition main := (State,(Command,(Syntax,(Words,Scan)))).
+
+Verification Properties "namespaces_are_canonical"
+  Invariants ""
+  Trust "".

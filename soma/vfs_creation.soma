@@ -18,3 +18,7 @@ Definition make{K N H}(native:primitives K N H)kind mode:=
  let handle:=store native(next before)in
  construct native defaults handle kind mode.
 Definition main:=(@make,next,defaults).
+
+Verification Properties "counter_store_precedes_construction; first_identifier_is_two; identifier_wraps; initial_time_is_zero; one_initial_link; stored_handle_reaches_construction"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

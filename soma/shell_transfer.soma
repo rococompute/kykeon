@@ -296,3 +296,7 @@ End Transfer_execution.
 
 Definition main := (@clone_begin,@clone_finish,@clone_child,@transfer_start,@sources_step,
                     @source_start,@install_node,@copy,@execute,@run).
+
+Verification Properties "child_copy_precedes_insertion; clone_child_table_write_follows_recursive_copy; clone_reads_kind_first; copied_mtime_reads_live_source; dangling_long_target_is_discarded; dangling_short_target_is_retained; directory_copy_requires_recursive; directory_reads_table_size_before_allocating; disk_handle_is_forwarded; empty_sources_keep_status; file_cannot_overwrite_directory; legacy_double_dash_is_discarded; memory_reads_mode_before_copying_bytes; move_removes_before_adding; named_target_keeps_source_list; native_report_maps_original_provider; native_resolution_recovers_only_vfs_errors; no_clobber_queries_before_parent; ordinary_copy_reads_clock_after_copy; other_kind_can_overwrite_directory; other_kind_handle_is_forwarded; preserve_skips_timestamp_override; single_source_is_not_many; source_loop_consumes_first; source_resolution_follows_only_cp; target_option_consumes_two; target_strip_does_not_grow_arguments; two_sources_are_many"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

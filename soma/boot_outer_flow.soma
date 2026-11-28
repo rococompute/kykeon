@@ -25,3 +25,7 @@ Definition start {W : Type}
     (fun complete => Native.Invoke (fun _ => setup complete) Native.Return)).
 
 Definition main := @start.
+
+Verification Properties "jj_success_controls_outer_run"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

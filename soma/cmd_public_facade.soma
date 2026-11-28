@@ -3,3 +3,7 @@ Import cmd_publication.
 Definition main := (public_ctx,public_arg,lines,unlines,starts_with,ends_with,drop,join,
  no_input,has,value,values,getenv,abs,read_path,write_path,int_value,usage,strerror,
  builtin_image,sorted_entries,is_binary,public_getopt).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

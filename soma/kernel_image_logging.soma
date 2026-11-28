@@ -34,3 +34,7 @@ Definition mapping_high log process address stop :=
     Native.Call_callback high_reservation (output,(pid,(address,stop))))).
 
 Definition main := (image_shared, image_private, mapping_high).
+
+Verification Properties "image_mib_uses_native_unsigned_shift"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

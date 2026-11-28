@@ -52,3 +52,7 @@ From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With
  [Value "make" := make].
 OCaml Native Lexical Scope main Open ["Lx"] Functor "Make" With ["S" : "Tcpip.Stack.V4V6"].
+
+Verification Properties "udp_receive_keeps_source_and_payload"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

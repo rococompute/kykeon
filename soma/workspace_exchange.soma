@@ -209,3 +209,7 @@ Definition run workspace fields := run_action (exchange_start workspace fields).
 End Execution.
 
 Definition main := (@policy_entries,@run_action,@run).
+
+Verification Properties "backend_error_keeps_first_reason; backend_error_requires_reason; chunk_length_precedes_pending_length; connected_flow_enters_finalizer_before_body; connection_error_creates_failed_promise; denied_endpoint_never_reads_stack; empty_frame_size_is_allowed; ended_transport_uses_original_error; exact_frame_bound_is_allowed; exact_read_checks_pending_first; excessive_frame_size_is_rejected; failed_write_keeps_error_string; finalize_acquires_raw_close_before_body; historical_frame_bound; historical_pending_bound; missing_stack_raises_synchronously; negative_frame_size_is_rejected; permitted_stack_rereads_workspace_fields; port_is_read_before_host_and_egress; request_encodes_before_header_allocation; response_is_decoded_before_classification; success_response_keeps_original_tail; successful_write_allocates_receive_state_next"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

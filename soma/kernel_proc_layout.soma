@@ -23,3 +23,7 @@ Definition main := process_owned.
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := kernel_proc_layout_native.proc].
+
+Verification Properties "owned_span_preserves_all_three_words"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

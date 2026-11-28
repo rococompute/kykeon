@@ -224,3 +224,7 @@ Definition finish_path {N} (bad_name : unit -> list string) (action : path_actio
 
 Definition main := (marked_start,marked_step,expand_fields,path_start,@path_step,tilde_value,trim_substitution,
   advance_marked,finish_marked,@dispatch_marked,advance_fields,finish_fields,@start_path,@advance_path,@finish_path).
+
+Verification Properties "empty_directory_filter_finishes; empty_fields_without_literal_disappear; empty_marked_finishes; empty_name_rejected; empty_path_name_invokes_original_error; empty_path_uses_relative_root; finish_fields_borrows_final_list; home_uses_first_binding; literal_preserves_empty_field; marked_dispatch_invokes_only_variable; marked_step_consumes_input; marker_payload_remainder_bounds; missing_home_uses_agent; no_fields_no_glob; pattern_mode_returns_one_pattern; quoted_at_returns_positions; quoted_special_preserved; root_join_has_one_slash; substitution_newlines_removed; tilde_plus_uses_current_directory; unquoted_separator_marked"
+  Invariants ""
+  Trust "".

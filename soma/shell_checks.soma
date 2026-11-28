@@ -135,3 +135,7 @@ Definition run {O} (e : effects O) operation name args := Native.Export (
   Native.Call_callback perform (start operation name args)).
 
 Definition main:=(start,pair,let_missing,expression_status,@run).
+
+Verification Properties "arithmetic_error_is_silent; bracket_empty_reports_missing_closer; bracket_starts_with_reverse; double_always_reverses_first; double_missing_closer_keeps_original_input; empty_arithmetic_skips_evaluator; empty_let_reports_canonical_usage; expr_error_reports_status_two; expr_success_defers_status_until_output_map; expression_empty_is_failure; expression_zero_is_failure; let_empty_map_captures_only_scalar_status; let_error_reports_status_one; let_protects_whole_native_fold; nonempty_arithmetic_protects_join_and_evaluator; numeric_nonzero_is_success; pair_borrows_both_fields; test_false_status_one; test_no_bracket_preserves_input_before_pairing; test_true_status_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

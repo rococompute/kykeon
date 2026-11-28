@@ -69,3 +69,7 @@ From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With
  [Value "unknown" := unknown; Value "missing" := missing; Value "failed" := failed; Value "ready" := ready; Value "summary" := summary; Value "exec" := exec; Value "exited" := exited; Value "timeout" := timeout; Value "checkpoint" := checkpoint; Value "dump" := dump; Value "absent" := absent].
 OCaml Native Lexical Scope main Open ["Lx"].
+
+Verification Properties "reporter_invokes_only_the_wrapped_message"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

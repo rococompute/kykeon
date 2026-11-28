@@ -1,5 +1,6 @@
 build/
 /unikernel/lx/*.soma-parts.toml
+/unikernel/lx/*.verification.toml
 unikernel/lx/allocator_policy.ml
 unikernel/lx/allocator_policy.mli
 unikernel/lx/uint63.ml

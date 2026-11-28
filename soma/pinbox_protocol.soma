@@ -356,3 +356,7 @@ Definition build_race_operations := @Build_race_operations.
 Definition main (_ : unit) := (protocol_main,race_main,reply_main,
   @query_with,@find_sub,@expected_buffer,@exchange_with,@call_with,
   append_buffer,append_byte,reset_buffer,network_operations,@build_intrinsics,@build_race_intrinsics,@build_race_operations).
+
+Verification Properties "call_constructs_timer_first; completed_collection_stable; empty_response_starts_with_boundary_scan; eof_finishes_collection; exchange_checks_egress_first; exchange_follows_timer; informational_status_rejected; malformed_success_reply_keeps_trimmed_error_object; native_pinbox_network_reply_maps_provider; native_protocol_finalize_uses_live_close; original_maximum_retained; parse_failure_keeps_position_message; read_error_keeps_message; redirect_status_rejected; success_status_accepted; successful_reply_keeps_decoded_value; timeout_message_is_deferred"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

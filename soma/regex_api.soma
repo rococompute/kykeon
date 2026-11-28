@@ -152,3 +152,7 @@ Definition offset_program {G V} (offset : G -> word -> V) (groups : list G) :=
   Native.List_map mapper groups.
 Definition offsets {G V} offset groups := Native.Export (@offset_program G V offset groups).
 Definition main := (policy_entries,@tree,@compile_checked,@fixed_checked,@offsets).
+
+Verification Properties "bad_parse_becomes_error; case_mapping_follows_parse_success; compilation_precedes_record_allocation; compile_prepares_only_success; empty_offsets_do_not_call_engine; fixed_has_zero_groups; native_finished_plan_returns_directly; native_parse_recovers_only_the_parser; other_parse_exception_is_forwarded; paired_offsets_precede_output_construction; singleton_offsets_keep_zero_index"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

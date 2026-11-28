@@ -117,3 +117,7 @@ Definition main := public_frontend.
 From Soma Require Import OCaml.
 OCaml Native Assembly public_frontend As
  "(((days, (months_long, (strftime, (parse_date, date_options)))), ((seq_native, (read_inputs, rng)), (frontend_native, (diff_frontend, diff_spec)))), (((cat, (head_tail_with, head_tail)), ((wc, (sort, (uniq, cut))), ((tr, (seq, (tac, rev))), ((paste, (comm, diff)), (cmp, (mktemp, (checksum, date))))))), (join_lines, (parse_list, format_unified))))".
+
+Verification Properties "range_parse_returns_the_original_error; transform_keeps_the_native_context"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

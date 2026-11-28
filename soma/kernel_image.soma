@@ -252,3 +252,7 @@ Definition make_effects := @Build_effects.
 Definition main := (@perform,@claim,@leave,@leave_step,@release_all,@drop_space,
   flatten_segments,@resolve_claim,@make_effects,
   @release_process,@leave_process,@drop_process,@claim_process).
+
+Verification Properties "empty_leave_finishes; empty_segment_bounds; empty_segment_lists_equal; empty_space_drop_clears_in_order; empty_writable_segments; failed_page_table_releases_private_memory; native_image_bad_preserves_exception_provider; native_image_release_uses_original_iteration; readonly_share_increments_before_recording"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

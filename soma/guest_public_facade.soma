@@ -9,3 +9,7 @@ Definition main :=
    strlen,get_u64,get_u32,get_i32,set_u64,set_u32,
    poke_ba,peek_ba,cstring_array,set_u16,r_sp,r_pc,
    r_pstate,r_tpidr,r_esr,r_far).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -41,3 +41,7 @@ Definition futex_setup {T U D : Type} read32 timespec clock realtime translate
         new_wait map_unit sleep pick immediate map_result wake_later same_thread arg)).
 
 Definition main := (signal_reader, native_fields, @wait_setup, @wait_until, @futex_setup).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

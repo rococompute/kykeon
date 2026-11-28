@@ -37,3 +37,7 @@ Definition commands_program :=
   Native.Return (native, getopt).
 Definition native_commands := Native.Export commands_program.
 Definition main := (make_getopt, native_commands).
+
+Verification Properties "missing_stop_option_uses_false"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -2,3 +2,7 @@
 From Soma Require Import Native.
 Import kernel_public_includes_root_primitives.
 Definition main := (Public.contents,Objects.contents,Processes.contents).
+
+Verification Properties "layout_markers_are_canonical"
+  Invariants ""
+  Trust "".

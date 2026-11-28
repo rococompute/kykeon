@@ -11,3 +11,7 @@ Definition main := (open_read_write, null_kind).
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := kernel_objects_native.okind].
+
+Verification Properties "open_read_write_uses_linux_flag"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

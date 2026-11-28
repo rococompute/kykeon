@@ -3,8 +3,12 @@
 Current production declarations originate in whole Soma compiler artifacts;
 the strict Source/whole-product audit passes with no tracked production adapters.
 Assembly ordering is now declared in Soma build/unit configuration and executed
-by Soma's typed native build tools. Python remains the proof/assumption/origin
-gate, whole-file transport and independent read-only audit; it no longer orders
+by Soma's typed native build tools. Source-owned `Verification` declarations
+now list required properties, quantified invariants and permitted assumptions;
+the native compiler enforces them before publishing, including for imported
+Soma libraries. Extraction exports a native verification receipt per module.
+Python still transports products and checks origin metadata; its independent
+audit and legacy compatibility inventories remain to be removed. It no longer orders
 or concatenates runtime OCaml pieces in the production generator/renderers.
 
 Guest now uses [`guest.build.toml`](guest.build.toml): Soma's native

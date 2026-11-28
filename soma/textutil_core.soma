@@ -278,3 +278,7 @@ Definition signed_order value :=
   else if PrimInt63.ltsb zero value then Gt else Eq.
 
 Definition main := (parse_count,cat_text,head_tail_text,wc_count,parse_list,cut_text,uniq_key_step,uniq_key_finish,uniq_text,tr_set,tr_text,reverse_text,tac_text,paste_text,comm_text,cmp_difference,advance_key,finish_key,signed_order).
+
+Verification Properties "byte_identity_preserves_character; byte_members_bounded; byte_put_get; byte_put_preserves_size; comm_fuel_adequate; empty_comparison; empty_ranges_reject; empty_reverse; empty_tac; empty_translation; empty_translation_set; join_empty; split_empty; suppressed_common_column; tr_set_fuel_adequate; tr_set_step_consumes_input; uniq_groups_fuel_adequate; zero_field_skip_finishes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -55,3 +55,7 @@ Definition key_with (native : intrinsics) (icase : bool) (fields chars : word)
 
 Definition main := (native,comparison,parse_with,key_with).
 OCaml Native Public Assembly main With [Apply "parse_list" := parse_with With [native]; Apply "uniq_key" := key_with With [native]].
+
+Verification Properties "key_uses_the_checked_cursor"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

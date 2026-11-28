@@ -73,3 +73,7 @@ Definition make member mirror random buffer wait (ready : unit -> option unit) o
       send clock notify (fun deadline => map_ready on_wait (wait deadline ready)) retry)).
 
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

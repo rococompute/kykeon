@@ -3,3 +3,7 @@ Import workspace_publication.
 Definition main :=
  (public_entry,public_t,limit,put_int,encode,decode,parts,entries,guest_only,
   snapshot,apply,exchange_operations,exchange,control_operations,create,call,fetch,checkpoint).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

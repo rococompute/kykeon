@@ -48,3 +48,7 @@ Definition stat_inspection :=
         add_char contents length (fun text => stdout output text) (fun text => stderr output text))).
 
 Definition main := (directory_listing,file_inspection,stat_inspection).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

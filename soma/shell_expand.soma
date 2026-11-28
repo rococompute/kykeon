@@ -245,3 +245,7 @@ Definition run_checked nounset positions get set expand pattern arith report spe
    Native.Call_callback run (parameter_value format to_word checked_nat nounset positions spec)).
 
 Definition main := (parse_parameter, array_fallback, split_replacement, replace_pattern, change_case, parameter_value,run_checked).
+
+Verification Properties "default_assignment_orders_write; empty_case_preserved; empty_parameter; empty_pattern_preserved; failed_slice_arithmetic_is_zero; longest_match_bounds; match_at_in_bounds; nonnull_default_preserves_value; nounset_disabled_preserves_fallback; parameter_name_end_in_bounds; zero_replacement_scan_budget"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

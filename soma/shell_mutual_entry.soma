@@ -27,3 +27,7 @@ Definition bind_entries (command_body : entry_body (list string)) (script_body :
     Native.Return (public_command,public_script)))).
 
 Definition main := bind_entries.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -112,3 +112,7 @@ Definition view_generic (_ : unit) := Generic.
 Definition make_effects := @Build_operations.
 
 Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status,native_strings,@file,@run,view_directory, view_builtin, view_character, view_generic, @make_effects).
+
+Verification Properties "binary_control_nul; binary_space_is_text; builtin_skips_content_read; character_skips_content_read; directory_skips_content_read; directory_write_returns_raw_provider; empty_content_skips_shebang_and_binary; empty_operand_never_reads_first; file_resolves_before_inspection; final_mapping_returns_zero; generic_binds_native_content_read; resolver_scope_ends_before_next_action"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

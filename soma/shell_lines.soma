@@ -164,3 +164,7 @@ Definition yes effects output texts args := Native.Export (
       (fun _ => Native.Export (Native.Return zero))) (yes_text texts args)).
 
 Definition main:=(candidate,choose_input,yes_text,@nl_after,nl,yes,make_text,make_literals).
+
+Verification Properties "dash_candidate_is_rejected; each_yes_line_requests_a_separate_append; empty_candidate_skips_get; empty_files_select_stdin; empty_yes_uses_raw_default_literal; error_suffix_is_built_before_prefix; failed_read_selects_stderr_one; first_file_only_is_selected; line_indices_are_incremented_once; nonempty_yes_joins_original_argument_list; numbered_text_splits_before_mapping; original_yes_count_is_preserved; successful_read_selects_stdout_zero; yes_initialization_precedes_output_join"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

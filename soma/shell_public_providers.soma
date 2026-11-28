@@ -113,3 +113,7 @@ Definition glob_paths (paths : (string -> option (path_view node)) -> (node -> l
   Native.tail_invoke (fun _ => paths (path_function walk) (names_function names) pattern)).
 
 Definition main := (assign_parts,value_api,@state_reader,@update_one,@update_two,@arithmetic_tokens,@arithmetic,arithmetic_io,@parameter_value,glob_paths).
+
+Verification Properties "public_updates_read_the_current_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

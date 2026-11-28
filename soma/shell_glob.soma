@@ -130,3 +130,7 @@ Definition strip_prefix longest pat text :=
 Definition strip_suffix longest pat text :=
   strip_walk (S (String.length text)) false (negb longest) pat text (if longest then 0 else String.length text).
 Definition main := (class_pred, lower, bracket, matches, is_pattern, strip_prefix, strip_suffix).
+
+Verification Properties "bracket_result_in_bounds; empty_pattern_characterization; lower_idempotent; zero_fuel_match_rejected; zero_fuel_pattern_rejected"
+  Invariants ""
+  Trust "".

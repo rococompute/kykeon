@@ -93,3 +93,7 @@ Definition r_tpidr := 34.
 Definition r_esr := 37.
 Definition r_far := 38.
 Definition main := (commands,r_sp,r_pc,r_pstate,r_tpidr,r_esr,r_far).
+
+Verification Properties "explicit_cstring_limit_is_preserved; space_create_keeps_the_unprotected_defaults"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

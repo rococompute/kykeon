@@ -20,3 +20,7 @@ Definition scope_operations := Native.Export (
     (state,(channels,(piped,(combine,write_fields put_state put_channels put_piped))))).
 
 Definition main := scope_operations.
+
+Verification Properties "setter_retains_the_live_owner_and_value"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -228,3 +228,7 @@ Definition printf_step {F} (native : output_intrinsics F) format state :=
         Printf_more (append_output state remaining (string_of_list_ascii literal))
     | [] => Printf_more (append_output state [] (singleton c)) end end.
 Definition main := (opt_flags,echo_start,echo_step,@output_integer,@printf_start,@printf_step,@pad_output,@min_digits,trim_text).
+
+Verification Properties "absent_integer_is_zero; echo_stop_preserves_prefix; empty_echo; empty_integer_is_zero; empty_options; empty_printf; left_pad_keeps_text_first; missing_string_argument_empty; negative_string_precision_rejected; option_bundle_keeps_first_flag; option_terminator_consumed; printf_stop_preserves_output; quoted_integer_is_byte; unconsumed_format_finishes; unknown_echo_escape_preserved"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

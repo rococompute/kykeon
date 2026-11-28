@@ -113,3 +113,7 @@ Definition evaluate_using {E}
   |} tree entry.
 Definition main := (initial,@start,@step,@default_action,@evaluate,native_default,
   @advance_action,@ready_action,@choose_action,@evaluate_using).
+
+Verification Properties "absent_action_appends_print; bare_dash_is_path; comma_sequences_with_bind; debug_option_consumes_operand; empty_selection_uses_current_directory; explicit_action_suppresses_default; explicit_and_consumes_token; missing_close_reports_original_error; missing_primary_is_requested; negation_consumes_token; no_follow_overrides_follow; not_uses_map; primitive_evaluation_is_direct; wrong_close_is_consumed"
+  Invariants ""
+  Trust "".

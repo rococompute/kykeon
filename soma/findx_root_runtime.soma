@@ -46,3 +46,7 @@ OCaml Native Lexical Scope main.
 OCaml Native Lexical Environment main
  Prefix [Types findx_public_types_primitives.public_expr;Exception quit_value;Exception make_bad;Values findx_publication.members]
  Modules [] Local [].
+
+Verification Properties "catches_only_the_native_bad_constructor; successful_parse_returns_original_payload"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

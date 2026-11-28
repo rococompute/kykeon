@@ -363,3 +363,7 @@ OCaml Native Static Postlude main With
  [Modules pinbox_public_bindings.CP;Values pinbox_public_bindings.seen_file;
   Values pinbox_failf_publication.failf;Types pinbox_public_types_primitives.public_entry;
   Values pinbox_publication.run].
+
+Verification Properties "live_clock_calls_the_current_callback; request_borrows_its_native_arguments"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

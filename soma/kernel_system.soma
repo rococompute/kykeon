@@ -152,3 +152,7 @@ Definition run (current : request) :=
 End Execution.
 
 Definition main := (policy_entries, @run, @build_system).
+
+Verification Properties "affinity_reads_length_before_address; clock_resolution_rereads_nonzero_address; gettimeofday_reads_real_before_arguments; interrupted_sleep_returns_eintr; legacy_limit_reads_output_before_resource; modern_limit_reads_output_before_resource; nanosleep_reads_pointer_before_timespec; native_poke_runs_before_the_same_continuation; native_terminal_keeps_wait_mapper; other_sleep_results_return_zero; random_reads_length_before_address_and_rechecks_result; relative_sleep_reads_current_clock; times_divides_signed_native_clock; usage_zeroes_full_abi_record; yield_has_closed_zero_mapper"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

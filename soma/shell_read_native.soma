@@ -31,3 +31,7 @@ Definition strings_program :=
     (length,(get_char,(sub,(drop,(contains,(index,(parse,(span,backspan)))))))).
 Definition strings := Native.Export strings_program.
 Definition main := strings.
+
+Verification Properties "native_span_stops_at_bound"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

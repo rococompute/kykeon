@@ -9,3 +9,7 @@ Definition perm_bits mode:=assemble(shown mode 256%uint63 "r"%char)(shown mode 1
  (shown mode 32%uint63 "r"%char)(shown mode 16%uint63 "w"%char)(shown mode 8%uint63 "x"%char)
  (shown mode 4%uint63 "r"%char)(shown mode 2%uint63 "w"%char)(shown mode 1%uint63 "x"%char).
 Definition main:=perm_bits.
+
+Verification Properties "absent_bit_is_dash; equal_low_bit_observations_keep_text; fixed_permission_length; full_permissions_repeat_rwx; present_bit_keeps_character; zero_permissions_are_dashes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

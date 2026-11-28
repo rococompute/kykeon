@@ -19,3 +19,7 @@ Definition queue_write :=
       (assemble (fun owner => as_flow (flow owner)) queue publish send invalid))).
 
 Definition main := (async_close,queue_write).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

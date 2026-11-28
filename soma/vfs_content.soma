@@ -278,3 +278,7 @@ Definition builtin_view {F M} (_ : unit) : view F M := Builtin.
 Definition main := (policy_entries, @size, @mode, @dtype, @ensure_cap, @to_mem, @read_string,
   @pread_guest, @write_bytes, @truncate, @new_file, @disk_view, @memory_view,
   @directory_view, @symlink_view, @character_view, @builtin_view).
+
+Verification Properties "beyond_eof_has_no_available_bytes; builtin_mode_is_regular; character_dtype_is_preserved; default_file_permissions_are_preserved; directory_size_is_one_page; disk_capacity_requests_nothing; disk_read_is_direct; disk_size_keeps_reported_value; disk_update_materializes_same_node; existing_memory_returns_original_buffer; file_mode_is_regular; materialization_nonfile_raises_synchronously; materialization_reads_kind_first; materialized_bytes_precede_file_storage; memory_read_uses_logical_size; memory_update_needs_no_materialization; modification_reads_time_before_assignment; native_disk_read_preserves_raw_promise; native_materialization_keeps_nested_update_maps; native_pread_uses_raw_mapping_callback; new_file_allocates_bytes_before_node; nonfile_read_returns_failed_promise; pread_checks_size_before_second_kind; symlink_mode_is_preserved; truncate_keeps_nested_map_boundary; write_file_creates_before_install; write_keeps_nested_map_boundary; zero_count_has_no_available_bytes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

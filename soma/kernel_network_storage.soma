@@ -34,3 +34,7 @@ Definition socket : Native.entry (PrimInt63.int -> socket_view flow -> sock) :=
     fields build snapshot receive packets ready)).
 
 Definition main := (make_pipe_storage,idle_pipe,socket).
+
+Verification Properties "pipe_borrows_the_supplied_buffer"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

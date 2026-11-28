@@ -140,3 +140,8 @@ Definition perform {A} (current : request A) :=
 End Execution.
 
 Definition main := (policy_entries, @perform, @set_field, build_effects).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "bound_udp_has_no_binding_effect; failed_write_records_error_before_eof; missing_datagram_destination_rejected; native_queue_boundary_borrows_original_work; native_send_invokes_provider_before_continuing; pending_stream_error_cleared_first; successful_write_completion_has_no_effect; unavailable_datagram_network_rejected; unbound_udp_requests_low_random_first"
+  Invariants "datagram_send_requires_authorization; denied_datagram_never_reaches_send"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

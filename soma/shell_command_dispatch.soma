@@ -300,3 +300,7 @@ Definition body := Native.Export (
     end)).
 Definition main := body.
 OCaml Native Assembly body As "command_body".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

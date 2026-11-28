@@ -107,3 +107,7 @@ Definition select_emission {A : Type} (literal : string -> A) (marker : ascii ->
   match payload with Dollar_literal text => literal text | Dollar_marker kind text => marker kind text end.
 
 Definition main := (close_paren, close_brace, tilde_prefix, scan_dollar, read_next, read_output, @select_emission).
+
+Verification Properties "ansi_quote_end_in_bounds; close_brace_in_bounds; close_paren_in_bounds; find_byte_in_bounds; quote_end_in_bounds; scan_dollar_in_bounds; scan_while_monotone; tilde_prefix_bounds"
+  Invariants ""
+  Trust "".

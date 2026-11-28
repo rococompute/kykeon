@@ -125,3 +125,7 @@ OCaml Native Public Record main From bindings With
   Field "reserve_free_in" := api_reserve_free_in].
 
 OCaml Native Record View main Replace mem_public_native.range With mem_public_view.range_view.
+
+Verification Properties "explicit_alignment_is_borrowed; unlabelled_alignment_defaults_to_page"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".

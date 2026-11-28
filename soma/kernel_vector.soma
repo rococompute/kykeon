@@ -70,3 +70,7 @@ Definition begin_vector (write_mode : bool) iov count :=
   else Vector_continue (Vector_read iov count zero zero).
 Definition begin_directory buffer capacity count position := Vector_continue (Vector_directory buffer capacity count position zero).
 Definition main := (begin_vector, begin_directory, vector_step).
+
+Verification Properties "directory_without_room_returns_einval; empty_directory_has_no_effect; full_gather_finishes_once; read_error_after_progress_preserves_total; write_vector_initializes_buffer; zero_gather_count_still_writes; zero_read_vector_finishes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -3,3 +3,7 @@ From Stdlib Require Import Lists.List.
 Import ListNotations.
 Import kernel_module_aliases_root_primitives.
 Definition main := [Header.Policy;Header.Dispatch;Header.Abi;Header.Descriptor;Header.Descriptor_runtime;Header.Clone;Header.Lifecycle;Header.Lifecycle_runtime;Header.Process;Header.Image;Header.Memory;Header.Memory_runtime;Header.Mapping;Header.Mapping_runtime;Header.Vector;Header.Transport;Header.Transport_runtime;Header.Io;Header.Io_runtime;Header.Socket;Header.Socket_memory;Header.Signal;Sysio.Sysio;Sysio.Sysio_runtime;ObjectIo.Object_io;ObjectIo.Object_io_runtime;Filesystem.Filesystem;Filesystem.Filesystem_runtime;Creation.Creation;Exec.Exec;Exec.Exec_runtime;Program.Program;Program.Program_runtime;Events.Events;Events.Network;Events.Network_runtime;Events.Process_calls;Events.Process_calls_runtime;Events.Signal_calls;Events.Signal_calls_runtime;Runtime.Runtime].
+
+Verification Properties "namespace_markers_have_canonical_bodies"
+  Invariants ""
+  Trust "".

@@ -57,3 +57,7 @@ Definition bind_endpoints operations setter := Native.Export (
       (fun owner descriptor value => install setter owner descriptor value))))).
 
 Definition main := (make,update_with,closed,bind_endpoints).
+
+Verification Properties "channel_list_reads_live_owner"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

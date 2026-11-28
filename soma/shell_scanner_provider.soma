@@ -19,3 +19,7 @@ Definition scanner (length : string -> PrimInt63.int) :=
       (message paren_message brace_message dollar_message tilde_message))).
 
 Definition main := scanner.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -473,3 +473,7 @@ Definition parse_with {A} (native : intrinsics A) syntax text fail :=
 
 Definition main := (policy_entries, native_intrinsics, @posix_class_with, @hex_escape_with,
   @bracket_with, @interval_with, @parse_with).
+
+Verification Properties "absent_class_rejected; bracket_element_advances; bracket_step_advances; bre_quantifier_keeps_question_literal; capturing_group_increments_count; case_disabled_keeps_ast; empty_bracket_fails; empty_regex_builds_sequence; finish_flags_advances; fixed_literal_without_case; flags_case_summary_equivalent; flags_fold_tracks_dash; flags_fold_tracks_i; flags_nonempty_preserved; flags_step_advances; group_entry_saves_outer_context; hex_escape_does_not_rewind; interval_digit_step_advances; lowercase_hex_digit; native_scan_publishes_position_before_advancing; native_scan_terminal_keeps_parser_result; noncapturing_group_keeps_count; nonempty_flag_prefix_marked; ordinary_escape_absent; rust_compile_keeps_preference; rust_lazy_quantifier_advances; rust_only_digit_class"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

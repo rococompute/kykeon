@@ -59,3 +59,7 @@ Definition body := Native.Export (
  Native.Return (canonical,(native,(environment_effects,(path_factory,(path_effects,source_effects)))))).
 Definition main := body.
 OCaml Native Assembly body As "(scope_canonical, (scope_native, (scope_environment_effects, (scope_path_factory, (scope_path_effects, scope_source_effects)))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

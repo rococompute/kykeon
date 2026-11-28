@@ -71,3 +71,7 @@ Definition make :=
         buffer_length (fun _ => keys (fun fd _ rest => fd :: rest) (current table) []))).
 
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

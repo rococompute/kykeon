@@ -263,3 +263,7 @@ Definition finish_native (native : native_intrinsics) flush batches run set_fail
 Definition main := (initial, @compile_step, required_argument, primary_token, @execution_step,
   command_ok, flush_text, batch_result, @batch_step, @finish_order,
   argument, read_primary_token, @compile_with, @evaluate_with, @finish_with, compile_native, evaluate_native, finish_native).
+
+Verification Properties "compile_marks_action_before_reading_printf; delete_sets_depth_after_action; empty_exec_command_rejected; empty_flush_has_no_output; exec_flushes_before_substitution; execute_marks_failure_before_continuing; failed_batch_marks_status; missing_delete_parent_is_false; missing_exec_argument_has_original_error; noop_has_no_effect; printf_sets_action_before_argument; prune_does_not_set_action; quit_does_not_set_action; successful_batch_keeps_status; tail_append_equivalent; tail_filter_equivalent"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

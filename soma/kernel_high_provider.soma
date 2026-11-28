@@ -38,3 +38,7 @@ Definition make_operations :=
 
 
 Definition main := make_operations.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -406,3 +406,7 @@ Definition kind_other := Kind_other.
 Definition kind_builtin name := Kind_builtin name.
 Definition main := (policy_entries, invoke_grep, invoke_rg, invoke_binary,
   kind_directory, kind_file, kind_symlink, kind_other, kind_builtin).
+
+Verification Properties "binary_chunks_match_scan; binary_limit_is_original_probe_window; binary_lookup_reads_only_input; binary_probe_reads_then_clears_selection; binary_scan_matches_exact_span; binary_span_within_input_and_window; binary_test_matches_exact_window; count_list_preserves_full_length; diagnostic_sets_error_first; empty_directory_children_finish; empty_extra_rule_files_finish; empty_input_has_no_lines; empty_operands_finish; empty_patterns_continue; empty_rg_children_finish; empty_rg_operands_finish; empty_rule_names_finish; empty_split_list_unchanged; failed_binary_probe_has_no_message; file_selection_is_live; final_status_reads_errors_then_selection; finished_status_stable; first_child_has_apply_scope; first_operand_has_apply_scope; first_rg_operand_has_apply_scope; git_lookup_precedes_parent; grep_parses_numeric_context; native_apply_defers_action_body; native_bind_leaves_continuation_unprotected; native_done_has_no_callback; native_emit_drops_unrelated_providers; native_map_catches_only_continuation; native_read_drops_unrelated_providers; native_resolve_continuation_outside_catch; rg_file_selection_is_live; rg_final_status_is_mapped_after_iteration; rg_has_no_numeric_alias; rule_directory_is_live; trailing_newline_removed_once"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -20,3 +20,7 @@ Definition strings_program :=
   Native.Call_callback make_intrinsics (get_char,fold).
 Definition strings := Native.Export strings_program.
 Definition main := strings.
+
+Verification Properties "initial_folder_uses_the_supplied_primitive"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

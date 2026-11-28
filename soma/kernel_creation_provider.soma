@@ -28,3 +28,7 @@ Definition operations owner := Native.Export (
   Native.Return (process,thread)).
 
 Definition main := (make, operations).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

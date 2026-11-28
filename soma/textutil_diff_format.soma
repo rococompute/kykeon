@@ -49,3 +49,7 @@ Definition format_unified iso_time context a b changes :=
     unified_program providers iso_time context a b changes).
 
 Definition main := (format_normal_with, format_unified_with, format_normal, format_unified).
+
+Verification Properties "native_file_uses_live_fields; unified_renders_new_before_old"
+  Invariants ""
+  Trust "Corelib.Floats.PrimFloat.float; Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

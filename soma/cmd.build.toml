@@ -4,6 +4,7 @@ directory = "native"
 targets = ["cmd"]
 
 [build.extract.source]
+verify = true
 file = "cmd_public_facade.soma"
 bindings = "Cmd_public_facade_bindings"
 

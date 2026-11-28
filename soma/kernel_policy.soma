@@ -116,3 +116,7 @@ Definition in_reservations address ranges :=
 Definition main := (u32, s32, poll_state, timer_needs_clock, ready_mask, epoll_events,
   timer_deadline, signals_deliverable, @wait_step, shared_lookup, mirror_plan,
   remove_ranges, map_len_at, in_reservations).
+
+Verification Properties "closed_pipe_read_hangup; dead_wait_has_no_effect; disarmed_epoll_quiet; empty_mirror_plan; empty_range_removal; empty_reservations_reject; empty_shared_lookup; interrupted_wait_has_no_clock_effect; ready_wait_condition_has_no_further_effect; regular_object_ready; timer_with_ticks_avoids_clock"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

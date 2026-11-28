@@ -131,3 +131,7 @@ Definition ansi_c s :=
   let chars := list_ascii_of_string s in string_of_list_ascii (ansi_chars (List.length chars) chars []).
 Definition main := (is_name, assign_parts, is_assign, display, to_pattern, shell_quote, backslash_quote,
                     in_assignment, ansi_c).
+
+Verification Properties "ansi_empty; ansi_single_byte; assignment_name_valid; display_character_stable; display_empty; empty_assignment_rejected; empty_backslash_quote; empty_name_rejected; empty_shell_quote; in_assignment_requires_assignment; map_tail_equivalent; name_start_is_name_character; zero_digit_budget_unchanged"
+  Invariants ""
+  Trust "".

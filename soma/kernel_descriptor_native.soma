@@ -40,3 +40,7 @@ Definition providers :=
       (classify,(pipe_word readers writers generation,flow)))))).
 
 Definition main := providers.
+
+Verification Properties "borrow_live_kind_reference"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

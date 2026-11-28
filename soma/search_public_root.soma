@@ -44,3 +44,7 @@ Definition public_api :=
       ((grep_with,rg_with),(grep_with walk,rg_with walk))))))).
 
 Definition main := public_api.
+
+Verification Properties "search_routes_use_the_original_context"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

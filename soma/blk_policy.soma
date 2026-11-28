@@ -297,3 +297,7 @@ Definition iter {R} device offset count
     iter_program ops device offset count invoke)).
 Definition main := (policy_entries,@load_with,@iter_with,@guest_with,@string_with,
   Storage.native,Storage.create,@iter).
+
+Verification Properties "aligned_large_read_allocates_bypass; cache_hit_keeps_buffer_and_skips_effects; empty_removal_preserves_continuation; guest_read_carries_only_following_action; historical_bypass; historical_cache_bound; historical_chunk; iteration_starts_at_destination_zero; load_probes_cache_before_dimensions; load_read_keeps_bind_boundary; nonpositive_guest_read_skips_sector; nonpositive_iteration_is_done; order_count_consumes_each_item; order_count_matches_full_fold; overflowing_order_rereads_before_split; positive_guest_read_checks_sector; removal_visits_dropped_suffix_in_order; small_order_skips_eviction; small_read_uses_cache; split_consumes_only_positive_prefix; split_empty_keeps_empty; split_zero_shares_suffix; string_allocates_before_iteration; successful_read_replaces_before_order; zero_guest_sector_raises_before_buffer; zero_iteration_does_not_load"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

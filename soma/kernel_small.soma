@@ -114,3 +114,7 @@ Definition native_high_log {P} enabled (emit : P -> word -> word -> unit) proces
   high_log enabled emit (fun _ => tt) process address stop.
 
 Definition main := (policy_entries, @sleep, @ranges, @record, @native_flatten, @native_unmap, @flock, @native_high_log).
+
+Verification Properties "absent_ranges_are_empty; flatten_ignores_enumerated_value; flatten_rereads_key; flock_argument_before_lookup; flock_missing_is_bad; flock_present_ignores_payload; logging_disabled_skips_emitter; logging_enabled_passes_live_handle; present_ranges_are_borrowed; ranges_lookup_then_native_map; record_captures_tail_before_materialization; record_lookup_precedes_materialization; record_materializes_before_prepend; record_replaces_exact_list; shared_uses_original_layout; sleep_converts_before_call; sleep_negative_clamps; sleep_nonnegative_borrows; unmap_flattens_before_arguments"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

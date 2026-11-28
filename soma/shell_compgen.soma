@@ -82,3 +82,7 @@ Definition run_action e current := Native.Export (
   Native.Bind (Native.New_callback (run_step e)) (fun drive => Native.Call_callback drive current)).
 Definition run e args := run_action e (start (dash e) args).
 Definition main:=(parse,names,start,selected,after_sort,output_status,run_action,run).
+
+Verification Properties "collection_precedes_filter_and_sort; commands_read_functions_before_appending; delimiter_returns_next_operand_without_tail; empty_parse_preserves_accumulator; empty_selection_returns_one_without_output; flag_categories_are_prepended; function_names_read_live_functions; live_environment_precedes_names_continuation; mapped_output_status_is_zero; missing_A_leaves_accumulator; native_output_uses_original_map; nonempty_selection_renders_before_write; unknown_A_value_consumes_two; variable_names_read_live_environment"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

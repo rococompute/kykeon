@@ -247,3 +247,7 @@ Definition table_numeric {A} (table : configuration A) := numeric table.
 Definition table_diff {A} (tables : tables A) := diff_table A tables.
 
 Definition main := (policy_entries, native_tables,@diff_numeric_for,@forward_tables,@table_options,@table_numeric,@table_diff).
+
+Verification Properties "cat_declared_options; cat_entry_count; checksum_declared_options; checksum_entry_count; checksum_suffix; cmp_declared_options; cmp_entry_count; cmp_usage_status; comm_declared_options; comm_entry_count; cut_declared_options; cut_entry_count; diff_declared_options; diff_entry_count; diff_numeric_key; head_label; head_tail_declared_options; head_tail_entry_count; head_tail_numeric_key; mktemp_declared_options; mktemp_entry_count; ordinary_numeric_defaults; ordinary_usage_status; output_success_status; paste_declared_options; paste_entry_count; sort_declared_options; sort_entry_count; sort_usage_status; tail_label; tr_declared_options; tr_entry_count; uniq_declared_options; uniq_entry_count; uniq_numeric_key; wc_declared_options; wc_entry_count"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

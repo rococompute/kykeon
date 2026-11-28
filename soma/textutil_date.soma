@@ -254,3 +254,7 @@ Definition options_using (raw : native_intrinsics) clock reference args :=
 Definition main := (@strftime, @parse_date, @date_start, unit_seconds, iso_format, rfc_format,
   @calendar_time, weekdays, @calendar_yearday, @absolute_select, calendar_using,
   format_using, parse_using, options_using).
+
+Verification Properties "absolute_day_selects_only_day; absolute_minutes_selects_only_minutes; absolute_seconds_selects_only_seconds; calendar_missing_time_borrows_epoch; calendar_present_time_borrows_handle; date_reference_invokes_before_resuming; empty_date_is_now; empty_format_emits_nothing; failed_seconds_scan_uses_minutes; final_date_reads_clock; invalid_calendar_stops_fallback; missing_date_operand_rejected; missing_january_first_is_one; now_is_now; plural_day_is_day; present_january_first_adds_wrapping_one; successful_seconds_scan_stops_fallback; universal_flag_preserves_options; unknown_directive_preserved; unknown_unit_rejected; weekday_friday_is_five; weekday_monday_is_one; weekday_saturday_is_six; weekday_schema_preserves_order; weekday_sunday_is_zero; weekday_thursday_is_four; weekday_tuesday_is_two; weekday_wednesday_is_three"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

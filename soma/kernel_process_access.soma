@@ -73,3 +73,7 @@ Definition program_fields ops :=
      (live_threads ops, (live_status ops, live_set_status ops))))))))).
 
 Definition main := (fields, program_fields).
+
+Verification Properties "each_update_uses_the_owner_current_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

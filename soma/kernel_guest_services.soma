@@ -45,3 +45,7 @@ Definition futex {T U D : Type} read32 timespec clock real translate
       immediate map_result wake_later same_thread)).
 
 Definition main := (@suspend, @system, @futex).
+
+Verification Properties "service_wait_borrows_deadline_and_thread; service_wait_has_no_ready_value"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

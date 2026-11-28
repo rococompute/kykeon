@@ -3788,11 +3788,7 @@ def compiler_assembly(products, name, product=None):
 
 
 def generate(destination, module="allocator"):
-    product, required, trusted = MODULES[module]
-    invariants = INVARIANT_PROPERTIES.get(module, set())
-    if module in INVARIANT_PROPERTIES and not invariants:
-        raise RuntimeError("Invariant classification must not be empty: " + module)
-    required = required | invariants
+    product = MODULES[module][0]
     layout = NATIVE_LAYOUTS.get(module)
     expected_layout = None
     if module == "blk_public_types":
@@ -3806,6 +3802,9 @@ def generate(destination, module="allocator"):
         native = work / "native"
         compiler_products = artifact_origin.CompilerProducts(module, native)
         extract_env = os.environ.copy()
+        # The compiler owns Source requirements, static-fragment checks and
+        # complete assumption auditing, including cached project imports.
+        extract_env["SOMA_REQUIRE_VERIFICATION"] = "1"
         binding_module = product[:1].upper() + product[1:] + "_bindings"
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
@@ -3821,34 +3820,32 @@ def generate(destination, module="allocator"):
         else:
             subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                            cwd=work, env=extract_env, check=True)
-        hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
-                                         cwd=work, text=True)
-        definitions = {}
-        assumptions = set()
-        for line in hashes.splitlines():
-            match = re.fullmatch(r"([0-9a-f]{64}) ([0-9a-f]{64}) (\S+)(?:  assumes (.+))?", line)
-            if not match:
-                raise RuntimeError("Unrecognized Soma hash report: " + line)
-            contract, witness, name, assumed = match.groups()
-            definitions[name] = {"contract": contract, "witness": witness}
-            if assumed:
-                assumptions.update(assumed.split(", "))
-        missing = {module + "." + name for name in required} - definitions.keys()
+        verification = tomllib.loads((native / "verification.toml").read_text())
+        if verification["format"] != 1 or verification["module"] != module:
+            raise RuntimeError("Unexpected native verification receipt: " + module)
+        definitions = {row["name"]: {k: row[k] for k in ("contract", "witness")}
+                       for row in verification.get("definitions", [])}
+        invariants = {row["name"] for row in verification.get("invariants", [])}
+        required = {row["name"] for row in verification.get("properties", [])} | invariants
+        assumptions = set(verification["used-assumptions"])
         # Importing the original record also checks its original policy's
         # expectations. Compose only an already approved, byte-authenticated
         # policy receipt, and require every imported proof fingerprint to match.
         view_policy = RECORD_VIEW_POLICIES.get(module)
-        policy_assumptions = set()
         verified_policy_dependencies = {}
         if view_policy is not None:
             checked_public_type_artifact(destination, view_policy, MODULES[view_policy][0] + ".mli")
             policy_receipt = json.loads((ROOT / ("build/soma-" + view_policy + ".json")).read_text())
-            policy_assumptions = set(policy_receipt["assumptions"])
-            if not policy_assumptions <= MODULES[view_policy][2]:
-                raise RuntimeError("Unapproved imported policy assumptions: " + view_policy)
-            expected_policy_properties = MODULES[view_policy][1] | INVARIANT_PROPERTIES.get(view_policy, set())
-            if set(policy_receipt["properties"]) != expected_policy_properties:
+            checked_policy = tomllib.loads(checked_public_type_artifact(
+                destination, view_policy, view_policy + ".verification.toml").decode())
+            policy_proofs = {row["name"]: {key: row[key] for key in ("contract", "witness")}
+                             for kind in ("properties", "invariants") for row in checked_policy.get(kind, [])}
+            if set(policy_proofs) != set(policy_receipt["properties"]):
                 raise RuntimeError("Imported policy proof inventory differs: " + view_policy)
+            if set(checked_policy["used-assumptions"]) != set(policy_receipt["assumptions"]):
+                raise RuntimeError("Unapproved imported policy assumptions: " + view_policy)
+            if policy_proofs != policy_receipt["properties"]:
+                raise RuntimeError("Imported policy proof differs: " + view_policy)
             for name, proof in policy_receipt["properties"].items():
                 if definitions.get(view_policy + "." + name) != proof:
                     raise RuntimeError("Imported policy proof differs: " + view_policy + "." + name)
@@ -3857,10 +3854,8 @@ def generate(destination, module="allocator"):
                 "assumptions": policy_receipt["assumptions"],
                 "interface": policy_receipt["products"][MODULES[view_policy][0] + ".mli"],
             }
-        unexpected = assumptions - trusted - policy_assumptions
-        if missing or unexpected:
-            raise RuntimeError(f"Soma policy proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
         products = {
+            module + ".verification.toml": compiler_products.read(native / "verification.toml"),
             "uint63.ml": compiler_products.read(native / "uint63.ml"),
             "soma_nat.ml": compiler_products.read(native / "soma_nat.ml"),
             product + ".mli": compiler_products.read(native / "prog.mli"),
@@ -4325,7 +4320,7 @@ def generate(destination, module="allocator"):
         if module == "glob_public":
             producer = "glob_public_types"
             receipt = json.loads((ROOT / ("build/soma-" + producer + ".json")).read_text())
-            if (set(receipt["properties"]) != MODULES[producer][1] or receipt["assumptions"]
+            if (set(receipt["properties"]) != {p["name"] for p in receipt["verification"].get("properties", [])} or receipt["assumptions"]
                     or set(receipt["source"]) != {producer + ".soma", producer + ".exp", "glob_public_aliases.definition"}):
                 raise RuntimeError("Unexpected checked Glob alias proof inventory")
             alias = checked_namespace_artifact_from_receipt(destination, producer, "module_aliases", "glob_public_aliases", ["Policy"])
@@ -4668,6 +4663,7 @@ def generate(destination, module="allocator"):
         replace_if_changed(destination / "native_schema_modules.sexp",
                            ("(" + " ".join(json.dumps(name) for name in native_modules) + ")\n").encode())
         manifest = {
+            "verification": verification,
             "source": {name: hashlib.sha256(compiler_products.read(work / name)).hexdigest()
                        for name in names},
             "products": {name: hashlib.sha256(data).hexdigest() for name, data in products.items()},

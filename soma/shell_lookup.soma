@@ -92,3 +92,7 @@ Definition execute {F O} (e : effects F O) (current : @action F) := Native.Expor
 Definition type_command {F O} (e : effects F O) args := execute e (start_type args).
 Definition which_command {F O} (e : effects F O) command args := execute e (start_which command args).
 Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan,@execute,@type_command,@which_command,@make_effects).
+
+Verification Properties "canonical_terse_builtin_reply; canonical_terse_file_reply; canonical_terse_function_reply; command_function_shortcircuits_builtin; command_mode_reads_functions_before_builtins; empty_operand_never_reads_byte; empty_type_flags; native_fold_reuses_original_files; ordinary_which_skips_function_and_builtin_queries; path_type_missing_is_silent; path_type_still_checks_builtin_after_function; silent_maps_original_unit_promise; terse_missing_is_silent_failure; terse_path_type_renders_file_label; type_filter_precedes_flags; type_function_success_keeps_previous_status; type_missing_is_sticky_failure; type_path_flags_both_spellings; type_queries_functions_even_with_path_flag; which_filter_precedes_flags; which_missing_keeps_direct_return"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

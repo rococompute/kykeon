@@ -4,6 +4,7 @@ directory = "native"
 targets = ["vfs"]
 
 [build.extract.source]
+verify = true
 file = "vfs_public_facade.soma"
 bindings = "Vfs_public_facade_bindings"
 

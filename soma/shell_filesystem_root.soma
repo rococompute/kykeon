@@ -37,3 +37,7 @@ Definition body := Native.Export (
  Native.Return (patch_effects,(apply_patch,(permissions,(mode_effects,(apply_mode,(clone,(copy_node,(path_core,(canonical,relative_closed)))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(patch_effects, (apply_patch, (perm_bits, (mode_effects, (apply_mode, (copy_effects, (copy_node, (path_core, (canonical, relative_to)))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

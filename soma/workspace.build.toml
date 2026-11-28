@@ -4,6 +4,7 @@ directory = "native"
 targets = ["workspace"]
 
 [build.extract.source]
+verify = true
 file = "workspace_public_facade.soma"
 bindings = "Workspace_public_facade_bindings"
 

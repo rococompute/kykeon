@@ -226,3 +226,8 @@ Definition perform ops action := Native.Export (
 End Execution.
 Definition build_effects := @Build_effects.
 Definition main := (policy_entries,@perform,@build_effects).
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "contained_break_avoids_allocator; empty_file_discard_zero_plan; fixed_mapping_reserves_first; invalid_mmap_has_no_effect; maximal_mmap_rejected; missing_high_unmap_rejected; missing_remap_has_no_effect; native_mapping_binds_original_file_read; native_mapping_finished_returns_status; page_down_truncates_boundary; page_up_crosses_boundary; unknown_high_advice_has_no_effect; zero_break_has_no_effect"
+  Invariants "mmap_requires_valid_rounded_length; wrapped_mmap_has_no_effect"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

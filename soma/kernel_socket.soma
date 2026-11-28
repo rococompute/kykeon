@@ -185,3 +185,7 @@ Definition assemble {A} read peek zero store16 store32 poke
   perform_with providers invalid failure default_parse.
 
 Definition main := (read_sockaddr, write_sockaddr, get_option, @assemble).
+
+Verification Properties "byte_conversion_roundtrip; completed_socket_performs_no_memory_access; known_pair_requires_length; missing_option_has_no_effect; null_address_has_no_read; null_address_skips_parsing; unknown_pair_option_has_no_effect"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

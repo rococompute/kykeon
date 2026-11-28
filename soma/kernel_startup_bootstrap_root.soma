@@ -15,3 +15,7 @@ Definition body := Native.Export (
  Native.Return (startup spawn_ref exec_ref spawn execute initialize)).
 Definition main := body.
 OCaml Native Assembly body As "start_init".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

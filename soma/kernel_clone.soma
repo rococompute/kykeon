@@ -296,3 +296,7 @@ Definition current_cow {P H G S : Type}
 
 Definition build_effects := @Build_effects.
 Definition main := (policy_exports, @perform, @inherit_state, @current_cow, @build_effects, @launch).
+
+Verification Properties "borrowed_pages_reject_cow; clone_reads_parent_first; empty_inheritance_has_no_effect; empty_maps_have_no_stack; high_without_translation_rejects_cow; missing_high_zero_root_allows_cow; native_await_protects_only_restoration; native_clone_store_preserves_waiter; native_waiter_keeps_original_pair; saved_stack_requires_wait; shared_vm_without_vfork_keeps_default_altstack; thread_spawn_precedes_id_result; waiter_stored_before_spawn; zero_flags_inherit_altstack; zero_flags_no_saved_stack_does_not_wait"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

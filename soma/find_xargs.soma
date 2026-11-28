@@ -379,3 +379,7 @@ Definition replace_all := Native.Export (bytes <- bytes_program ;;
   Native.New_callback3 (fun _ => replace_program bytes)).
 
 Definition main := (policy_entries, @quoted_with, @leading_with, @replace_with, @chunks_with, @run_with, runtime, replace_all).
+
+Verification Properties "chunk_quotes_before_recursing; chunk_unwinds_saved_current_result; completed_invocations_keep_status; empty_chunk_finishes; empty_replacement_cut_keeps_input; explicit_nul_delimiter_skips_unescape; nonpositive_line_group_does_not_progress; quoted_literal_advances; run_uses_command_callback; status_126_stops; status_127_stops; status_255_reports_with_map; tail_append_equivalent; tail_filter_equivalent"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

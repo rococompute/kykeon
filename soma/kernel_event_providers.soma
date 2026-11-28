@@ -206,3 +206,7 @@ Definition events_effects
         (with_default wait_default waiting) sleep))).
 
 Definition main := (readiness_classifier, events_effects).
+
+Verification Properties "ready_observation_reads_selected_receiver; supplied_event_callback_stays_borrowed"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

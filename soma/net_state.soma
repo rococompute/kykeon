@@ -12,3 +12,7 @@ Definition allowed :=
 Definition main := (stack, allowed).
 
 OCaml Native Canonical Include main From net_state_native.t.
+
+Verification Properties "allow_destination_defaults_to_true"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

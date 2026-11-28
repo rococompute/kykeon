@@ -76,3 +76,7 @@ Definition bind_scope {Scope Result : Type}
   (script_exit, (fun owner body => subshell scope script_exit owner body)).
 
 Definition main := (make,make_with_owner,empty_input,exit_view,@bind_scope).
+
+Verification Properties "fallback_preserves_the_native_error"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

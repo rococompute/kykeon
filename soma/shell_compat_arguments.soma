@@ -121,3 +121,7 @@ Definition run_checksum {A C R : Type} (owner : A) native (context : unit -> C) 
 Definition main := (keep,strip_step,@prefixed,@ugrep,@bfs,@checksum,
   @prefixed_with,@ugrep_with,@bfs_with,@checksum_with,
   @run_prefixed,@run_ugrep,@run_bfs,@run_checksum).
+
+Verification Properties "bfs_dangling_argument_preserves_tail; bfs_default_regex_removes_exact_pair; bfs_empty_preserves_input; bfs_sort_removes_exact_pair; bfs_strips_before_context; bfs_unknown_first_stops; bfs_wrong_regex_preserves_original_list; checksum_context_precedes_length; encoding_filter_follows_both_exact_tests; hidden_flag_drops_after_ignore_test; ignore_flag_drops_without_prefix; original_context_precedes_checksum_length; prefix_keeps_original_argument_tail; strip_initial_empty; ugrep_collects_before_context"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

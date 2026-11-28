@@ -580,3 +580,8 @@ Definition classify high_base (arguments : nat -> PrimInt63.int) number :=
   | Entry_sigprocmask => if PrimInt63.ltsb 2%uint63 (arguments 0) then Sys_invalid_sigprocmask else Sys_sigprocmask
   end.
 Definition main := classify.
+
+(** Compiler-enforced proof obligations; trace requirements remain separate. *)
+Verification Properties "clone3_compatibility_return; declared_entries_match_tree; high_madvise_selected; invalid_signal_mask_selected; maximum_call_is_unknown; negative_call_is_unknown; tree_exactly_declared; zero_call_is_unknown"
+  Invariants "unknown_syscall_ignores_arguments; unlisted_syscall_is_unknown"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

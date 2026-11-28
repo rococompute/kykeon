@@ -21,3 +21,7 @@ Definition make :=
         build_system (realtime real_time) real_time integral
           (fun t => integral (multiply (subtract t (to_float (integral t))) micros)))))).
 Definition main := make.
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

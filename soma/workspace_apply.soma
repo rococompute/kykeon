@@ -173,3 +173,7 @@ Definition apply e root bytes := Native.Export (
 End Runtime.
 
 Definition main := (policy_entries, @apply).
+
+Verification Properties "directory_mode_is_read_after_children; directory_reads_entries_before_find; empty_build_continues_before_publication; empty_directory_walk_keeps_node; empty_removal_list_has_no_table_effect; entry_path_is_read_before_components; missing_root_installs_whole_fresh_tree; nested_guest_children_are_updated; non_directory_update_reuses_current_node_and_raw_kind; ordinary_name_is_not_guest_only; publish_looks_up_after_detached_build; removal_checks_fresh_membership_first; removal_order_is_retained; start_parses_before_any_tree_allocation; top_guest_children_skip_live_lookup; top_level_git_is_guest_only; top_level_jj_is_guest_only; update_reads_fresh_kind_before_current"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

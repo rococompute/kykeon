@@ -158,3 +158,7 @@ Fixpoint dedup_tail (compare_lines : string -> string -> PrimInt63.int) previous
   else dedup_tail compare_lines next rest (previous::acc) end.
 Definition dedup compare_lines lines := match lines with [] => [] | first::rest => dedup_tail compare_lines first rest [] end.
 Definition main := (parse_key,fields,key_text,leading_number,human,version_compare,compare_by,compare_lines,disorder,dedup).
+
+Verification Properties "digit_span_consumes_input; empty_dedup; empty_dictionary; empty_disorder; empty_fields; fields_fuel_adequate; fields_step_consumes_input; singleton_dedup; singleton_disorder; version_fuel_adequate"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -251,3 +251,7 @@ Definition run_with {F R N} (e : @operations F R N) opts operands := Native.Expo
   run_program {|strict_character := get_char|} e opts operands).
 
 Definition main := (policy_entries, options, native_services, @run_with).
+
+Verification Properties "empty_directory_join_keeps_name; empty_random_name_has_no_draws; empty_template_has_zero_suffix; final_collision_still_looks_up; fresh_mktemp_reads_rng_first; random_name_draw_bound; trailing_x_count_bounded"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

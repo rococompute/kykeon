@@ -55,3 +55,7 @@ Definition make :=
         stack allocate (make_bad elf_error) poke sync register warn)).
 
 Definition main := (search_effects,builtin_of_node,make).
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

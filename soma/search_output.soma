@@ -217,3 +217,7 @@ Definition run_bound {G S : Type} append out
 
 Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,
   finish_binary,@span_count,@run,make_output_options,@build_output_intrinsics,@run_bound).
+
+Verification Properties "completed_before_range_has_no_effect; completed_format_flushes; count_step_advances; empty_quiet_finishes; explicit_limit_preserved; passthru_skips_matcher; previous_selection_survives_binary; quiet_start_selected; quiet_step_advances; reached_count_limit_skips_matcher; span_count_preserves_full_length; terminal_write_returns_raw_promise; text_files_bypass_binary_probe; unmatched_binary_has_no_message; writes_state_before_continuation"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

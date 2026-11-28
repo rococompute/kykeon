@@ -30,3 +30,7 @@ Definition main := (register,space_key,@with_space,current_space,high_base,high_
 
 (** Publish the original complete canonical native layout module. *)
 OCaml Native Public Modules main With [Module "Layout" := guest_layout_native.space].
+
+Verification Properties "space_key_uses_the_existing_scope"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

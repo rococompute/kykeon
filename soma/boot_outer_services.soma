@@ -64,3 +64,7 @@ OCaml Native Static Assembly main As "Checked" With
  [Project "(((show_screen, drive), egress_policy), initialize_jj)" := public_api;
   Value "lay_down_system" := lay_down_system].
 OCaml Native Lexical Scope main Open ["Lx"].
+
+Verification Properties "worktree_lookup_keeps_the_root"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

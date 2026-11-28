@@ -58,3 +58,7 @@ Definition intrinsics := Native.Export (
   Native.Call_callback label_intrinsics build).
 
 Definition main := (native,kind_of_node,intrinsics).
+
+Verification Properties "search_runtime_exports_one_provider_record"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

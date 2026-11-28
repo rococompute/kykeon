@@ -182,3 +182,7 @@ Definition make_directory_kind {H : Type} := @Directory H.
 Definition other_kind {H : Type} (_ : unit) := @Other H.
 Definition make_effects := @Build_effects.
 Definition main := (@start,select,@item,@run,@make_directory_kind,@other_kind,@make_effects).
+
+Verification Properties "capital_recursive_rm_skips_directory_length; dangling_mode_option_is_retained; dangling_touch_date_is_retained; directory_allocation_uses_original_capacity_and_mode; empty_touch_keeps_fold; forced_empty_remove_keeps_fold; long_mode_option_is_discarded; mkdir_handler_omits_paths_and_name; mkdir_missing_operand_reports_one; mkdir_parent_flag_uses_caught_composition; mkdir_without_parent_flag_probes_lookup; mode_option_consumes_exactly_two; recursive_rm_skips_directory_length; remove_handler_omits_paths; remove_rereads_live_directory_entries; rm_probes_parent_before_tables; rmdir_empty_test_precedes_removal; rmdir_other_kind_reports_error; touch_date_consumes_exactly_two; touch_existing_node_reads_live_clock; touch_handler_omits_paths_and_name; touch_no_create_skips_parent_and_write; touch_reads_lookup_before_clock; touch_reference_consumes_exactly_two"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

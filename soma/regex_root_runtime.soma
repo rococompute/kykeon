@@ -173,3 +173,7 @@ Definition public_all := Native.Export (
 Definition main :=
   (@root_api,@parse_with,@posix_class_with,@public_to_re,@public_compile_with,@public_fixed_with,
    public_exec_with,public_matches,public_all).
+
+Verification Properties "absent_case_flag_is_false; absent_match_position_is_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

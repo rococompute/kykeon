@@ -23,3 +23,7 @@ Definition build_context {I O C}
 Definition context_with {I O C} (native : contexts I O writer input nested_run C (I * O))
     call io stdin output := Native.Export (build_context native call io stdin output).
 Definition main := @context_with.
+
+Verification Properties "context_with_exports_checked_builder"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

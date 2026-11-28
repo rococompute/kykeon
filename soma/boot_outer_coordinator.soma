@@ -56,3 +56,7 @@ OCaml Native Lexical Environment main
  Prefix [Values boot_outer_publication.allow;Modules boot_outer_publication.Modules.Net_of;Values boot_outer_publication.Egress.egress_policy]
  Modules [Module "N" := "Net_of" Apply ["S"]]
  Local [Module "Setup" := "Boot_outer_setup.Make" Apply ["B"]].
+
+Verification Properties "start_keeps_the_original_device_and_stack"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

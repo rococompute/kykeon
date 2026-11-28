@@ -302,3 +302,7 @@ Definition token_result_with {A : Type} (continue : list arithmetic_token -> A)
   end.
 
 Definition main := (parse_number, tokenize, evaluate, evaluator_with, @token_view, @token_result_with).
+
+Verification Properties "binding_preserves_read_order; binding_preserves_write_order; completed_tokenization_preserves_tokens; empty_evaluation; empty_tokenization; explicit_base_empty_value; inactive_assignment_has_no_effect; inactive_read_has_no_effect; inactive_store_has_no_effect; inactive_zero_divisor_is_zero; live_zero_divisor_rejected; native_arithmetic_write_precedes_the_next_transition; zero_digit_value; zero_exponent_is_one; zero_parser_budget_rejected; zero_token_budget_rejected"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

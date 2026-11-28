@@ -1,2 +1,6 @@
 (** The immediate unit argument at each original facade initialization site. *)
 Definition unit_argument := tt.
+
+Verification Properties ""
+  Invariants ""
+  Trust "".

@@ -55,3 +55,7 @@ Definition complete owner output shell builtins starts render args := Native.Exp
   Native.tail_invoke (fun _ => execute effects args)).
 
 Definition main := (read,complete).
+
+Verification Properties "read_environment_uses_live_state"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -268,3 +268,7 @@ Definition other_error {X : Type} := @Runtime_other X.
 Definition make_effects := @Build_effects.
 Definition main := (policy_exports, @perform, @run, @spawn_thread,
   @guest_error,@other_error,@make_effects).
+
+Verification Properties "alignment_fault_is_sigbus; breakpoint_is_sigtrap; data_abort_is_segv_maperr; dead_check_precedes_yield; exhausted_batch_yields_then_restarts; existing_page_does_not_populate; failed_syscall_state_is_forwarded; first_batch_preserves_existing_quantum; floating_fault_is_sigfpe; guest_entry_precedes_esr_read; guest_fault_handler_has_no_log; illegal_instruction_address_uses_current_pc; missing_page_populates_through_live_thread; missing_page_space_does_not_populate; native_page_continuation_is_outside_recovery; native_ready_await_binds_original_promise; native_runtime_restarts_without_budget; native_scope_tails_into_provider; no_pending_enters_guest_directly; no_result_skips_pc_probe; no_result_still_emits_enabled_result_log; non_memory_fault_never_queries_hvm; other_error_logs_before_eio; page_lookup_reads_live_hvm; pending_delivery_does_not_insert_alive_recheck; pending_signal_probe_precedes_guest_entry; pending_syscall_restarts_fresh_batch_after_finish; returned_syscall_continues_remaining_batch; spawn_explicitly_detaches_unbounded_start; syscall_counter_precedes_number_read; termination_dumps_before_live_init_and_pid_reads; undefined_instruction_is_sigill; unknown_fault_defaults_to_segv_zero"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

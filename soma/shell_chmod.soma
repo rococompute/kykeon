@@ -218,3 +218,7 @@ Definition run e args := Native.Export (
 End NativeTree.
 
 Definition main := (policy_entries, @apply_mode, @run).
+
+Verification Properties "assigning_other_preserves_user; empty_clauses_succeed; ignored_flags_removed; nonrecursive_skips_kind; numeric_parse_before_split; options_call_is_not_eliminated; permission_clear_preserves_other_bits; recurse_after_even_false_mode; resolve_before_dummy; update_reads_before_write; uppercase_x_checks_live_directory; who_scan_advances_after_two_reads; who_user_mask"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

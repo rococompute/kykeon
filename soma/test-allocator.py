@@ -46,7 +46,7 @@ def main():
             case = work / label
             source = case / "soma"
             source.mkdir(parents=True)
-            for name in ("allocator.soma", "allocator.exp", "generate-allocator.py"):
+            for name in ("allocator.soma", "allocator.exp", "generate-allocator.py", "artifact_origin.py"):
                 shutil.copyfile(ROOT / "soma" / name, source / name)
             with (source / "allocator.exp").open("a") as proof:
                 proof.write("\n" + addition)
@@ -62,7 +62,8 @@ def main():
             assert result.returncode != 0, f"{label} proof unexpectedly accepted"
             assert all(p.read_bytes() == prior for p in output.iterdir()), f"{label} proof published products"
             if label in ("admitted", "gradual"):
-                assert "proof audit failed" in result.stderr, result.stderr
+                expected = "untrusted assumptions" if label == "admitted" else "gradual evidence is not permitted"
+                assert expected in result.stderr, result.stderr
         print("PASS: false, admitted and gradual evidence rejected before product publication.")
 
 

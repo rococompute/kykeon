@@ -27,3 +27,7 @@ Definition newline:=String(ascii_of_nat 10)"".
 Definition jj_for_git args:=String.concat ""["Use `jj` not `git`: ";advice(sub args);".";newline;
  "jj equivalents: jj st (status), jj diff --git (diff), jj log, jj show --git, jj file list (ls-files); no staging.";newline].
 Definition main:=(jj_for_git,sub).
+
+Verification Properties "dangling_paired_flag_is_skipped; empty_command_is_none; empty_subcommand_uses_fallback; first_empty_is_a_command; generic_flag_keeps_next_command; paired_flags_skip_values; restore_and_checkout_agree; selecting_first_preserves_text; stage_is_automatic; status_guidance"
+  Invariants ""
+  Trust "".

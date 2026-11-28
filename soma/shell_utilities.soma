@@ -183,3 +183,7 @@ Definition run_printf (format : string -> list string -> string * list string) a
 Definition main:=(echo_flag,echo_flags,echo,strip_tokens,strip_chunk,strip_continue,basename,cut_suffix,base_flags,basename_output,
  dirname,dirname_keep,dirname_output,printf_start,printf_destination,printf_error,printf_status,success,printf_missing,printf_usage_status,
  native_strings,strip_factory,run_echo,run_basename,run_dirname,run_printf).
+
+Verification Properties "chunk_consumes_only_checked_slashes; dangling_printf_v_is_format; dirname_dash_is_operand; dirname_separator_is_filtered; dirname_short_zero_is_filtered; dirname_zero_option_is_filtered; echo_accepts_E; echo_accepts_e; echo_accepts_n; echo_rejects_dash; empty_base_flags; empty_chunk_keeps_position; empty_echo_flags; full_chunk_continues_without_a_budget; multiple_option_is_tail_call; native_strip_advances_after_full_chunk; native_strip_stops_after_partial_chunk; output_mapper_is_closed; printf_any_error_fails; printf_empty_errors_success; printf_empty_is_usage; printf_no_variable_is_output; printf_removes_only_one_separator; printf_usage_is_two; printf_variable_is_assignment; printf_variable_precedes_separator; shared_chunk_has_exact_size; slash_chunk_consumes_one; slash_chunk_stops_on_non_slash; strip_checks_lower_bound_before_byte; suffix_option_consumes_two; zero_length_ends_scan"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

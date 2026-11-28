@@ -83,3 +83,7 @@ Definition checkout_with {E} state (read : string -> promise (option string))
 
 Definition main:=(seen_start,remember_start,@checkout_start,@checkout_complete,checkout_fields,
   seen_with,remember_with,@checkout_with).
+
+Verification Properties "checkout_archive_precedes_trim; checkout_fields_match_command; remember_absent_write_is_done; remember_keeps_both_map_stages; seen_projection_matches_command; seen_reads_shared_record"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

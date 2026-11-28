@@ -1,0 +1,82 @@
+# Trusted computing base
+
+This inventory describes what Kykeon's checked Soma properties currently rely
+on. A closed theorem is a property in Soma's logic, under its reported
+assumptions. It does not verify extraction, native effects, libraries, the
+machine boundary, or the host services listed here. The remaining work is in
+[GAPS.md](../GAPS.md) and [the implementation tracker](VERIFICATION-GAPS-PROGRESS.md).
+
+## Proof and compilation
+
+| Component | Trusted responsibility | Current evidence and outstanding work |
+|---|---|---|
+| Soma kernel, elaboration and tactic infrastructure, derived from Rocq 9.3 | Check source terms, propositions and proofs | Native policy checking rejects gradual assumptions and disabled kernel checking flags. Conservativity of the static fragment and correctness of the implementation remain metatheoretic/implementation assumptions. |
+| Native verification, hashing, imports, proof workers and cache implementation | Select source-owned obligations, collect transitive assumptions, join proof checks, retain correct input/proof identities | `vernac/somaVerification.ml`, `somaHash.ml`, `somaImport.ml` and `toplevel/ccompile.ml` in Soma; native positive/negative fixtures. A receipt is an audit record, not a proof of those implementations. |
+| Soma OCaml extraction and Native binding/assembly backend | Preserve types, computation, object identity, genericity, initialization, effects and lifetime | Differential/native/bytecode tests provide evidence. Extraction and native implementations are not verified by the logical action-tree proofs. |
+| OCaml compiler, linker, runtime and ocaml-solo5 | Compile and execute extracted code, manage the heap and exceptions | The toolchain and linked runtime are trusted. Their exact identity must eventually be bound into each final image receipt. |
+| Native project planner/publisher and Dune/Mirage configuration/linking | Build the intended complete products and image from the checked inputs | Native graphs and whole-product hash validation are replacing the Python pipeline; replacement is incomplete. |
+
+The existing explicitly permitted logical assumptions are
+`Corelib.Numbers.Cyclic.Int63.PrimInt63.int` and
+`Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec`. Each source policy allows
+only the subset it needs; native receipts list both each required proof's
+assumptions and the union used by all checked project definitions. No additional
+native laws are being silently introduced. A Native binding's logical token
+does not itself prove the behavior of its external implementation.
+
+## Runtime and machine boundary
+
+| Component | Trusted responsibility |
+|---|---|
+| Lwt | Scheduling, callbacks, promises and exception propagation |
+| Mirage tcpip, arp/charrua, network devices and related protocol libraries | Packet handling, addressing, network transport and the behavior below checked egress decisions |
+| Re | Regular-expression compilation and matching used by native bindings |
+| Digestif, mirage-crypto and RNG libraries, certificates/TLS dependencies | Hashes, cryptography, entropy and authenticated provider transport |
+| Other linked/vendored OCaml libraries | Every library in `unikernel/dune.build`, the generated Mirage graph and `unikernel/duniverse`; the named libraries above are not an exhaustive package lock |
+| `unikernel/lx/lx_stubs.c` | Guest contexts, exception/trap machinery, page tables, raw access and transfers into/out of guest execution |
+| `soma/machine_adapter.c` and its foreign interface | Machine operations used by the separate executable-boundary Soma fixture |
+| solo5 bindings and hvt tender | Guest memory/device interfaces, vCPU setup, host exit handling and virtual interrupts |
+| macOS Hypervisor.framework, the host kernel and Apple silicon | The underlying virtualization, memory protection, timers and hardware execution |
+
+At this review baseline the guest runs at EL1 and can modify personality memory
+and system registers. Guest/agent binaries therefore remain trusted for
+cooperating execution; isolation against a malicious guest has **not** been
+established. Moving them outside the security TCB requires the EL0,
+privileged-only mapping, lower-EL trap and timer work in verification gap 7.
+
+## Host and distribution boundary
+
+The provider broker and its login/refresh path hold credentials, bind tokens to
+routes and scrub server-side tools. They are trusted host code; their current
+Python implementation remains to be replaced and proved. Pantheon's inbox HTTP
+service, CI admission and gradual market/agent state, and Agora's provisioning,
+workspace/checkpoint transport and lifecycle controller are also trusted for the
+end-to-end marketplace operation. Kykeon's own theorem receipts do not verify
+these separate programs.
+
+Payload acquisition/staging, the package overlay, build tools and local
+filesystem are supply-chain inputs. Some payloads are hash-pinned; manually
+provisioned Codex, Claude, Grok and Muse binaries are not yet uniformly pinned.
+Pinned bytes establish identity, not correctness. The final machine-readable
+inventory must include the actual linked package closure and payload hashes,
+rather than infer them from the installed package list.
+
+## Observed development baseline, 2026-11-27
+
+These values were read locally while implementing the native gate. They are a
+review snapshot, not a lock or an image attestation:
+
+- Soma native gate commit: `d3fa75e7d8` on `verification-gaps`.
+- solo5-mac checkout: `46db5672beba23a8396263ac344439b470a53c76`.
+- Kykeon switch: OCaml `5.5.2`, ocaml-solo5 `1.3.4+hvf.2`, solo5
+  `0.13.0+hvf.4`, Mirage `4.11.2+hvf.2`, Lwt `6.1.2`, Re `1.14.0`,
+  Digestif `1.4.1`, mirage-crypto and mirage-crypto-rng `2.4.1+hvf.4`.
+  The vendored image dependency closure can differ from the installed switch.
+- Host: macOS `26.6.1`, build `25G76`.
+- `lx_stubs.c`: 633 lines, SHA-256
+  `f0d934b71f47484df796b0ebe9e70e89996b24171cdc8f0b02d3842788edf2ae`.
+- `machine_adapter.c`: 153 lines, SHA-256
+  `6902df8ed2debbdeba879b5ebba69c08fd98f69dfddb1269b26ac11b87fbf087`.
+
+Binding a complete versioned inventory into native build/image receipts remains
+open. This document alone does not close verification gap 8.

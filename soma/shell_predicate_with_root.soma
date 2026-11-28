@@ -6,3 +6,7 @@ Import shell_predicate_with_root_primitives.
 Definition body := Native.Export(Native.Call_callback prepared tt).
 Definition main := body.
 OCaml Native Assembly body As "test_eval_with".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -108,3 +108,7 @@ Definition body := Native.Export (
  Native.Return (consumable,(empty_input,(external,(exit_view,(scope,(script_exit,(subshell,(top,(git_hint,(grok,(lex,(names,(contexts,(clocks,(unset,(trap,(shift,(sleep,(line_literals,(text,(tools,(source,(export,(set,(environment,(printenv,directory))))))))))))))))))))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(consumable, (runtime_input_empty, (runtime_external_native, (runtime_exit_view, (runtime_scope_native, (script_exit, (subshell, (runtime_top_native, (jj_for_git, (grok_wrapper, (lex, (command_name_native, (command_context_native, (clock_texts, (unset_builtin, (trap_builtin, (shift_builtin, (sleep_clock_effects, (lines_literals, (lines_text_effects, (fixed_tools, (source_command, (export_command, (set_command, (environment_command, (printenv_command, directory_command))))))))))))))))))))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

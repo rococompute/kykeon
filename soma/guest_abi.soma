@@ -1,3 +1,7 @@
 (** The checked raw ABI of the existing lx_stubs.c primitive table. *)
 Import guest_abi_native.
 Definition main := (set_bounds, space_new_ro).
+
+Verification Properties "guest_bounds_uses_the_checked_primitive; guest_space_uses_the_checked_primitive"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

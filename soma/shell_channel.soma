@@ -73,3 +73,7 @@ End Execute.
 Definition set:=@set_channel.
 Definition main:=(@channel_start,@read_start,@write_start,@set_channel,
  @run,@channel,@read,@write,@set).
+
+Verification Properties "absent_channel_returns_constructed_default; borrowed_channel_is_not_reconstructed; default_constructed_before_channels; default_writer_before_reader; empty_association; executor_channel_selection; executor_done_identity; executor_read_returns_provider_result; executor_write_returns_provider_result; first_association_wins; installed_keeps_key; installed_keeps_tail; installed_keeps_value; read_promise_is_opaque_and_returned; read_selects_field_then_invokes; removed_result_is_installed; setter_reads_removes_then_stores; setter_returns_native_store_result; unequal_association_advances; write_promise_is_opaque_and_returned; write_selects_field_then_invokes"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

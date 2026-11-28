@@ -68,3 +68,7 @@ Definition call_using (timers : race_native seconds nanoseconds)
       run timers (make sleep (fun _ : unit => exchange inbox method path body)) failure choose t)).
 
 Definition main := (protocol_intrinsics, exchange_using, timer_intrinsics, call_using).
+
+Verification Properties "transport_preserves_the_raw_inbox"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

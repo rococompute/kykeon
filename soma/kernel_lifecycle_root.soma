@@ -42,3 +42,7 @@ Definition body := Native.Export (
  Native.Return (futexes,(lifecycle,(wake,(thread,(vfork,(exit,(stack,(factory,(creation,operations)))))))))).
 Definition main := body.
 OCaml Native Assembly body As "(futexes, (lifecycle_effects, (futex_wake, (thread_exit, (release_vfork, (proc_exit, (creation_stack, (creation_factory, (creation_effects, (new_proc, new_thread))))))))))".
+
+Verification Properties ""
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

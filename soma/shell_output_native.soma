@@ -73,3 +73,7 @@ Definition printf_format format args := Native.Export (
   native <- intrinsics_program ;; format_program native format args).
 
 Definition main := (intrinsics,echo_escapes,@format_with,printf_format).
+
+Verification Properties "completed_echo_keeps_text_and_stop"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -54,3 +54,7 @@ Definition diff_using native failure hunks base current :=
 
 Definition main := (native,run_with,diff_using).
 OCaml Native Public Assembly main With [Apply "diff" := diff_using With [native]].
+
+Verification Properties "archive_mapping_preserves_the_two_operands"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
