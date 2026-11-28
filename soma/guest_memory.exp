@@ -24,12 +24,63 @@ Theorem translated_strlen_captures_space_once : forall S native(space:S)address 
 Proof. intros. unfold strlen, strlen_with. now rewrite H. Qed.
 Theorem completed_action_stable : forall S native result,@step S native(Done result)=Done result.
 Proof. reflexivity. Qed.
-Theorem active_piece_uses_original_offsets : forall S native(space:S)beginning stop position callback next,
+Theorem active_piece_uses_piece_window : forall S native(space:S)beginning stop position callback next,
  lt position stop=true->step native(Pieces space beginning stop position callback next)=
- let ending:=minimum stop(run_end native space position)in
- Apply callback(xl native space position)(sub position beginning)(sub ending position)
+ let '(ending,count):=piece_window native space position stop in
+ Apply callback(xl native space position)(sub position beginning)count
  (fun _=>Pieces space beginning stop ending callback next).
 Proof. intros. cbn [step traversal_step]. now rewrite H. Qed.
+
+(** Numeric range and the actual encoding expression are explicit. This does
+    not assume a new PrimInt63 arithmetic/conversion law or identify arbitrary
+    native page replies with valid physical frames. *)
+Theorem checked_page_piece_is_bounded : forall position stop size encoded,
+  checked_page_piece position stop = Some (size,encoded) ->
+  (0 <= NativeWord.signed position < NativeWord.signed stop)%Z /\
+  (0 < size <= NativeWord.signed stop - NativeWord.signed position)%Z /\
+  (size <= PageGeometry.page_size)%Z /\
+  encoded = Uint63Axioms.of_Z size.
+Proof.
+  intros position stop size encoded Read. unfold checked_page_piece in Read.
+  destruct (CheckedArithmetic.checked_span (NativeWord.signed position)
+    (NativeWord.signed stop - NativeWord.signed position)%Z) as [range|] eqn:Span; [|discriminate].
+  destruct (Z.ltb 0 (CheckedArithmetic.length range)) eqn:Positive; [|discriminate].
+  apply Z.ltb_lt in Positive. inversion Read; subst.
+  apply CheckedArithmetic.checked_span_sound in Span as [Beginning [Ending Valid]].
+  pose proof (PageGeometry.page_interval (CheckedArithmetic.beginning range)) as Page.
+  pose proof (PageGeometry.page_decomposes (CheckedArithmetic.beginning range)) as Decompose.
+  pose proof (PageGeometry.page_offset_bounds (CheckedArithmetic.beginning range)) as Offset.
+  unfold page_count_for_range, CheckedArithmetic.length in *.
+  unfold CheckedArithmetic.span_valid in Valid.
+  unfold PageGeometry.page_end in Page |- *.
+  repeat split; try reflexivity; lia.
+Qed.
+
+Theorem checked_page_piece_accepts_span : forall position stop,
+  (0 <= NativeWord.signed position < NativeWord.signed stop)%Z ->
+  (NativeWord.signed stop <= CheckedArithmetic.maximum)%Z ->
+  exists size encoded, checked_page_piece position stop = Some (size,encoded).
+Proof.
+  intros position stop Ordered Representable.
+  destruct (@CheckedArithmetic.checked_span_complete (NativeWord.signed position)
+    (NativeWord.signed stop - NativeWord.signed position)%Z
+    ltac:(unfold CheckedArithmetic.span_valid; lia)) as [range [Span [Beginning Length]]].
+  unfold checked_page_piece. rewrite Span.
+  assert (Z.ltb 0 (CheckedArithmetic.length range) = true) as Positive
+    by (apply Z.ltb_lt; lia).
+  rewrite Positive. eauto.
+Qed.
+
+Theorem checked_piece_uses_bounded_count : forall S native (space : S) beginning stop position callback next size encoded,
+  lt position stop = true -> paged native space position = true ->
+  checked_page_piece position stop = Some (size,encoded) ->
+  step native (Pieces space beginning stop position callback next) =
+  Apply callback (xl native space position) (sub position beginning) encoded
+    (fun _ => Pieces space beginning stop (add position encoded) callback next).
+Proof.
+  intros. rewrite active_piece_uses_piece_window by assumption.
+  unfold piece_window. now rewrite H0, H1.
+Qed.
 Theorem strlen_response_preserves_original_progression : forall S native(space:S)address count remaining next,
  step native(String_length space address count remaining next)=
  let chunk:=minimum remaining(sub(run_end native space address)address)in

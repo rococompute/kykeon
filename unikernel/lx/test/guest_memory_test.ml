@@ -14,9 +14,26 @@ let strlen implementation address length=match implementation with
  |Original->O.strlen address length
  |Frozen->A.strlen native ops address length
  |Source->P.run_strlen native O.raw_strlen address length
+(* Independent corrected policy. Keep the original oracle unchanged: the one
+   intended difference is clipping a positive paged span before its exclusive
+   page end can wrap. The frozen runner still exercises the Source decisions. *)
+let corrected_pieces address length callback=
+ match O.current_space()with
+ |None->callback address 0 length
+ |Some space->
+  let stop=address+length in
+  let rec loop position=if position<stop then begin
+   let is_paged=position>=O.high_base || (space.O.cow_lo<=position && position<space.O.cow_hi)in
+   let ending,count=
+    if is_paged && position>=0 then
+     let count=min(stop-position)(4096-(position land 4095))in position+count,count
+    else let ending=min stop(O.run_end space position)in ending,ending-position in
+   callback(O.xl space position)(position-address)count;loop ending
+  end in loop address
+let corrected_cases=ref 0
 let observe f=try Ok(f())with O.Fault->Error"fault"|O.Stop->Error"bounded observation"|error->Error(Printexc.to_string error)
 let shape sp=Option.map(fun sp->sp.O.lo,sp.hi,sp.delta,sp.cow_lo,sp.cow_hi)sp
-let run ?fault ?(rotate=false) ?(change=false) ?(answer=0) implementation operation fields address length =
+let run ?fault ?(rotate=false) ?(change=false) ?(answer=0) ?(corrected=false) implementation operation fields address length =
  let original=implementation=Original in
  O.events:=[];O.ordinal:=0;O.fault:=fault;O.maximum_events:=100;O.rotating:=rotate;O.raw_answer:=answer;
  let lo,hi,delta,cow_lo,cow_hi=fields in
@@ -30,17 +47,23 @@ let run ?fault ?(rotate=false) ?(change=false) ?(answer=0) implementation operat
  |0->`Word(if original then O.xl space address else P.xl native space address)
  |1->`Word(if original then O.tr address else P.tr native address)
  |2->`Word(if original then O.run_end space address else P.run_end native space address)
- |3->pieces implementation address length callback;`Unit
+ |3->(if corrected then corrected_pieces address length callback else pieces implementation address length callback);`Unit
  |_->`Word(strlen implementation address length))in
  result,List.rev !(O.events),shape !(O.active)
 let check ?fault ?rotate ?change ?answer operation fields address length=
  let old=run ?fault ?rotate ?change ?answer Original operation fields address length
  and frozen=run ?fault ?rotate ?change ?answer Frozen operation fields address length
- and fresh=run ?fault ?rotate ?change ?answer Source operation fields address length in
- if old<>frozen then failwith "frozen guest traversal differs from original";
- incr checked;if old<>fresh then begin
+ and fresh=run ?fault ?rotate ?change ?answer Source operation fields address length
+ and expected=run ?fault ?rotate ?change ?answer ~corrected:true Original operation fields address length in
+ if expected<>old then begin
+  if operation<>7 || address<0 || address+length<=address || address+length<=max_int-4095
+  then failwith "corrected reference changed an unrelated legacy observation";
+  incr corrected_cases
+ end;
+ if expected<>frozen then failwith "frozen runner differs from corrected guest traversal policy";
+ incr checked;if expected<>fresh then begin
   Printf.eprintf "Guest mismatch op=%d address=%d length=%d fault=%s\n"operation address length(match fault with None->"none"|Some n->string_of_int n);
-  List.iter(fun(label,(_,events,_))->Printf.eprintf "%s\n"label;List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map string_of_int args)))events)["old",old;"Source",fresh];
+  List.iter(fun(label,(_,events,_))->Printf.eprintf "%s\n"label;List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map string_of_int args)))events)["corrected",expected;"Source",fresh];
   failwith "guest memory differs"
  end
 let long_traversal count=
@@ -76,7 +99,8 @@ let ()=
    (Random.State.int rng 10)(word(),word(),word(),word(),word())(word())(word())
  done;
  if P.high_base<>O.high_base||P.high_top<>O.high_top then failwith "guest high address constants changed";
- Printf.printf "PASS: %d Guest translation/piece/string-length comparisons preserve words, space snapshots, callback order, reentry and bounded fault prefixes.\n%!" !checked
+ assert(!corrected_cases>0);
+ Printf.printf "PASS: %d Guest translation/piece/string-length comparisons; %d observed page-wrap corrections; other legacy words, snapshots, callbacks, reentry and fault prefixes preserved.\n%!" !checked !corrected_cases
 
 let frozen_storage={A.bytes=O.Bytes.create;bytes_string=O.Bytes.unsafe_to_string;string_bytes=O.Bytes.unsafe_of_string;
  blit=(fun text buffer offset count->O.Bytes.blit_string text 0 buffer offset count);word16=(fun buffer value->O.Bytes.set_uint16_le buffer 0 value);

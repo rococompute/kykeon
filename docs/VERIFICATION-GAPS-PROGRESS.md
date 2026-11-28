@@ -7,11 +7,11 @@ substitutes for semantic specifications and proofs.
 
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
-| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 52 required production invariants across 14 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
+| Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 53 required production invariants across 15 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
-| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared checked binary arithmetic/spans/scaled endpoints and page partition proofs; signed-index/span checks and scan cursor bounds | Production integration and general PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
+| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared checked binary arithmetic/spans/scaled endpoints and page partition proofs; production paged-count clipping with numeric bounds; signed-index/span checks and scan cursor bounds | Production integration and general PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
@@ -1031,3 +1031,90 @@ native callback/fault behavior and complete `strlen`/peek/poke entry proofs
 remain open. The production invariant count remains 52; these library results
 do not substitute for a required substantive invariant on `guest_memory` or
 other uncovered modules. All other scope-table rows remain active.
+
+
+## Production page-piece wrap correction and required numeric contracts
+
+`guest_memory.traversal_step` now obtains its callback count and next endpoint
+from `piece_window`. For a paged, nonempty representable current span,
+`checked_page_piece` builds the shared `CheckedArithmetic` span and computes the
+minimum of its remaining length and the binary-integer page distance. It takes
+that minimum before encoding the count with the computational
+`Uint63Axioms.of_Z` definition. Consequently an unrepresentable exclusive page
+end is never mistaken for an earlier endpoint. The prior one-byte request at
+`4611686018427383808` now produces a one-byte callback and the correct next
+position.
+
+The page/field observations still precede translation and callback execution in
+the same order; the captured space is retained. Nonpaged pieces, direct raw
+calls without a captured space, scalar/run-end exports, `strlen` and the checked
+helper's fallback retain their prior implementations. This step does not yet
+validate every initial guest pointer/length or change all legacy wrap behavior.
+
+The required `checked_page_piece_is_bounded` invariant establishes that every
+successful helper result has positive size, is no larger than the remaining
+Source-decoded span or 4096, and supplies exactly the stated word encoding.
+`checked_page_piece_accepts_span` proves every nonempty representable Source
+span gets a result, ruling out a vacuous always-None implementation.
+`checked_piece_uses_bounded_count` pins use of that result by the actual traversal
+callback and next state. The former active-piece trace equation was updated to
+name `piece_window`, rather than falsely assert preservation of the old faulty
+count calculation. The source policy requires 24 other properties and one
+invariant, with only the existing kernel word type reported as a logical
+assumption. No new arithmetic proposition, adapter or handwritten production
+OCaml was introduced.
+
+This is a concrete Source numeric bound and encoding-origin contract, not an
+unproved assertion that decoding the resulting machine count equals the
+mathematical size. General word conversion/operation refinement remains a TCB
+boundary. The updated [TCB inventory](TCB.md) states it explicitly; the full
+physical memory and Native-loop correctness requirements remain open.
+
+Evidence with normally installed Soma `189e94c3d1`:
+
+- `build/guest-page-count-production-build.log` and
+  `build/guest-page-count-production-audit.log`: actual two-unit native
+  publication and fresh audit pass. `build/guest-page-count-production-link.log`
+  and exit 0 in `build/guest-page-count-production-exit.txt` establish the image
+  and actual differential executables link.
+- `build/guest-page-count-native-differential.log` and
+  `build/guest-page-count-bytecode-differential.log`: **67,066 comparisons per
+  backend**, including complete bounded fault prefixes, reentry, live scope
+  rereads, buffer aliases and exact Weak/GC/Lwt-context traces. The original
+  frozen oracle is untouched. An independent corrected test policy is used for
+  page pieces; every observation differing from the legacy oracle must belong
+  to the known positive final-page case. Eleven cases per backend exercise that
+  intentional correction; unrelated tested observations remain equal.
+- `build/guest-page-count-boundaries.log`: **28,669 checks per backend** of the
+  actual published helper/step count and next position, covering every usable
+  final-page offset and ordinary page splits. Positive counts stay inside the
+  requested remainder. The last offset without a representable nonempty span
+  is also checked as an empty helper result.
+- `build/guest-page-count-gate-regression.log`: native fresh build/audit and
+  assumption inventory pass; removing the required invariant, oversizing the
+  mathematical count or ignoring the checked count in the real step is rejected
+  with publication/receipts unchanged. An always-None helper is also rejected
+  by required completeness even after its vacuous numeric bound is supplied
+  with a valid trivial proof.
+- `build/guest-page-count-long-native.log` and
+  `build/guest-page-count-long-bytecode.log`: 100,000 translated pieces and
+  string-length chunks retain offsets/results and bounded stack use.
+- `build/guest-page-count-kernel-vm.log`: the actual image passes the offline
+  kernel policy, driver and program/stdio suites. These run disposable test VMs;
+  no existing application or marketplace was restarted.
+
+Only `guest_memory.ml` and `.mli` differ from the approved 1,156-product library
+baseline. The complete production build followed by a fresh audit is now
+running, to refresh and recheck the full closed module/receipt graph:
+`build/guest-page-count-full-build.log`, `build/guest-page-count-full-audit.log`
+and terminal status in `build/guest-page-count-full-exit.txt`.
+`build/guest-page-count-runtime-approved.json` snapshots all 1,156 approved
+products before that pass. Full completion and receipt-link validation are not
+claimed while that process is live.
+
+The policy inventory now counts 53 invariants across 15 production Source
+policy modules. It remains far short of substantive all-module coverage.
+Initial/wrapped spans, `strlen` result bounds, actual word-level advancement,
+raw backing-buffer enclosure, page-table/physical mapping correctness and
+all-execution memory entry proofs remain open. All other scope-table rows also
+remain active.

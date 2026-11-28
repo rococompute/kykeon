@@ -1,8 +1,9 @@
 (** Address translation and captured-space memory traversal. Native spaces,
     storage, callbacks and raw memory operations are explicit boundaries. *)
 From Soma Require Native.
-From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool Strings.String.
+From Soma Require NativeWord CheckedArithmetic PageGeometry.
+From Corelib Require Import PrimInt63 Uint63Axioms.
+From Stdlib Require Import List Bool Strings.String ZArith Lia.
 Import ListNotations.
 Definition zero:=0%uint63. Definition one:=1%uint63.
 Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
@@ -25,6 +26,35 @@ Definition tr {S} native address:=match @current S native tt with None=>address|
 Definition boundary address before candidate:=if lt address candidate&&lt candidate before then candidate else before.
 Definition run_end {S} native(sp:S)address:=if paged native sp address then add(PrimInt63.lor address 4095%uint63)one
  else fold_left(boundary address)[native_lo native sp;native_hi native sp;native_cow_lo native sp;native_cow_hi native sp]high_base.
+
+(** Compute a paged chunk in binary integers before encoding its native count.
+    In particular, an exclusive page end may be 2^62, even though the requested
+    endpoint fits. Taking the minimum before conversion avoids signed wrap.
+    Scalar/run-end APIs and the checked helper's fallback retain their legacy
+    behavior. This is not yet validation of every initial guest-memory span. *)
+Definition page_count_for_range range :=
+  Z.min (CheckedArithmetic.length range)
+    (PageGeometry.page_end (CheckedArithmetic.beginning range) - CheckedArithmetic.beginning range)%Z.
+Definition checked_page_piece position stop :=
+  match CheckedArithmetic.checked_span (NativeWord.signed position)
+    (NativeWord.signed stop - NativeWord.signed position)%Z with
+  | None => None
+  | Some range => if Z.ltb 0 (CheckedArithmetic.length range) then
+      let count := page_count_for_range range in
+      Some (count,Uint63Axioms.of_Z count)
+    else None
+  end.
+Definition piece_window {S} native (space : S) position stop :=
+  if paged native space position then
+    match checked_page_piece position stop with
+    | Some (_,count) => (add position count,count)
+    | None => let ending := minimum stop (add (PrimInt63.lor position 4095%uint63) one) in
+        (ending,sub ending position)
+    end
+  else let ending := minimum stop
+      (fold_left (boundary position)
+        [native_lo native space;native_hi native space;native_cow_lo native space;native_cow_hi native space] high_base) in
+    (ending,sub ending position).
 Inductive result:=Memory_unit|Memory_word(value:PrimInt63.int).
 Inductive traversal S Callback :=
 |Done(value:result)
@@ -42,8 +72,8 @@ Definition strlen_with {S Callback} native address maximum next:traversal S Call
 |None=>Raw_strlen address maximum next|Some space=>String_length space address zero maximum next end.
 Definition traversal_step {S Callback} native (work:traversal S Callback):traversal S Callback:=match work with
 |Pieces space beginning stop position callback next=>if lt position stop then
- let ending:=minimum stop(run_end native space position)in
- let physical:=xl native space position in Apply callback physical(sub position beginning)(sub ending position)
+ let '(ending,count):=piece_window native space position stop in
+ let physical:=xl native space position in Apply callback physical(sub position beginning)count
  (fun _=>Pieces space beginning stop ending callback next)
  else next tt
 |String_length space address count remaining next=>
@@ -307,6 +337,6 @@ Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @public_strlen,@public_get64,@public_get32,@public_get_i32,@public_set64,@public_set32,
  @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).
 
-Verification Properties "active_piece_uses_original_offsets; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; word16_allocates_before_store_and_translation"
-  Invariants ""
+Verification Properties "active_piece_uses_piece_window; checked_page_piece_accepts_span; checked_piece_uses_bounded_count; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; word16_allocates_before_store_and_translation"
+  Invariants "checked_page_piece_is_bounded"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
