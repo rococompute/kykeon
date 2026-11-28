@@ -15,9 +15,9 @@ substitutes for semantic specifications and proofs.
 | Verification 6: security slice specification and entry-point correctness | Open | Egress, workspace/pinbox path, mappings and fd lifetime specs with implementation proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
-| Python 1: source-owned native proof gate and deletion of generator | In progress | Native gate tested; all production policies migrated; driver and duplicate Python authority deleted |
-| Python 2: whole-project native build/assembly | In progress from prior ordering work | Complete project graph and product publication replacing generator/renderers/unit_layout/artifact_origin in the critical build |
-| Python 3: native origin checking | Open | Compiler-owned complete origin receipt validation replacing critical Python audits |
+| Python 1: source-owned native proof gate and deletion of generator | Native gate active; legacy file deletion open | All production policies migrated; remove legacy driver/duplicate compatibility inventories after their test users migrate |
+| Python 2: whole-project native build/assembly | Native production path implemented; final layout recertification running | Validate final graph and link; delete obsolete generator/renderers/unit_layout/artifact_origin and migrate remaining legacy tests |
+| Python 3: native origin checking | Native fresh audit implemented and fixture-tested; full-project audit pending | Complete full native audit and remove obsolete Python audit authority |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
 | Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
@@ -76,7 +76,43 @@ invariant-bearing modules: renaming a required invariant while preserving its
 dependent proofs was rejected by the native gate, with previous products
 unchanged. Soma's existing definition-hash regression also passed.
 
-An initial `kykeon.build.toml` native replacement graph is being validated; it
-is not yet the production entry point. Native whole-file publication and
-spacing support must be checked end-to-end before switching the Makefile and
-deleting Python transport/audit authority.
+## Native production graph
+
+Soma commits `331b1c3bbe`, `a3caaec908` and `74d87402f0` add whole-file
+publication, ASCII spacing, a closed Dune module inventory, a source-only
+profile and a fresh project audit. The source-only profile requires verified
+extraction and refuses copied foreign OCaml while retaining C and linked
+libraries. Native fixtures cover ordinary/strict foreign modules, C acceptance,
+closed-module compilation with an invalid unowned file present, implementation/
+signature deduplication, fresh audit, code/receipt tampering and stale proof
+inputs. Published files survive failed checks and failed audits.
+
+`kykeon.build.toml` contains the complete declarative graph: 379 extraction roots
+and whole-artifact publication/composition nodes. No Python runs in the new
+production Makefile path. The Dune language minimum is versioned project data,
+and the library consumes the native closed module list instead of globbing
+every ML file in its directory. The old Python driver, renderer and audit files
+still exist for compatibility/test migration; their deletion remains open.
+
+The full native prototype checked all 379 roots and reproduced all 1,154
+compiled library ML/Mli outputs byte-for-byte. Two standalone catalog files are
+excluded from library compilation, matching the original Dune configuration;
+the production graph also publishes those two files explicitly. The first full
+source-only production run passed all 379 roots and reproduced **all 1,156**
+baseline ML/Mli files, with 1,154 unit outputs bound into the module inventory.
+
+Link validation exposed Dune's requirement that a module-list include live in
+a different directory from its consuming stanza. The final output is now
+`unikernel/lx/build-info/native_modules.sexp`. Linking passed after relocating
+the already native-generated list there. The final graph is being rebuilt to
+recertify its new metadata path. No completed full-project audit of this final
+layout is claimed yet: the earlier audit was intentionally stopped to fix the
+verified layout error, and must be rerun after the final build.
+
+Mirage configuration and Solo5 image linking completed. The resulting
+`agent.hvt` is 45,288,744 bytes, SHA-256
+`69cddfb9e738374daecd5d326052f17126111d2e5efc75ef94749e549258278c`.
+It is not byte-identical to the prior image; that is not presented as runtime
+equivalence evidence. Source ML/Mli byte equality is established independently;
+VM smoke/behavior validation of the relink remains to be recorded. No running
+application or market was restarted by this build work.

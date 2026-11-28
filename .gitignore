@@ -1,6 +1,12 @@
 build/
 /unikernel/lx/*.soma-parts.toml
 /unikernel/lx/*.verification.toml
+/unikernel/lx/.extract/
+/unikernel/lx/.products/
+/unikernel/lx/.receipts/
+/unikernel/lx/.lock
+/unikernel/lx/native_modules.sexp
+/unikernel/lx/build-info/
 unikernel/lx/allocator_policy.ml
 unikernel/lx/allocator_policy.mli
 unikernel/lx/uint63.ml
@@ -38,7 +44,6 @@ unikernel/dist/
 unikernel/mirage/
 unikernel/dune.build
 unikernel/dune
-unikernel/dune-project
 unikernel/dune-workspace
 unikernel/dune.config
 unikernel/ldscripts/
