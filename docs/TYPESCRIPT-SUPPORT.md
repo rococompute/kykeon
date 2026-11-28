@@ -158,3 +158,19 @@ Linux ARM64 host. Kykeon still needs to execute the same build and test inside
 the unikernel. Its current syscall dispatch returns `EOPNOTSUPP` for `listen`,
 `accept` and `accept4`. The fixture needs guest-local TCP handling while the
 tender continues to discard outbound Ethernet frames.
+
+The guest runner can stage the locked dependency tree from a prepared npm
+cache. Staging does an offline install without lifecycle scripts and records
+the ELF closure for Node and the native dependencies. The guest command then
+builds from source, type-checks and runs the HTTP smoke. The tar payload
+contains neither host build output nor the npm cache.
+
+```sh
+KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
+  scripts/test-typescript-guest.py "$run/toolchain" / "$run" \
+  --next-cache "$npm_cache"
+```
+
+Use `--stage-only` with `--next-cache` to validate assembly without an image.
+On the ARM64 host this produced a 499 MiB rootfs with the source and native
+SWC module. The Linux launch uses the existing offline attachment.

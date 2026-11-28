@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a standalone Node probe for a model-free Kykeon smoke."""
+"""Stage a Node or Next.js smoke for a model-free Kykeon guest."""
 
 import argparse
 import hashlib
@@ -16,6 +16,7 @@ from linux_payload import elf_info, runtime_libraries
 
 HERE = Path(__file__).resolve().parents[1]
 GUEST_NODE = "/opt/kykeon/typescript"
+GUEST_NEXT = "/home/agent/next-app"
 
 
 def digest(path):
@@ -23,12 +24,30 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def prepare(toolchain, sysroot, run):
+def install_next_fixture(root, node, npm_cli, cache, run):
+    app = root / GUEST_NEXT.lstrip("/")
+    fixture = HERE / "test/typescript/next"
+    shutil.copytree(
+        fixture, app,
+        ignore=shutil.ignore_patterns("node_modules", ".next", "next-env.d.ts", "*.tsbuildinfo"),
+    )
+    with (run / "next-offline-install.log").open("wb") as log:
+        subprocess.run(
+            [node, npm_cli, "ci", "--offline", "--ignore-scripts", "--no-audit",
+             "--fund=false", "--cache", cache],
+            cwd=app, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=90,
+            env={**os.environ, "npm_config_update_notifier": "false"},
+        )
+    return app
+
+
+def prepare(toolchain, sysroot, run, next_cache=None):
     manifest = HERE / "scripts/typescript-toolchain.json"
     if digest(manifest) != digest(toolchain / manifest.name):
         raise ValueError("verified toolchain manifest differs from the checkout")
     spec = json.loads(manifest.read_text())["node"]
-    source = toolchain / "node" / spec["archiveRoot"] / spec["entrypoint"]
+    distribution = toolchain / "node" / spec["archiveRoot"]
+    source = distribution / spec["entrypoint"]
     if digest(source) != spec["entrypointSha256"]:
         raise ValueError("Node executable checksum differs from the pinned artifact")
     info = elf_info(source)
@@ -42,6 +61,11 @@ def prepare(toolchain, sysroot, run):
         node.parent.mkdir(parents=True)
         shutil.copy2(source, node)
         libraries = runtime_libraries(node.parent, sysroot, guest_dir)
+        if next_cache is not None:
+            app = install_next_fixture(
+                root, source, distribution / spec["npmEntrypoint"], next_cache, run,
+            )
+            libraries.update(runtime_libraries(app, sysroot, GUEST_NEXT))
         files = {guest_path: digest(node)}
         for path, source in sorted(libraries.items()):
             destination = root / path.lstrip("/")
@@ -49,11 +73,11 @@ def prepare(toolchain, sysroot, run):
             shutil.copy2(source, destination)
             files[path] = digest(destination)
         (run / "elf-closure.json").write_text(json.dumps(files, indent=2) + "\n")
-        probe = HERE / "test/typescript/node-probe.mjs"
+        for directory in ("home/agent", "tmp", "usr/bin"):
+            (root / directory).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / "test/typescript/node-probe.mjs", root / "home/agent/node-probe.mjs")
         subprocess.run(
-            [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", f"{root}=/",
-             f"{probe}=/home/agent/node-probe.mjs"],
-            check=True, env={**os.environ, "TMPDIR": str(run)},
+            [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", "--from-stage", root], check=True,
         )
     return guest_path, spec["version"]
 
@@ -66,19 +90,31 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stage-only", action="store_true")
     mode.add_argument("--version-only", action="store_true")
+    parser.add_argument("--next-cache", type=Path, help="prepared npm cache for the Next.js fixture")
     args = parser.parse_args()
+    if args.version_only and args.next_cache is not None:
+        parser.error("--version-only and --next-cache cannot be combined")
     run = Path(tempfile.mkdtemp(prefix="typescript-guest.", dir=args.output_parent.resolve()))
     print(f"Guest experiment: {run}", flush=True)
-    node, version = prepare(args.toolchain.resolve(), args.sysroot.resolve(), run)
+    cache = args.next_cache.resolve() if args.next_cache is not None else None
+    node, version = prepare(args.toolchain.resolve(), args.sysroot.resolve(), run, cache)
     if args.stage_only:
         return 0
 
     arguments = "--version" if args.version_only else "/home/agent/node-probe.mjs"
     expected = f"v{version}" if args.version_only else "Node runtime probe passed"
+    guest_timeout = 20
+    cwd = "/home/agent"
+    guest_command = f"{node}\\ {arguments}"
+    if cache is not None:
+        guest_timeout = 120
+        cwd = GUEST_NEXT
+        guest_command = f"/bin/sh\\ {GUEST_NEXT}/run-in-guest.sh\\ {node}"
+        expected = "Kykeon Next.js guest smoke passed"
     command = [
         str(HERE / "scripts/run.sh"), str(run / "rootfs.tar"),
-        "--stdin-null", "--console=raw", "--timeout=20", "--cwd=/home/agent",
-        f"--cmd={node}\\ {arguments}",
+        "--stdin-null", "--console=raw", f"--timeout={guest_timeout}", f"--cwd={cwd}",
+        f"--cmd={guest_command}",
     ]
     image = Path(os.environ.get("KYKEON_IMAGE", HERE / "unikernel/dist/agent.hvt"))
     image_id = digest(image)
@@ -86,7 +122,7 @@ def main():
     with (run / "console.log").open("wb") as log:
         try:
             status = subprocess.run(
-                ["timeout", "--kill-after=5", "30", *command],
+                ["timeout", "--kill-after=5", str(guest_timeout + 10), *command],
                 stdout=log, stderr=subprocess.STDOUT,
             ).returncode
         except OSError as error:
