@@ -29,8 +29,12 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
   segment. The [Solo5 experiment](https://github.com/rococompute/solo5/commit/d023ab8)
   selected the host-supported IPA and host-page-aligned ELF segments. Its
   `test_hello.hvt` and `test_user_memory.hvt` each exited 0 with a 128 MiB VM.
-  The high-memory fixture hit a separate overlap between its fixed region and
-  its linked image. The passing fixtures exercise Solo5 directly.
+  The high-memory fixture then revealed that GNU ld evaluated the linker script
+  before the wrappers defined the text-start symbol. The
+  [linker fix](https://github.com/rococompute/solo5/commit/cfc186b) moved the
+  symbol definition earlier. The fixture linked at `0x10000000` and executed
+  instructions from three locations in its declared memory, exiting 0.
+  These fixtures exercise Solo5 directly.
 - The first Kykeon image build failed because the pre-existing Soma compiler
   lacks the `project` command. The local `soma-build` switch has OCaml 4.14.2,
   and `kykeon-host` has OCaml 5.5.2. The latter lacks the Linux HVT Mirage
@@ -49,6 +53,7 @@ from its checkout.
 make -j2
 timeout 8 tenders/hvt/solo5-hvt --mem=128 tests/test_hello/test_hello.hvt
 timeout 8 tenders/hvt/solo5-hvt --mem=128 tests/test_user_memory/test_user_memory.hvt
+timeout 8 tenders/hvt/solo5-hvt --mem=384 tests/test_user_memory_high/test_user_memory_high.hvt
 ```
 
 ## Host reference recipe
@@ -81,5 +86,6 @@ KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
 ```
 
 The stage-only check produced the Node rootfs on Zucc. An empty sysroot
-correctly failed while resolving the dynamic loader. The Node guest launch
+correctly failed while resolving the dynamic loader, and an altered executable
+failed its SHA-256 check. The Node guest launch
 requires a built Kykeon image.
