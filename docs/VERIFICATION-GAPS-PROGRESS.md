@@ -741,3 +741,13 @@ and the fd/native-law refinements remain. End-to-end security specifications,
 other Native semantics/loops, all-module invariant enforcement, typed links,
 remaining arithmetic, EL0/timers, complete TCB receipts and broker/Pantheon work
 remain open.
+
+The production refresh for this Source workspace change is now running with
+the normally installed Soma `4fd4fd81f4`: `make -C unikernel soma-products`
+followed by `make -C unikernel audit-soma`. Logs are
+`build/workspace-source-production-build.log` and
+`build/workspace-source-production-audit.log`; the shell records terminal
+status in `build/workspace-source-production-exit.txt` only after completion.
+`build/workspace-source-runtime-before.json` snapshots all 1,156 runtime
+products before publication. This full pass and subsequent link/differential
+checks are not yet claimed complete. No running image/application was restarted.
