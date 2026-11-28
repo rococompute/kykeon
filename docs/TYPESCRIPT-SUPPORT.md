@@ -223,3 +223,11 @@ guest. Moving the type check outside Next.js reached page-data collection,
 where the guest watchdog expired. Switching to Next.js's experimental
 thread-based workers still timed out in the internal TypeScript phase.
 Neither diagnostic configuration is part of the fixture.
+
+Use `--next-worker-probe` with `--next-cache` to isolate Next.js worker
+execution from bundling. A simple request/reply passed with both worker modes.
+When the worker launched a second Node process to run `tsc --showConfig`,
+the guest's process worker reproduced the `getenv` fault before returning
+a reply. This reproducer requires neither Webpack compilation nor native
+SWC. The worker probe checks both process and thread modes and exits
+successfully only after both replies have been verified.

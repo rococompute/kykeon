@@ -93,11 +93,12 @@ def main():
     mode.add_argument("--stage-only", action="store_true")
     mode.add_argument("--version-only", action="store_true")
     mode.add_argument("--loopback-only", action="store_true", help="check guest TCP isolation")
+    mode.add_argument("--next-worker-probe", action="store_true", help="check nested Next.js workers")
     mode.add_argument("--next-typecheck", action="store_true", help="type-check the Next.js fixture")
     parser.add_argument("--next-cache", type=Path, help="prepared npm cache for the Next.js fixture")
     args = parser.parse_args()
-    if args.next_typecheck and args.next_cache is None:
-        parser.error("--next-typecheck requires --next-cache")
+    if (args.next_typecheck or args.next_worker_probe) and args.next_cache is None:
+        parser.error("Next.js checks require --next-cache")
     if (args.version_only or args.loopback_only) and args.next_cache is not None:
         parser.error("standalone Node probes cannot be combined with --next-cache")
     run = Path(tempfile.mkdtemp(prefix="typescript-guest.", dir=args.output_parent.resolve()))
@@ -124,6 +125,10 @@ def main():
             guest_timeout = 30
             guest_command += r"\ typecheck"
             expected = "Kykeon Next.js guest typecheck passed"
+        if args.next_worker_probe:
+            guest_timeout = 20
+            guest_command = f"{node}\\ {GUEST_NEXT}/worker-ipc.mjs"
+            expected = "Next.js IPC worker passed (threads=true)"
     command = [
         str(HERE / "scripts/run.sh"), str(run / "rootfs.tar"),
         "--stdin-null", "--console=raw", f"--timeout={guest_timeout}", f"--cwd={cwd}",
