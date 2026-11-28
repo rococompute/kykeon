@@ -210,3 +210,16 @@ fixture. The guest runner exposes this check with `--next-cache "$npm_cache"
 disabled compiled successfully in the main Next.js process, then timed out
 at Next.js's internal TypeScript phase. The fixture keeps its default worker
 configuration for the full guest smoke.
+
+The guest runner supplies an explicit `127.0.0.1/32` TCP allow-list. The
+offline tender still discards Ethernet frames, and there is no configured
+gateway. Run the Node probe with `--loopback-only` to check that nonlocal
+connections are denied, local TCP can echo bytes, and wildcard listeners
+are rejected. The current image denies the nonlocal connection in its
+guest egress policy and returns `ENOTSUP` on the loopback listener.
+
+Two additional diagnostic configurations compiled with Webpack in the
+guest. Moving the type check outside Next.js reached page-data collection,
+where the guest watchdog expired. Switching to Next.js's experimental
+thread-based workers still timed out in the internal TypeScript phase.
+Neither diagnostic configuration is part of the fixture.

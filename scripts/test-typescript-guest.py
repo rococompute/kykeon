@@ -76,7 +76,8 @@ def prepare(toolchain, sysroot, run, next_cache=None):
         (run / "elf-closure.json").write_text(json.dumps(files, indent=2) + "\n")
         for directory in ("home/agent", "tmp", "usr/bin"):
             (root / directory).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(HERE / "test/typescript/node-probe.mjs", root / "home/agent/node-probe.mjs")
+        for probe in ("node-probe.mjs", "node-loopback-probe.mjs"):
+            shutil.copyfile(HERE / "test/typescript" / probe, root / "home/agent" / probe)
         subprocess.run(
             [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", "--from-stage", root], check=True,
         )
@@ -91,13 +92,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stage-only", action="store_true")
     mode.add_argument("--version-only", action="store_true")
+    mode.add_argument("--loopback-only", action="store_true", help="check guest TCP isolation")
     mode.add_argument("--next-typecheck", action="store_true", help="type-check the Next.js fixture")
     parser.add_argument("--next-cache", type=Path, help="prepared npm cache for the Next.js fixture")
     args = parser.parse_args()
     if args.next_typecheck and args.next_cache is None:
         parser.error("--next-typecheck requires --next-cache")
-    if args.version_only and args.next_cache is not None:
-        parser.error("--version-only and --next-cache cannot be combined")
+    if (args.version_only or args.loopback_only) and args.next_cache is not None:
+        parser.error("standalone Node probes cannot be combined with --next-cache")
     run = Path(tempfile.mkdtemp(prefix="typescript-guest.", dir=args.output_parent.resolve()))
     print(f"Guest experiment: {run}", flush=True)
     cache = args.next_cache.resolve() if args.next_cache is not None else None
@@ -107,6 +109,9 @@ def main():
 
     arguments = "--version" if args.version_only else "/home/agent/node-probe.mjs"
     expected = f"v{version}" if args.version_only else "Node runtime probe passed"
+    if args.loopback_only:
+        arguments = "/home/agent/node-loopback-probe.mjs"
+        expected = "Guest TCP loopback and isolation probe passed"
     guest_timeout = 20
     cwd = "/home/agent"
     guest_command = f"{node}\\ {arguments}"
@@ -122,7 +127,7 @@ def main():
     command = [
         str(HERE / "scripts/run.sh"), str(run / "rootfs.tar"),
         "--stdin-null", "--console=raw", f"--timeout={guest_timeout}", f"--cwd={cwd}",
-        f"--cmd={guest_command}",
+        "--allow=127.0.0.1/32", f"--cmd={guest_command}",
     ]
     if sys.platform == "linux":
         # The offline tender has no DHCP server. Use a documentation address
