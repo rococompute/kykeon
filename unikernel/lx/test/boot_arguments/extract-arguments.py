@@ -5,13 +5,20 @@ from pathlib import Path as _ProjectionPath
 _projection_sys.path.insert(0, str(_ProjectionPath(__file__).resolve().parents[1]))
 import markerless_projection
 from pathlib import Path
+import re
 import sys
 
 outer, factory, output = map(Path, sys.argv[1:])
 source = markerless_projection.read_source(outer)
-start = source.index("let boot_arguments =")
-end = source.index("\nlet words =", start)
-allow = source.index("\nlet allow =", end)
+def binding(name, offset=0):
+    match = re.search(r'^let ' + re.escape(name) + r'(?=\s|:)', source[offset:], re.M)
+    if match is None:
+        raise ValueError('missing complete production binding: ' + name)
+    return offset + match.start()
+
+start = binding('boot_arguments')
+end = binding('words', start)
+allow = binding('allow', end)
 stop = source.index("\nmodule Net_of", allow)
 bindings = (
     "cmd envs cwd rows cols keys console nameserver broker trace dumps timeout "

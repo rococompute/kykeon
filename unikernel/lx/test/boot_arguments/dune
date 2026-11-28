@@ -1,15 +1,16 @@
 (copy_files# ../../{boot_arguments,boot_arguments_bindings,soma_effect,soma_handles,soma_nat,uint63,soma_variant_b10206b304161f84bd04af23fc62748789a2d97c47b36dc81c55fd635fbe8ed8}.ml)
 (copy_files# ../../boot_arguments.mli)
+(copy_files# ../../{soma_variant_9273e5287ab1dcffeb7f6a27e9368497ab87b869ea3642f609d0be0fd8c2c36a,soma_data_3a4fd0e9757c88677ea2ce55b261a86c18b84ca215f7cfe35157ca8df98c7e2a,soma_data_d26b97d498c229bfa235d2be9880045f6153d448b450c460663242b055f47369}.ml)
 (copy_files# ../boot_arguments_adapter.ml)
 (rule
  (target arguments_production.ml)
- (deps extract-arguments.py ../../../unikernel.ml ../../boot_outer_arguments.rendered)
- (action (run python3 %{dep:extract-arguments.py} %{dep:../../../unikernel.ml} %{dep:../../boot_outer_arguments.rendered} %{target})))
+ (deps ../markerless_projection.py extract-arguments.py ../../../unikernel.ml ../../../boot_outer_arguments.ml)
+ (action (run python3 %{dep:extract-arguments.py} %{dep:../../../unikernel.ml} %{dep:../../../boot_outer_arguments.ml} %{target})))
 (executable
  (name boot_arguments_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules boot_arguments boot_arguments_adapter boot_arguments_bindings soma_effect soma_handles soma_nat uint63 soma_variant_b10206b304161f84bd04af23fc62748789a2d97c47b36dc81c55fd635fbe8ed8 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
+ (modules boot_arguments boot_arguments_adapter boot_arguments_bindings soma_effect soma_handles soma_nat uint63 soma_variant_b10206b304161f84bd04af23fc62748789a2d97c47b36dc81c55fd635fbe8ed8 soma_variant_9273e5287ab1dcffeb7f6a27e9368497ab87b869ea3642f609d0be0fd8c2c36a soma_data_3a4fd0e9757c88677ea2ce55b261a86c18b84ca215f7cfe35157ca8df98c7e2a soma_data_d26b97d498c229bfa235d2be9880045f6153d448b450c460663242b055f47369 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
  (libraries cmdliner lwt)
  (flags (:standard -w -27-32-33)))
 (rule

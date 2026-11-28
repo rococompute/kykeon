@@ -201,3 +201,25 @@ For example, the latter requires `let boot_arguments =`, while the unchanged
 baseline production unit has an explicit type annotation. No oracle or runtime
 assertion was weakened, and a complete suite pass is not claimed. These harness
 migrations remain required verification work.
+
+
+## Differential harness migration
+
+The stale boot/interpreter harnesses now read actual native-published units.
+The callback extractor receives `shell.ml` with its native source map instead
+of an already concatenated fixture that cannot recover selection boundaries.
+The boot fixture accepts complete typed bindings, uses the outer published
+factory rather than an obsolete `.rendered` path, and compiles its actual shared
+constant/variant dependencies. Frozen oracles, callbacks and behavioral
+assertions were not rewritten.
+
+Focused validation passed: Guest's 27 external declarations and exact frozen
+adapters; boot arguments' 8,112 observations in **each** native/bytecode backend,
+including enum/literal occurrence sharing, Cmdliner parse/registration phases,
+fault prefixes and getter identities; interpreter's 6,905 comparisons in each
+backend, including cancellation, pending/settled promises, output and raw IO
+Weak lifetimes, 100,000-entry registry cleanup and tail-callback retention.
+Logs: `build/native-updated-harness-tests.log` and
+`build/native-interpreter-harness-test.log`. The initial broader clean run is
+still live and contains its original harness failures; a complete suite pass
+requires rerunning the repaired rules after that process finishes.

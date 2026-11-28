@@ -2349,8 +2349,8 @@
  (action (run python3 %{dep:extract-interpreter-callbacks.py} %{dep:ocaml_shell_interpreter_reference.ml} %{target} Ocaml_shell_interpreter_reference)))
 (rule
  (target shell_interpreter_production_callbacks.ml)
- (deps markerless_projection.py markerless-regions.json shell_interpreter_production.ml extract-interpreter-callbacks.py parsed_callbacks_projection.py command_dispatch_projection.py)
- (action (run python3 %{dep:extract-interpreter-callbacks.py} %{dep:shell_interpreter_production.ml} %{target} Shell_interpreter_production)))
+ (deps markerless_projection.py markerless-regions.json ../shell.ml.soma-parts.toml ../shell.ml shell_interpreter_production.ml extract-interpreter-callbacks.py parsed_callbacks_projection.py command_dispatch_projection.py)
+ (action (run python3 %{dep:extract-interpreter-callbacks.py} %{dep:../shell.ml} %{target} Shell_interpreter_production)))
 
 (executable
  (name shell_compat_arguments_test)
