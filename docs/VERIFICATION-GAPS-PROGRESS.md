@@ -9,9 +9,9 @@ substitutes for semantic specifications and proofs.
 |---|---|---|
 | Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 52 required production invariants across 14 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
 | Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/unary-callback rules; conditional universal descriptor scan proof; Source path entry contract | Tables, remaining callback/scope/promise rules, implementation laws and faithful progress proofs for all relevant loops |
-| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation decisions/laws, numeric/table fd refinement and complete native-law inventory |
+| Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | Open | Soma imports/interfaces replacing string bindings, cross-module proofs and checked runtime identity/generics/lifetimes |
-| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared signed-index/span checks in Z; Source scan cursor representation bounds | General PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
+| Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: shared checked binary arithmetic/spans/scaled endpoints and page partition proofs; signed-index/span checks and scan cursor bounds | Production integration and general PrimInt63/Z bridge, syscall/ELF/guest/futex entry bounds and arbitrary-history allocator proofs |
 | Verification 6: security slice specification and entry-point correctness | In progress: concrete workspace path geometry and actual parts entry total-correctness contract; conditional fd scan contract; concrete Source egress query geometry | Complete egress entry/transport refinement, end-to-end workspace/pinbox, mappings and fd lifetime implementation specs/proofs |
 | Verification 7: EL0 isolation and Solo5 timer preemption | Open | Privileged-only personality mappings, lower-EL vectors, timer injection and adversarial guest tests |
 | Verification 8: explicit TCB in receipts | In progress: [review inventory](TCB.md) published | Versioned full compiler/extraction/runtime/library/tender/HVF/C inventory bound to native receipts |
@@ -957,3 +957,77 @@ cross-module typing, compiler/extraction refinement and EL0 isolation remain
 open. The model-free VM and differential checks are evidence, not proofs of
 those remaining properties. Guest translation and all other scope-table rows
 also remain active.
+
+## Guest translation inventory correction and checked-span prerequisites
+
+Inspection traced the actual guest page provider rather than treating the
+name `native_page` as an external decision implementation:
+
+- `guest_layout_native.definition` defines the window's page callback and
+  immutable low/high/delta/COW fields.
+- `kernel_high_init.make_high_operations` installs the supplied Source page
+  provider into that record. `kernel_memory_root.providers` supplies
+  `Kernel_shared_maps.page_for`.
+- `kernel_shared_maps.page_for` reads the process state and calls
+  `Kernel_memory.page`/`perform`, whose page/reservation/COW decisions already
+  live in `kernel_memory.soma`.
+- `guest_public_runtime.build_native` still connects those fields to the
+  `Guest_memory.intrinsics` record through opaque native getters/builders.
+
+Thus the remaining translation gap is not an unported handwritten page
+algorithm. It includes those untyped links, page-table/native-effect
+refinement, missing arithmetic bounds and traversal contracts. No replacement
+adapter or redundant resolver was introduced.
+
+A probe of the actual published `Guest_memory.step` found a concrete arithmetic
+counterexample in both native and bytecode code. With a captured space,
+`beginning = position = 4611686018427383808` and
+`stop = 4611686018427383809`, the request length is one. Its paged run-end
+formula wraps to the signed minimum; taking the signed minimum and subtracting
+the starting position yields a callback count of **4096**, exceeding the
+request. Evidence is in `build/guest-memory-boundary-counterexample.log`.
+The probe stubs the page resolver; it does **not** establish that the real
+page-table provider maps this address or that this is an exploitable memory
+access. No production theorem was added to require preserving the bug.
+
+Soma `189e94c3d1` adds two generic Source libraries as prerequisites:
+
+- `CheckedArithmetic`: checked mathematical addition/subtraction/multiplication,
+  proof-carrying nonnegative spans with representable exclusive endpoints,
+  checked `offset + count * stride`, and cursor/slice bounds. The 16 results
+  include soundness, completeness and rejection, not only one-step equations.
+- `PageGeometry`: exact binary-integer page base/offset/end, earliest future
+  region boundary selection, forward progress, page enclosure, stable region
+  comparisons and strictly decreasing remaining distance. Its pure partition
+  uses input-derived structural recursion and is proved to cover the span
+  consecutively, with positive chunks, exactly the requested total length and
+  bounded callback offsets/counts. There are 23 checked results.
+
+These are binary `Z` implementations; they do not first execute wrapping word
+operations. The carrier bound is the actual 64-bit OCaml signed-int profile,
+not a new application cap or arbitrary fuel. The partition's structural budget
+is derived from the actual span length and proved sufficient. It is a pure
+specification/testable implementation, not a replacement that preallocates all
+chunks ahead of effectful callbacks.
+
+Evidence from the isolated compiler installation:
+
+- `build/page-geometry-preview-build.log`: library/preview install passes.
+- `build/checked-memory-assumptions.log`: all 16 arithmetic and 23 geometry
+  results have empty logical-assumption sets; all existing contract groups
+  also pass their explicit inventories.
+- `build/checked-memory-conformance.log`: 28,205 actual extracted comparisons
+  per backend against independent Int64 arithmetic, bit masks, overflow guards
+  and coverage observations, including signed extrema, negative/zero lengths,
+  scaled endpoints and the final-native-page wrap case.
+- `build/checked-memory-mutations.log`: wrong addition, nonforward page end,
+  nonforward region boundary, oversized piece and empty partition are rejected
+  by the corresponding proofs; both unchanged library baselines check.
+
+The production guest traversal has **not yet been changed**. The counterexample
+remains pending the actual native-word conversion/endpoint, fault and traversal
+integration. PrimInt63/Z refinement, page-table and physical-buffer validity,
+native callback/fault behavior and complete `strlen`/peek/poke entry proofs
+remain open. The production invariant count remains 52; these library results
+do not substitute for a required substantive invariant on `guest_memory` or
+other uncovered modules. All other scope-table rows remain active.
