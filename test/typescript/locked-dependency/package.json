@@ -1,0 +1,17 @@
+{
+  "name": "kykeon-typescript-locked-dependency",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test dependency.test.mjs"
+  },
+  "dependencies": {
+    "picocolors": "1.1.1"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "platform": "linux-arm64",
+  "node": {
+    "version": "26.13.1",
+    "npmVersion": "11.20.0",
+    "moduleAbi": 147,
+    "url": "https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-arm64.tar.xz",
+    "sha256": "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd",
+    "archiveRoot": "node-v26.13.1-linux-arm64",
+    "entrypoint": "bin/node",
+    "npmEntrypoint": "lib/node_modules/npm/bin/npm-cli.js",
+    "license": "LICENSE",
+    "glibcMinimum": "2.28",
+    "interpreter": "/lib/ld-linux-aarch64.so.1",
+    "needed": ["libatomic.so.1", "libdl.so.2", "libm.so.6", "libstdc++.so.6", "libgcc_s.so.1", "libpthread.so.0", "libc.so.6", "ld-linux-aarch64.so.1"]
+  },
+  "typescriptJavaScript": {
+    "version": "6.0.3",
+    "url": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+    "integrity": "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
+    "archiveRoot": "package",
+    "entrypoint": "bin/tsc",
+    "license": "Apache-2.0"
+  },
+  "typescriptLauncher": {
+    "version": "7.0.2",
+    "url": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "integrity": "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==",
+    "archiveRoot": "package",
+    "entrypoint": "bin/tsc",
+    "license": "Apache-2.0"
+  },
+  "typescriptNative": {
+    "version": "7.0.2",
+    "url": "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.0.2.tgz",
+    "integrity": "sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==",
+    "archiveRoot": "package",
+    "launcherDependency": "@typescript/typescript-linux-arm64",
+    "entrypoint": "lib/tsc",
+    "license": "Apache-2.0",
+    "interpreter": null,
+    "needed": []
+  }
+}
