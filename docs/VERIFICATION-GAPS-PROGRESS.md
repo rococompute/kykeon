@@ -8,7 +8,7 @@ substitutes for semantic specifications and proofs.
 | Requirement | Status | Evidence needed to close |
 |---|---|---|
 | Verification 1: distinguish trace equations; substantive quantified invariant per module | In progress: 57 required production invariants across 16 Source policy modules; one separate proof-client invariant | Reviewed substantive invariant for every production module, native coverage enforcement and complete report |
-| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/word-and-string-table/unary-callback rules; actual Guest pieces-program conditional total correctness; fd scan and path entry contracts | Callback/intrinsic and native table representation refinement, other table key domains, remaining scope/promise rules and faithful progress proofs for all other relevant loops |
+| Verification 2: Native small-step semantics, abstract heap, exceptions and input-driven loop progress | In progress: control/ref/vector/buffer/string/word-and-string-table/unary-callback rules; actual Guest pieces-program and futex-wake entry conditional total correctness; fd scan and path entry contracts | Callback/intrinsic and native table representation refinement, other table key domains, remaining scope/promise rules and faithful progress proofs for all other relevant loops |
 | Verification 3: fd scan and workspace path decisions in Soma; remaining native laws tracked per proof | In progress: fd decision already Source; workspace split/NUL and production egress IPv4/CIDR decisions now Source | Guest translation arithmetic/typed bindings and page-table refinement, numeric/table fd refinement and complete native-law inventory |
 | Verification 4: typed cross-module links | In progress: imported Guest provider records, Source construction and required producer/consumer bounds invariant | Remaining string bindings replaced by Soma imports/interfaces, complete cross-module proofs and checked runtime identity/generics/lifetimes |
 | Verification 5: checked arithmetic and all listed syscall/ELF/futex/allocator obligations | In progress: general checked-word bridge, production page clipping, required actual Guest piece/step bounds and Native-loop contract | Compiler/runtime refinement, syscall/ELF/guest/futex entry validation and arbitrary-history allocator proofs |
@@ -1365,37 +1365,78 @@ appropriate model, other key domains, seed consumption, physical allocation/
 GC/lifetime refinement, remaining constructors and all other scope-table rows
 remain open. The live calculator image was not rebuilt or restarted.
 
-## Reviewed futex bounds awaiting the frozen validation boundary
+## Futex numeric bounds and actual Native entry total correctness
 
-Kykeon `a1c3391` on `verification-futex-bounds` contains three required numeric
-producer invariants for `kernel_lifecycle`: exact nonwrapping count growth,
-completed actual-scan wake bounds, and the wake bound for every finite prefix
-of requests emitted by the actual scan. The last property counts a request
-before its callback returns or throws, so count safety does not assume callback
-termination or completed table publication. Zero/negative limits permit no
-requests; nonnegative limits bound them by the decoded requested count.
-The increment proof covers `max_int` without an artificial cap or runtime fuel.
+Kykeon `a1c3391` and `c69f323` were reviewed in the isolated
+`verification-futex-bounds` worktree, then integrated into this checkout in
+`42d3b37` after the full table-semantics validation finished. The existing
+`kernel_lifecycle` producer policy now requires five additional invariants:
 
-The work is reviewed and committed in
-`.coordination/kykeon-futex-bounds`, rather than applied to this canonical
-checkout while its full table-semantics build/audit is running. Its direct
-producer build, fresh audit, required-invariant omissions, omitted-law rejection
-and two rejecting arithmetic mutations pass in
-`build/futex-wake-bounds-reviewed-gates.log`. Mutating addition to subtraction
-or signed comparison to unsigned comparison fails in the new numeric proof,
-after the earlier trace/history proofs pass. The runtime test calls actual
-`wake_waiters`/`perform`: 38,946 checks on each backend cover signed extremes,
-near-overflow counts, FIFO survivors, 100,000 waiters, issued requests, exact
-callback faults and partial wake effects. All ten producer runtime artifacts
-and all 27 prior lifecycle contract/witness/assumption fingerprints are unchanged,
-recorded in `build/futex-wake-bounds-isolated-validation.json`.
+- exact, nonwrapping count growth over every finite scan history;
+- the wake-count bound for completed observations of actual scan actions;
+- the same bound for every finite prefix of wake requests emitted by the
+  actual action, including a prefix ending before a callback returns or throws;
+- conditional universal total correctness of the actual futex `Native.Loop`;
+- conditional universal total correctness at the actual exported `wake_waiters`
+  entry, including its real callback-allocation prefix.
 
-The producer allows exactly the existing word type and four existing laws:
-`Sint63Axioms.leb_spec`, `Uint63Axioms.add_spec`, `sub_spec`, `ltb_spec`.
-No new axiom, adapter, production OCaml or implementation change is involved.
-This is not yet integrated into this checkout's production invariant count.
-After the frozen full validation is terminal, integrate the reviewed commit,
-run its producer/publication test here and recheck the dependent default graph.
-`docs/FUTEX-WAKE-BOUNDS.md` in that commit states the precise properties and
-remaining Native-executor/ABI/callback/table-refinement boundaries. All other
+Zero and negative decoded limits permit no wake requests. Nonnegative limits
+bound requests and returned decoded counts by the requested limit. The signed
+increment cannot wrap even when the limit is `max_int`. Induction on the actual
+pending waiter list supplies the well-founded argument without a runtime
+counter, input cap, replacement evaluator or arbitrary fuel. The Native proofs
+cover every permitted foreign result, heap change and exception outcome,
+rather than selecting one successful path.
+
+The five relevant foreign calls have explicit progress hypotheses:
+translation, waiter lookup, wake, removal and storage. These hypotheses have
+not been discharged against the actual native providers. Native `Invoke`
+models them as atomic transitions. Physical callback termination, ABI argument
+conversion, compiler/runtime refinement, table consistency and other lifecycle
+branches remain open; no whole-program or heap-wide foreign progress oracle is
+introduced. `docs/FUTEX-WAKE-BOUNDS.md` gives the exact scope.
+
+Soma `e6f5e6c65f` provides the missing generic callback-allocation composition
+rule in `NativeAllocation`. Four checked results identify the actual next-id
+handle, stored self-referential body and resulting heap; compose the
+continuation at that handle/world; and require its actual postcondition.
+Allocation does not execute its stored body or certify calling it. The
+kernel fixture rejects false postconditions, dropped allocation state and
+wrong continuation handles. All four results pass the existing explicit
+kernel-primitive assumption inventory, with no new axiom, erased store,
+proof irrelevance or native evaluator. It is installed through normal Soma
+`@install`, alongside the validated typed table model.
+
+`build/futex-native-canonical-gates.log` records successful real producer
+publication and fresh audit with the normal installed compiler. Omitting any
+of the five invariants or a required primitive law fails before publication.
+Backward addition and unsigned limit comparison fail in the new numeric proof
+after the earlier trace/history proofs pass. A spinning actual done-step fails
+the new loop proof after earlier numeric proofs pass. Replacing the actual
+exported driver by a spinning loop fails specifically in the entry proof,
+after the earlier trace, numeric and loop proofs check. Published products and
+receipts remain unchanged on rejection.
+
+The actual extracted `wake_waiters`/`perform` executors pass 38,946 checks on
+each backend for signed extremes, near-overflow counts, 100,000 waiters, FIFO
+survivors, issued requests, exact callback fault identity and partial wake
+effects. The producer runtime artifacts and all 27 prior lifecycle contract/
+witness/assumption fingerprints are unchanged. Its new invariants use only the
+existing word type and four existing laws: `Sint63Axioms.leb_spec`,
+`Uint63Axioms.add_spec`, `sub_spec`, `ltb_spec`. Native and bytecode tests remain
+conformance evidence, not a substitute for provider refinement.
+
+`build/native-allocation-fixture.log` and
+`build/native-allocation-normal-fixture.log` record the generic allocation
+boundary/mutation checks on both installations;
+`build/native-allocation-contract-assumptions.log` checks the four new results
+and every previously inventoried contract group. Production policy coverage is
+now 62 required invariants across 16 modules, plus the separate descriptor
+proof-client invariant, inventoried in
+`build/futex-native-required-invariant-inventory.json`.
+
+A full default build and fresh audit with the normal installation and the
+integrated producer policy are running in `build/futex-native-full-build.log`
+and `build/futex-native-full-audit.log`; final receipt-link validation is still
+pending. The live calculator image has not been rebuilt or restarted. All other
 scope-table rows remain active.
