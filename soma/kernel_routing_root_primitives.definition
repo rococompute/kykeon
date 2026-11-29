@@ -106,6 +106,7 @@ OCaml Native Get AsFunction loopback_type : sock -> word := "stype".
 OCaml Native Get AsFunction loopback_flow : sock -> option kernel_objects_native.flow := "flow".
 OCaml Native Set AsFunction loopback_set_flow : sock -> option kernel_objects_native.flow -> unit := "flow".
 OCaml Native Set AsFunction loopback_set_port : sock -> word -> unit := "lport".
+OCaml Native Get AsFunction loopback_port : sock -> word := "lport".
 OCaml Native External Value loopback_read_address : word -> option (string * word) := "read_sockaddr".
 OCaml Native External Value loopback_write_address : word -> word -> word -> string -> word -> unit := "write_sockaddr".
 OCaml Native External Value loopback_allow : reference (string -> word -> bool) -> string -> word -> bool := "Stdlib.(!)".

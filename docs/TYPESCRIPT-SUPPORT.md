@@ -7,7 +7,7 @@ TypeScript acceptance gates have the status listed below.
 
 | Capability | Linux ARM64 reference | Kykeon guest |
 | --- | --- | --- |
-| Node 26.13.1 runtime | Async files, symlinks, timers, randomness, worker thread, child exit/output and Wasm probe | Same probe passed on Asahi HVT |
+| Node 26.13.1 runtime | Async files, symlinks, timers, randomness, worker thread, child exit/output and Wasm probe | Same probe passed on Asahi HVT and macOS HVF |
 | npm 11.20.0 and package scripts | Offline locked install, typecheck, build and test | Pending |
 | TypeScript 6.0.3 JavaScript compiler | Typecheck, JS and declaration emission, type error with no output | Pending |
 | TypeScript 7.0.2 native compiler | Same calculator checks via npm launcher and Linux ARM64 platform executable | Pending |
@@ -315,3 +315,39 @@ the rendered page, and verifies that the dynamic route echoes a fresh
 request value. The guest runner uses Node's single-process test mode.
 The isolated Node test-worker mode still hit a guest fault. The tested
 socket subset includes nonblocking accept and write shutdown.
+
+## Local loopback socket corrections
+
+The bound-port reservation and established stream are now distinguished when
+connecting. A client can bind a loopback source port before connecting, retains
+that reservation across duplicated descriptors, and releases it on final close.
+Accepted streams inherit the listener's local port independently of their peer
+port. `getsockname` returns the loopback address for both connection endpoints.
+
+Receive EOF no longer rejects writes in the opposite direction. The stream
+backend still reports errors for its closed write direction. This corrects the
+half-close case exposed by a bound Node client sending data with `socket.end()`.
+The listener-state distinction and half-close send decision have mandatory Soma
+proofs; the production outputs continue to come from the native Soma build graph.
+
+Validation on the laptop (2026-11-29):
+
+- The checked library/image-product builds and targeted Kernel, Loopback and
+  Transport source-origin audits passed.
+- The [socket contract](../test/loopback-socket-contract/README.md) passed against
+  native macOS sockets and as a Linux ARM64 ELF inside the local Kykeon HVF guest.
+  It covers simultaneous clients, explicit source binding, local/peer endpoint
+  metadata, write-after-receive-EOF, duplicated descriptors and final-close cleanup.
+- The strengthened Node loopback/isolation probe passed with an explicitly bound
+  client and accepted-socket address checks. Nonlocal egress and wildcard/nonlocal
+  listeners remained denied.
+- The general Node runtime probe passed on the same image.
+- Mapping, clone, syscall dispatch, routing initialization, ELF stack, ELF root
+  and transport regressions passed in both native and bytecode modes. The frozen
+  transport reference remains intact; its write branch is used for the intentional
+  receive-EOF correction while preserving the original read-EOF state.
+
+These checks used a disposable local build image. The installed image was not
+replaced and changes were not synced to the Mac mini. The full Next.js build/HTTP
+smoke was not rerun on the laptop; its Asahi evidence and worker/test-mode
+restrictions above remain the recorded Next.js result.

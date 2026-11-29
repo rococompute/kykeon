@@ -53,10 +53,19 @@ let capture ?failure:failure_at ~kind ~error ~connecting ~flow ~eof ~network ~pe
   let received=attempt(fun ()->Option.iter (fun callback->callback "10.0.0.1" 555 "reply";callback "10.0.0.2" 556 "next") !listener) in
   initial,before,drained,received,snapshot k,List.rev !events,!randoms
 let checked=ref 0
+(* Receive EOF intentionally no longer rejects the reverse write direction.
+   Exercise the frozen sender's write branch for that case, retaining the
+   original read-EOF state and its independent queue/completion implementation. *)
+let reference_send k data destination =
+  if k.stype<>2 && k.flow<>None && k.eof then begin
+    k.eof<-false;
+    Fun.protect ~finally:(fun ()->k.eof<-true)
+      (fun ()->R.sock_send () k () data destination)
+  end else R.sock_send () k () data destination
 let check ?failure kind error connecting flow eof network peer destination allowed local_port low high success delayed =
   let capture sender=capture ?failure ~kind ~error ~connecting ~flow ~eof ~network ~peer ~destination
     ~allowed ~local_port ~low ~high ~success ~delayed sender in
-  let expected=capture(fun k data dest->R.sock_send () k () data dest) in
+  let expected=capture reference_send in
   let frozen=capture (send false) and actual=capture (send true) in
   incr checked;
   if expected<>actual || frozen<>actual then begin
@@ -81,7 +90,7 @@ let () =
   List.iter(fun failure->List.iter(fun kind->List.iter(fun flow->List.iter(fun delayed->
     check ~failure kind 111 false flow false true (Some("peer",123)) (Some("dest",456)) true 0 221 13 false delayed
   )[false;true])[false;true]) [1;2]) (List.init 20 Fun.id);
-  Printf.printf "PASS: %d transport initial/final-state and ordered-effect comparisons match original OCaml, including every random-byte pair, delayed write queues, receive callbacks and partial faults.\n" !checked
+  Printf.printf "PASS: %d transport state/effect comparisons, with the receive-EOF correction, including every random-byte pair, delayed write queues, receive callbacks and partial faults.\n" !checked
 
 let context = Lwt.new_key ()
 exception Queue_fault of string

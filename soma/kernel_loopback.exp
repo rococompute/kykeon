@@ -66,3 +66,23 @@ Theorem close_releases_the_port_and_queue : forall S A same permitted (entry : l
   @listener_step S A same permitted [entry] (Close (listener_owner entry)) =
     ([], Closed (listener_pending entry)).
 Proof. intros. cbn [listener_step change_listener]. now rewrite H. Qed.
+
+Theorem bound_socket_is_not_listening : forall S A same permitted owner port,
+  @listener_step S A same permitted
+    [{| listener_owner := owner; listener_port := port;
+        listener_limit := None; listener_pending := [] |}]
+    (Listening_state owner) =
+  ([{| listener_owner := owner; listener_port := port;
+        listener_limit := None; listener_pending := [] |}], Is_listening false).
+Proof. intros. cbn [listener_step existsb listener_owner listener_limit].
+  destruct (same owner owner); reflexivity. Qed.
+
+Theorem listening_socket_is_identified : forall S A same permitted owner port limit pending,
+  same owner owner = true ->
+  @listener_step S A same permitted
+    [{| listener_owner := owner; listener_port := port;
+        listener_limit := Some limit; listener_pending := pending |}]
+    (Listening_state owner) =
+  ([{| listener_owner := owner; listener_port := port;
+        listener_limit := Some limit; listener_pending := pending |}], Is_listening true).
+Proof. intros. cbn [listener_step existsb listener_owner listener_limit]. now rewrite H. Qed.

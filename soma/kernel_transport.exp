@@ -1,6 +1,11 @@
 Theorem bound_udp_has_no_binding_effect : forall A port (continue : transport_action A),
   eq port zero = false -> bind_udp port continue = continue.
 Proof. intros. unfold bind_udp. now rewrite H. Qed.
+
+Theorem half_closed_stream_keeps_write_direction : forall error connecting network peer destination data length,
+  send_plan 1%uint63 error connecting true true network peer destination data length =
+  Transport_queue_write data write_complete (Transport_done length).
+Proof. reflexivity. Qed.
 Theorem unbound_udp_requests_low_random_first : forall A (continue : transport_action A),
   bind_udp zero continue = Transport_random_byte (fun low => Transport_random_byte (fun high =>
     let port := add (add 32768%uint63 (PrimInt63.lsl high 6%uint63)) (PrimInt63.land low 63%uint63) in

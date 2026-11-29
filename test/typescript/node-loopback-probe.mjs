@@ -27,7 +27,12 @@ async function expectListenDenied(host) {
   }
 }
 
-const server = createServer((socket) => socket.pipe(socket));
+const server = createServer((socket) => {
+  assert.equal(socket.localAddress, "127.0.0.1");
+  assert.equal(socket.localPort, server.address().port);
+  assert.equal(socket.remoteAddress, "127.0.0.1");
+  socket.pipe(socket);
+});
 let port;
 try {
   const ready = once(server, "listening", { signal: AbortSignal.timeout(2000) });
@@ -47,7 +52,7 @@ try {
     duplicate.close();
   }
 
-  const socket = createConnection({ host: "127.0.0.1", port });
+  const socket = createConnection({ host: "127.0.0.1", port, localAddress: "127.0.0.1" });
   try {
     await once(socket, "connect", { signal: AbortSignal.timeout(2000) });
     socket.setTimeout(2000, () => socket.destroy(new Error("loopback echo timed out")));

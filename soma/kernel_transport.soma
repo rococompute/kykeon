@@ -51,8 +51,9 @@ Definition send_plan kind error (connecting flow eof network : bool) peer destin
       | None, None => Transport_done (sub zero 89%uint63) end
     else Transport_done (sub zero 101%uint63)
   else if flow then
-    if eof then Transport_done (sub zero 32%uint63)
-    else Transport_queue_write data write_complete (Transport_done length)
+    (* Receive EOF is the peer's write shutdown, not our write shutdown.
+       The flow reports a closed write direction through write_complete. *)
+    Transport_queue_write data write_complete (Transport_done length)
   else if negb (eq error zero) then Transport_set Transport_error zero (Transport_done (sub zero error))
   else if connecting then Transport_done (sub zero 11%uint63)
   else Transport_done (sub zero 32%uint63).
@@ -142,6 +143,6 @@ End Execution.
 Definition main := (policy_entries, @perform, @set_field, build_effects).
 
 (** Compiler-enforced proof obligations; trace requirements remain separate. *)
-Verification Properties "bound_udp_has_no_binding_effect; failed_write_records_error_before_eof; missing_datagram_destination_rejected; native_queue_boundary_borrows_original_work; native_send_invokes_provider_before_continuing; pending_stream_error_cleared_first; successful_write_completion_has_no_effect; unavailable_datagram_network_rejected; unbound_udp_requests_low_random_first"
+Verification Properties "bound_udp_has_no_binding_effect; failed_write_records_error_before_eof; half_closed_stream_keeps_write_direction; missing_datagram_destination_rejected; native_queue_boundary_borrows_original_work; native_send_invokes_provider_before_continuing; pending_stream_error_cleared_first; successful_write_completion_has_no_effect; unavailable_datagram_network_rejected; unbound_udp_requests_low_random_first"
   Invariants "datagram_send_requires_authorization; denied_datagram_never_reaches_send"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

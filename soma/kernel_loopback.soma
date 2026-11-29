@@ -75,6 +75,7 @@ Inductive listener_request S A :=
 | Connect (ip : string) (port : word) (endpoint : unit -> A)
 | Accept (owner : S)
 | Readable (owner : S)
+| Listening_state (owner : S)
 | Bound_port (owner : S)
 | Close (owner : S).
 Arguments Bind_listener {S A} _ _ _.
@@ -82,6 +83,7 @@ Arguments Listen {S A} _ _.
 Arguments Connect {S A} _ _ _.
 Arguments Accept {S A} _.
 Arguments Readable {S A} _.
+Arguments Listening_state {S A} _.
 Arguments Bound_port {S A} _.
 Arguments Close {S A} _.
 
@@ -92,6 +94,7 @@ Inductive listener_reply S A :=
 | Accepted (endpoint : A)
 | Closed (pending : list A)
 | Is_readable (ready : bool)
+| Is_listening (enabled : bool)
 | Local_port (port : option word)
 | Invalid_state
 | Connection_denied
@@ -104,6 +107,7 @@ Arguments Connected {S A} _.
 Arguments Accepted {S A} _.
 Arguments Closed {S A} _.
 Arguments Is_readable {S A} _.
+Arguments Is_listening {S A} _.
 Arguments Local_port {S A} _.
 Arguments Invalid_state {S A}.
 Arguments Connection_denied {S A}.
@@ -184,6 +188,9 @@ Definition listener_step {S A} (same : S -> S -> bool)
       (entries, Is_readable (existsb ready entries))
   | Bound_port owner =>
       (entries, Local_port (option_map listener_port (find (owns owner) entries)))
+  | Listening_state owner =>
+      (entries, Is_listening (existsb (fun entry => owns owner entry &&
+        match listener_limit entry with Some _ => true | None => false end) entries))
   | Close owner =>
       change_listener entries (owns owner)
         (fun entry => (None, Closed (listener_pending entry))) (Closed [])
@@ -324,6 +331,6 @@ Definition listener_probe := Native.Export (
 
 Definition main := (is_loopback, bind_listener, @enqueue, @dequeue, @make_registry, make_pair, listener_probe).
 
-Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue"
+Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue; bound_socket_is_not_listening; listening_socket_is_identified"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
