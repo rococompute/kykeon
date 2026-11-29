@@ -4,6 +4,18 @@ Proof. intros. unfold tr. now rewrite H. Qed.
 Theorem paged_translation_calls_original_address : forall S native(space:S)address,
  paged native space address=true->xl native space address=add(native_page native space address)(PrimInt63.land address 4095%uint63).
 Proof. intros. unfold xl. now rewrite H. Qed.
+Theorem window_below_high_is_translated : forall S native(space:S)address,
+ lt address high_base=true->windowed native space address=true->
+ xl native space address=add address(native_delta native space).
+Proof.
+ intros S native space address Low Window.
+ assert (le high_base address=false) as High.
+ { destruct (le high_base address) eqn:Above; [|reflexivity]. exfalso.
+   unfold le in Above. unfold lt in Low.
+   apply CheckedWord.signed_le_spec in Above. apply CheckedWord.signed_lt_spec in Low. lia. }
+ unfold xl, paged. rewrite High, Window. rewrite orb_false_l. simpl negb. rewrite !andb_false_r.
+ unfold windowed in Window. rewrite Window. reflexivity.
+Qed.
 Theorem paged_run_end_wraps_after_page : forall S native(space:S)address,
  paged native space address=true->run_end native space address=add(PrimInt63.lor address 4095%uint63)one.
 Proof. intros. unfold run_end. now rewrite H. Qed.

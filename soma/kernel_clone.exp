@@ -10,6 +10,26 @@ Theorem borrowed_pages_reject_cow : forall translation space low high,
   cow_allowed {|clone_has_high:=true;clone_translation:=translation;clone_space:=space;
     clone_cow_low:=low;clone_cow_high:=high;clone_borrowed_pages:=true|}=false.
 Proof. intros [pair|] space low high; [destruct pair as [a b]|];cbn;repeat rewrite andb_false_r;reflexivity. Qed.
+Theorem private_window_without_high_allows_cow : forall low high space cow_low cow_high borrowed,
+  eq space zero=false -> lt low high=true ->
+  cow_allowed {|clone_has_high:=false;clone_translation:=Some (low,high);clone_space:=space;
+    clone_cow_low:=cow_low;clone_cow_high:=cow_high;clone_borrowed_pages:=borrowed|}=true.
+Proof. intros low high space cow_low cow_high borrowed Space Window.
+  unfold cow_allowed, has_private_window, private_window, eq, lt, zero in *. cbn.
+  rewrite Space, Window. reflexivity. Qed.
+Theorem private_window_with_own_high_allows_cow : forall low high space,
+  eq space zero=false -> lt low high=true ->
+  cow_allowed {|clone_has_high:=true;clone_translation:=Some (low,high);clone_space:=space;
+    clone_cow_low:=zero;clone_cow_high:=zero;clone_borrowed_pages:=false|}=true.
+Proof. intros low high space Space Window.
+  unfold cow_allowed, has_private_window, private_window, eq, lt, zero in *. cbn.
+  rewrite Space, Window. cbn. rewrite orb_true_r. reflexivity. Qed.
+Theorem copy_on_write_child_still_rejects_cow : forall translation space low high borrowed,
+  eq low zero=false ->
+  cow_allowed {|clone_has_high:=true;clone_translation:=translation;clone_space:=space;
+    clone_cow_low:=low;clone_cow_high:=high;clone_borrowed_pages:=borrowed|}=false.
+Proof. intros [pair|] space low high borrowed Low; [destruct pair as [a b]|];
+  unfold cow_allowed, eq, zero in *; cbn; [rewrite Low; cbn; now rewrite andb_false_r|reflexivity]. Qed.
 Theorem zero_flags_inherit_altstack : inherited_altstack zero=true.
 Proof. reflexivity. Qed.
 Theorem shared_vm_without_vfork_keeps_default_altstack : inherited_altstack clone_vm=false.

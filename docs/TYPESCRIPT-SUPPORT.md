@@ -351,3 +351,30 @@ These checks used a disposable local build image. The installed image was not
 replaced and changes were not synced to the Mac mini. The full Next.js build/HTTP
 smoke was not rerun on the laptop; its Asahi evidence and worker/test-mode
 restrictions above remain the recorded Next.js result.
+
+## Copy-on-write fork for remapped images
+
+Agent-launched Next.js builds in the chess market aborted with exit 134 after
+page generation (`double free or corruption (!prev)`), while the same build
+passed as a standalone guest command. Under an agent, the agent's own program
+already holds 0x400000, so each `node` (fixed at 0x400000-0x71ad000) is
+remapped privately. A parent with a private window forked on the serialized
+fallback: the child ran on the parent's memory, and only the stack, window
+and TID slot were restored afterwards. glibc's arena (in libc's data, outside
+the window) kept the child's frees, and the parent's next `free` failed.
+
+Such a parent now forks copy-on-write. `kernel_high_init.soma` copies the
+window into frames the child owns before it runs, and builds a table that
+maps the copy writable at the window's addresses and the rest of guest
+memory read-only. `guest_memory.soma` translates the window instead of
+paging it. `kernel_clone.soma` admits the fork, and the fallback remains for
+a failed copy allocation. On the build before this change, a fixed-address
+launcher at 0x400000 running `node /opt/kykeon/chess-check/verify.mjs && sh
+scripts/check.sh` reproduced the abort: exit 134, `corrupted size vs.
+prev_size while consolidating`. The same check passed three times with the
+change: typecheck, tests, production build and HTTP smoke.
+`test/fork-environment` probes `heap.c` and `probe.c` failed before the change
+and passed with it; `rwlock.c` passed both times. The offline seven-agent
+version matrix passed. The OCaml differential suite under `unikernel/lx/test`
+did not build at the base commit, so it was not run; its references were
+updated for the new fork path.

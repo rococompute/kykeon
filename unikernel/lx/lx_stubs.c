@@ -343,8 +343,9 @@ static void pgt_free_level(uint64_t *t, int level)
 }
 
 /* lx_space_new lo hi priv rlo rhi: a page table remapping [lo, hi)
- * (page-aligned) onto [priv, priv + hi - lo), with [rlo, rhi) mapped
- * read-only (a fork child's copy-on-write view); 0 if out of memory. */
+ * (page-aligned) onto [priv, priv + hi - lo), with the rest of [rlo, rhi)
+ * mapped read-only (a fork child's copy-on-write view); 0 if out of
+ * memory. */
 value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value vrhi)
 {
     uint64_t lo = Long_val(vlo), hi = Long_val(vhi), priv = Long_val(vpriv);
@@ -383,8 +384,12 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
                 else if (first && va < 0x100000)
                     pte[j] = va | page_ro; /* hvt boot info / cmdline */
                 else {
-                    uint64_t pa = va >= lo && va < hi ? va - lo + priv : va;
-                    pte[j] = pa | page_exec | (va >= rlo && va < rhi ? PG_RO : 0);
+                    /* the remapped window stays writable inside a
+                     * read-only range: a fork child of a remapped parent
+                     * gets its own copy of the window there */
+                    int private = va >= lo && va < hi;
+                    uint64_t pa = private ? va - lo + priv : va;
+                    pte[j] = pa | page_exec | (!private && va >= rlo && va < rhi ? PG_RO : 0);
                 }
             }
         }

@@ -42,3 +42,24 @@ The Kykeon image before the child-TID change failed to reacquire the lock
 with `EBUSY`. To run it in Kykeon, stage it as `/home/agent/rwlock` with
 the ARM64 loader and libc, and pass `--cmd=/home/agent/rwlock` to
 `scripts/run.sh` with the offline tender.
+
+## Allocator state across fork
+
+`heap.c` is the reproducer from the Next.js chess market, where builds
+started by an agent aborted with `double free or corruption`. Build it
+twice: `cc -O2 -no-pie heap.c -o heap-probe` and
+`cc -O2 -no-pie -DRESIDENT_LAUNCHER heap.c -o resident-launcher`. Both
+programs are linked at the same fixed address. The launcher forks and execs
+the probe, so the probe's image overlaps the launcher's and is remapped
+privately. The probe then allocates, forks, and lets the child write and
+free the block while the parent waits.
+
+On the serialized fallback the child ran on the parent's memory, and only
+the stack, private window and TID slot were restored. glibc's arena lives in
+libc's data, outside the window, so the child's `free` stayed in the parent,
+and the parent's own `free` aborted with `double free or corruption (top)`.
+A parent with a private window now forks copy-on-write: the child gets a
+copy of the window and read-only views of the rest of guest memory. Stage
+both programs in `/home/agent/work` with the ARM64 loader and libc, then
+run `scripts/run.sh ROOTFS --cwd=/home/agent/work --cmd=./resident-launcher`.
+A fixed image prints two `PASS: parent heap preserved` lines and exits 0.

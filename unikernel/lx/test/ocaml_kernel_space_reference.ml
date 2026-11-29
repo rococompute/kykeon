@@ -8,13 +8,17 @@ let handle=ref 100
 let root_reply=ref 0x9000
 let emit name values=events:=(name,values)::!events;let i= !index in incr index;if Some i= !failure then raise Fault
 module Hashtbl=struct let create capacity=emit "table" [capacity];incr handle; !handle end
-module Mem=struct let lo=0x200000 let hi=ref 0x400000 end
+module Mem=struct let lo=0x200000 let hi=ref 0x400000
+ let alloc_reply=ref(Some 0x600000)
+ let alloc ?align length=emit "mem.alloc" [Option.value ~default:0 align;length]; !alloc_reply
+ let release address length=emit "mem.release" [address;length] end
 module Guest=struct
  exception Fault=Fault
  type space={lo:int;hi:int;delta:int;page:int->int;cow_lo:int;cow_hi:int}
  let high_base=0x100000000
  let space_new a b c=emit "space.new" [a;b;c]; !root_reply
  let space_new_ro a b c d e=emit "space.new.ro" [a;b;c;d;e]; !root_reply
+ let raw_memmove a b c=emit "copy" [a;b;c]
 end
 type hvm = {
   mutable resv : (int * int) list;
@@ -55,7 +59,37 @@ let ensure_hvm p =
    to the child's envp) never reaches the parent, whose other threads keep
    running.  A parent with high memory (big reservations) lends its high
    pages too: the child copies each one when it first touches it. *)
-let make_cow_child ~(parent : proc) p =
+let rec make_cow_child ~(parent : proc) p =
+  match (parent).process_state.Process.proc_gspace with
+  | Some g when g.Guest.lo < g.Guest.hi -> make_window_child ~parent p g
+  | _ -> make_plain_child ~parent p
+
+(* A parent with a private window: the child gets a copy of the window, taken
+   now, and copy-on-write views of the rest of guest memory. *)
+and make_window_child ~(parent : proc) p (g : Guest.space) =
+  let clo = Mem.lo and chi = !Mem.hi in
+  let length = g.Guest.hi - g.Guest.lo in
+  match Mem.alloc ~align:4096 length with
+  | None -> false
+  | Some copy ->
+    Guest.raw_memmove copy (g.Guest.lo + g.Guest.delta) length;
+    let pgd = Guest.space_new_ro g.Guest.lo g.Guest.hi copy clo chi in
+    if pgd = 0 then (Mem.release copy length; false)
+    else begin
+      p.process_state <- Process.with_space p.process_state pgd;
+      p.process_state <- Process.with_owned_space p.process_state (Some ((pgd, copy), length));
+      let resv, parent_pages, next_va =
+        match (parent).process_state.Process.proc_hvm with Some ph -> (ph.resv, Some ph.pages, ph.next_va) | None -> ([], None, Guest.high_base)
+      in
+      let h = { resv; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
+                next_va; owner = (p).process_state.Process.proc_pid; cow = (clo, chi); parent_pages } in
+      p.process_state <- Process.with_hvm p.process_state (Some h);
+      p.process_state <- Process.with_gspace p.process_state
+        (Some { Guest.lo = g.Guest.lo; hi = g.Guest.hi; delta = copy - g.Guest.lo; page = hvm_page p; cow_lo = clo; cow_hi = chi });
+      true
+    end
+
+and make_plain_child ~(parent : proc) p =
   let clo = Mem.lo and chi = !Mem.hi in
   let pgd = Guest.space_new_ro 0 0 0 clo chi in
   if pgd = 0 then false

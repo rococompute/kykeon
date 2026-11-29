@@ -182,6 +182,13 @@ let reference_contracts()=
  let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13} `Original in
  assert_contract "delayed result reads PID after release"(before=`Sleep&&after=`Return 133&&has "poke" events)
 let private_window_contract () =
+ (* A remapped parent forks copy-on-write: no stack or window snapshot, no
+    wait; the child owns a copy of the window (see kernel_high_init_test). *)
+ let before,_,_,events,_,_,_,_,_=capture {base with cow=10;cow_success=true} `Generated in
+ assert_contract "private window forks copy-on-write without a wait"
+   (before=`Return 100 && has "cow.make" events && not (has "peek" events) && not (has "await" events));
+ (* Without the copy (no memory for it), the serialized fallback still saves
+    and restores the window around the wait. *)
  let before,prior,after,events,_,_,_,_,_=capture {base with cow=10;maps=[]} `Generated in
  assert_contract "private window alone requires a wait" (before=`Sleep && after=`Return 100);
  assert_contract "private snapshot precedes release and restores in caller scope"

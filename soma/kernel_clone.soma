@@ -20,11 +20,20 @@ Record cow_view := {
   clone_cow_low : PrimInt63.int; clone_cow_high : PrimInt63.int;
   clone_borrowed_pages : bool
 }.
+(** A private window: the parent's fixed-address image (or its writable
+    segments) remapped onto frames of its own. *)
+Definition private_window view :=
+  match clone_translation view with
+  | Some (low,high) => if negb (eq (clone_space view) zero) && lt low high then Some (low,high) else None
+  | None => None end.
+Definition has_private_window view := match private_window view with Some _ => true | None => false end.
+(** A child gets its own copy of a private window and copy-on-write views of
+    the rest of guest memory, so a remapped parent forks like any other. *)
 Definition cow_allowed view :=
   if clone_has_high view then match clone_translation view with
     | None => false
-    | Some (low,high) => eq low high && eq (clone_cow_low view) zero && eq (clone_cow_high view) zero && negb (clone_borrowed_pages view) end
-  else eq (clone_space view) zero.
+    | Some (low,high) => (eq low high || has_private_window view) && eq (clone_cow_low view) zero && eq (clone_cow_high view) zero && negb (clone_borrowed_pages view) end
+  else eq (clone_space view) zero || has_private_window view.
 Definition inherited_altstack flags := negb (flag_set flags clone_vm) || flag_set flags clone_vfork.
 Definition parent_waits flags saved := flag_set flags (PrimInt63.lor clone_vfork clone_vm) || saved.
 Fixpoint stack_mapping pointer maps := match maps with
@@ -138,13 +147,8 @@ Definition select_cow sp_register original parent process thread flags ctid :=
       if cow then
         if set_tid then Clone_process_id process (fun pid => Clone_write_child32 process ctid pid ready)
         else ready
-      else fallback None saved_tid)
-    else
-      let window := match clone_translation view with
-      | Some (low,high) => if negb (eq (clone_space view) zero) && lt low high
-          then Some (low,high) else None
-      | None => None end in
-      fallback window saved_tid).
+      else fallback (private_window view) saved_tid)
+    else fallback (private_window view) saved_tid).
 Definition process_tids sp_register original parent process thread flags ptid ctid :=
   let finish := select_cow sp_register original parent process thread flags ctid in
   let finish := if flag_set flags clone_child_cleartid then Clone_clear_tid thread ctid finish else finish in
@@ -339,6 +343,6 @@ Definition current_cow {P H G S : Type}
 Definition build_effects := @Build_effects.
 Definition main := (policy_exports, @perform, @inherit_state, @current_cow, @build_effects, @launch).
 
-Verification Properties "borrowed_pages_reject_cow; clone_reads_parent_first; empty_inheritance_has_no_effect; empty_maps_have_no_stack; high_without_translation_rejects_cow; missing_high_zero_root_allows_cow; native_await_protects_only_restoration; native_clone_store_preserves_waiter; native_waiter_keeps_original_pair; saved_stack_requires_wait; shared_vm_without_vfork_keeps_default_altstack; thread_spawn_precedes_id_result; waiter_stored_before_spawn; zero_flags_inherit_altstack; zero_flags_no_saved_stack_does_not_wait"
+Verification Properties "borrowed_pages_reject_cow; clone_reads_parent_first; copy_on_write_child_still_rejects_cow; empty_inheritance_has_no_effect; empty_maps_have_no_stack; high_without_translation_rejects_cow; missing_high_zero_root_allows_cow; native_await_protects_only_restoration; native_clone_store_preserves_waiter; native_waiter_keeps_original_pair; private_window_with_own_high_allows_cow; private_window_without_high_allows_cow; saved_stack_requires_wait; shared_vm_without_vfork_keeps_default_altstack; thread_spawn_precedes_id_result; waiter_stored_before_spawn; zero_flags_inherit_altstack; zero_flags_no_saved_stack_does_not_wait"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

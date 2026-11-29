@@ -29,6 +29,7 @@ let () =
   Mem.allocator := (fun alignment length ->
     record (if alignment=None then "allocate-default" else "allocate-aligned")
       [Option.value ~default:0 alignment;length]; !allocated);
+  Mem.releaser := (fun address length -> record "release-low" [address;length]);
   Guest.memory_clear := (fun address byte length -> record "clear" [address;byte;length]);
   Guest.memory_copy := (fun destination source length -> record "copy" [destination;source;length]);
   Guest.memory_map := (fun root page frame -> record "map" [root;page;frame]; !mapped);

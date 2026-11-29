@@ -12,12 +12,14 @@ let window lo hi delta={Guest.lo;hi;delta;page=(fun a->a+1);cow_lo=37;cow_hi=41}
 let summary_high h=
  let s=h.high_state in s.Memory.space_resv,s.space_chunks,s.space_cur,s.space_cur_end,s.space_spare,s.space_next_va,s.space_owner,s.space_cow,
  Hashtbl.length s.space_pages,Option.map Hashtbl.length s.space_parent_pages
-let run original operation root has_high has_window parent_high new_root readonly_root mutation fault=
+let run ?(parent_window=0) original operation root has_high has_window parent_high new_root readonly_root mutation fault=
  O.events:=[];O.ordinal:=0;O.fault:=None;O.hook:=(fun _->());
  Guest.next_root:=new_root;Guest.readonly_root:=readonly_root;Mem.hi:=0x9000;
+ Mem.next_alloc:=(if parent_window=2 then None else Some 0x5000);
  let existing=high 101 and inherited=high 103 in
  let p={process_state=mkstate 107 root(if has_high then Some existing else None)(if has_window then Some(window 43 47 53)else None)}in
- let parent=if mutation=8 then p else{process_state=mkstate 109 113(if parent_high then Some inherited else None)None}in
+ let parent_gspace=if parent_window=0 then None else Some(window 211 223 227)in
+ let parent=if mutation=8 then p else{process_state=mkstate 109 113(if parent_high then Some inherited else None)parent_gspace}in
  let state_before=p.process_state and parent_before=parent.process_state in
  let saved_window=ref None and reentered=ref false in
  O.hook:=(fun name->match mutation,name with
@@ -42,10 +44,10 @@ let run original operation root has_high has_window parent_high new_root readonl
  let window=Option.map(fun w->w.Guest.lo,w.hi,w.delta,w.cow_lo,w.cow_hi)current.Process.proc_gspace in
  answer,List.rev !(O.events),current.Process.proc_pid,current.proc_space,current.proc_owned_space,Option.map summary_high current.proc_hvm,window,callback,
  (current==state_before),(parent.process_state==parent_before),source_shared,Option.map(fun w->w==Option.get state_before.Process.proc_gspace)!saved_window
-let check operation root has_high has_window parent_high new_root readonly_root mutation fault=
- let old=run true operation root has_high has_window parent_high new_root readonly_root mutation fault
- and fresh=run false operation root has_high has_window parent_high new_root readonly_root mutation fault in
- incr checked;if old<>fresh then failwith(Printf.sprintf"high init #%d op=%d root=%d high=%b window=%b parent=%b new=%d ro=%d mutation=%d fault=%s" !checked operation root has_high has_window parent_high new_root readonly_root mutation(match fault with None->"none"|Some n->string_of_int n))
+let check ?(parent_window=0) operation root has_high has_window parent_high new_root readonly_root mutation fault=
+ let old=run ~parent_window true operation root has_high has_window parent_high new_root readonly_root mutation fault
+ and fresh=run ~parent_window false operation root has_high has_window parent_high new_root readonly_root mutation fault in
+ incr checked;if old<>fresh then failwith(Printf.sprintf"high init #%d op=%d root=%d high=%b window=%b parent=%b parent-window=%d new=%d ro=%d mutation=%d fault=%s" !checked operation root has_high has_window parent_high parent_window new_root readonly_root mutation(match fault with None->"none"|Some n->string_of_int n))
 let ()=
  let words=[min_int;-1;0;1;4096;max_int]in
  for operation=0 to 1 do List.iter(fun root->List.iter(fun has_high->List.iter(fun has_window->List.iter(fun parent_high->
@@ -53,6 +55,13 @@ let ()=
  check operation root has_high has_window parent_high new_root readonly_root mutation None;
  for fault=0 to 9 do check operation root has_high has_window parent_high new_root readonly_root mutation(Some fault)done
  done)words)words)[false;true])[false;true])[false;true])words done;
+ (* A parent with a private window: copied window, failed copy allocation,
+    and every prefix fault of the copy, table and ownership steps. *)
+ List.iter(fun parent_window->List.iter(fun has_high->List.iter(fun parent_high->
+  List.iter(fun readonly_root->for mutation=0 to 9 do
+  check ~parent_window 1 0 has_high false parent_high 7 readonly_root mutation None;
+  for fault=0 to 11 do check ~parent_window 1 0 has_high false parent_high 7 readonly_root mutation(Some fault)done
+  done)words)[false;true])[false;true])[1;2];
  Printf.printf"PASS: %d kernel high-init outcome/state/order/mutation/identity/fault comparisons matched\n%!" !checked
 let reset()=O.events:=[];O.ordinal:=0;O.fault:=None;O.hook:=(fun _->());Guest.next_root:=7;Guest.readonly_root:=13;Mem.hi:=0x9000
 let assert_case name value=incr checked;if not value then failwith name
@@ -114,8 +123,12 @@ let () =
   let page process address =
     assert (process == owner);
     address + process.process_state.proc_pid in
+  let copies = ref [] and releases = ref [] in
   let ops = Source.make_operations 0x20000 0x4000 (fun () -> !boundary)
-      allocate readonly table page fault in
+      allocate readonly table page fault
+      (fun length -> Some (0x40000 + length))
+      (fun destination source length -> copies := [destination; source; length] :: !copies)
+      (fun address length -> releases := [address; length] :: !releases) in
   assert (ops.allocate_root () = 0x8000 && ops.allocate_readonly 0x1000 0x2000 = 0xc000);
   assert (!roots = [[0; 0; 0; 0x1000; 0x2000]; [0; 0; 0]]);
   assert (ops.allocation_fault () == fault && ops.read_low () = 0x4000 && ops.read_limit () = 0x16000);
@@ -133,4 +146,44 @@ let () =
   assert (ops.view_window window = ((0x4000, 0x10000), 0));
   assert (window.cow_lo = 0x8000 && window.cow_hi = 0xc000 && window.page 11 = 90);
   assert (owner.process_state.proc_fds == old_table);
+  assert (ops.allocate_private 0x2000 = Some 0x42000);
+  ops.copy_memory 0x42000 0x13000 0x2000;
+  ops.release_memory 0x42000 0x2000;
+  assert (!copies = [[0x42000; 0x13000; 0x2000]] && !releases = [[0x42000; 0x2000]]);
+  assert (ops.allocate_private_table 0x10000 0x12000 0x42000 0x4000 0x16000 = 0xc000);
+  assert (List.hd !roots = [0x10000; 0x12000; 0x42000; 0x4000; 0x16000]);
+  ops.store_owned_private owner 0xc000 0x42000 0x2000;
+  assert (owner.process_state.proc_owned_space = Some ((0xc000, 0x42000), 0x2000));
   print_endline "PASS: high-memory providers borrow the live process and re-read it after the allocating table callback."
+
+(* A parent with a private window forks with its own copy of the window and
+   copy-on-write views elsewhere; a failed copy allocation changes nothing. *)
+let () =
+  reset ();
+  let parent = {process_state=mkstate 251 257 None (Some (window 0x10000 0x12000 0x30000))}
+  and child = {process_state=mkstate 263 0 None None} in
+  Mem.next_alloc := Some 0x50000;
+  let answer = B.make_cow_child ~parent child in
+  let s = child.process_state in
+  assert_case "window fork succeeds" answer;
+  assert_case "window fork owns its copy" (s.Process.proc_owned_space = Some ((13, 0x50000), 0x2000));
+  assert_case "window fork translates the copy and pages the rest"
+    (match s.Process.proc_gspace with
+     | Some g -> g.Guest.lo = 0x10000 && g.hi = 0x12000 && g.delta = 0x40000 && g.cow_lo = Mem.lo && g.cow_hi = 0x9000
+     | None -> false);
+  assert_case "window copied from the parent's frames before the table"
+    (List.rev !(O.events) |> List.filter (fun (name, _) -> name = "copy" || name = "readonly")
+     = ["copy", [0x50000; 0x40000; 0x2000]; "readonly", [0x10000; 0x12000; 0x50000; Mem.lo; 0x9000]]);
+  reset ();
+  let child = {process_state=mkstate 269 0 None None} in
+  Mem.next_alloc := None;
+  assert_case "failed window copy allocation falls back" (not (B.make_cow_child ~parent child));
+  assert_case "failed window copy leaves the child alone"
+    (child.process_state.Process.proc_space = 0 && child.process_state.Process.proc_gspace = None);
+  reset ();
+  let child = {process_state=mkstate 271 0 None None} in
+  Mem.next_alloc := Some 0x50000; Guest.readonly_root := 0;
+  assert_case "failed window table releases the copy" (not (B.make_cow_child ~parent child));
+  assert_case "failed window table frees exactly the copy"
+    (List.mem ("release", [0x50000; 0x2000]) !(O.events) && child.process_state.Process.proc_space = 0);
+  Printf.printf "PASS: private-window fork copies, translates and releases its window\n%!"

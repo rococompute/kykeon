@@ -28,13 +28,15 @@ Definition make_operations :=
     read_hi <- Native.Call_callback window_hi tt ;;
     read_delta <- Native.Call_callback window_delta tt ;;
     build <- Native.Call_callback build tt ;;
-    Native.Return (fun base low limit allocate readonly table page fault =>
+    Native.Return (fun base low limit allocate readonly table page fault
+        allocate_low copy_low release_low =>
       build read write pid root high window set_root set_owned set_high set_window
         state fork snapshot make_high
         (fun lo hi delta provider cow_lo cow_hi =>
           to_window (make_window lo hi delta provider cow_lo cow_hi))
         (fun view => let raw := raw_window view in ((read_lo raw,read_hi raw),read_delta raw))
-        base low limit allocate readonly table page fault)).
+        base low limit allocate readonly table page fault
+        allocate_low copy_low release_low)).
 
 
 Definition main := make_operations.

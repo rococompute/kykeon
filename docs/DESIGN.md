@@ -185,7 +185,11 @@ guest entry for processes that need their own view:
   8 GiB. Frames are mapped on first touch: a translation fault, or a
   kernel-side access. MAP_FIXED, munmap and MADV_DONTNEED drop frames.
 - **Fork.** A fork child sees guest memory read-only and gets a page copy
-  on its first write (copy-on-write for the child only).
+  on its first write (copy-on-write for the child only). A parent with a
+  private window (a fixed-address image remapped because another program
+  holds its addresses) also lends the child a copy of that window, taken at
+  fork and writable in the child's table; the window is translated, never
+  paged.
 
 The personality itself always runs on solo5's table. It translates the
 current process's pointers explicitly (`Guest.tr`), and the current
@@ -249,9 +253,11 @@ exists inside a unikernel.
   harmless for fork-then-exec, which is all the agents do. Its own writes
   never reach the parent. That matters: Rust sets `environ` in the child
   before exec, and when that write leaked, Muse's other threads read a
-  freed array. A parent with a private remap of a fixed image (a second
-  process of the same binary) still forks vfork-style, saving and
-  restoring only its stack. vfork and posix_spawn are exact.
+  freed array. A parent with a private remap of a fixed image forks the
+  same way, with its window copied at fork. Only a fork child that forks
+  again before exec, or a fork with no memory left for the window copy,
+  still runs vfork-style, saving and restoring the stack and window
+  around the wait. vfork and posix_spawn are exact.
 - **Unimplemented syscalls** return ENOSYS, and the agents cope:
   `inotify_init1` (26), `membarrier` (283), `copy_file_range` (285),
   `pidfd_open` (434), `clone3`, listening sockets, IPv6 except

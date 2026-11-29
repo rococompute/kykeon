@@ -18,13 +18,20 @@ Inductive action A:=
 |Low(next:PrimInt63.int->action A)|Limit(next:PrimInt63.int->action A)
 |New_readonly(low high:PrimInt63.int)(next:PrimInt63.int->action A)
 |Snapshot(high:H)(next:S->action A)
-|Fork(process:P)(low high:PrimInt63.int)(parent:option S)(next:H->action A).
+|Fork(process:P)(low high:PrimInt63.int)(parent:option S)(next:H->action A)
+|Allocate(length:PrimInt63.int)(next:option PrimInt63.int->action A)
+|Copy(destination source length:PrimInt63.int)(next:action A)
+|Release(address length:PrimInt63.int)(next:action A)
+|New_private(low high window_copy ro_low ro_high:PrimInt63.int)(next:PrimInt63.int->action A)
+|Set_owned_private(process:P)(root window_copy length:PrimInt63.int)(next:action A).
 Arguments Done {A} _. Arguments Fault {A}. Arguments Root {A} _ _. Arguments High {A} _ _.
 Arguments New_root {A} _. Arguments Set_root {A} _ _ _. Arguments Set_owned {A} _ _ _.
 Arguments Initial {A} _ _. Arguments Set_high {A} _ _ _. Arguments Window {A} _ _.
 Arguments Window_view {A} _ _. Arguments Set_window {A} _ _ _ _ _ _ _.
 Arguments Low {A} _. Arguments Limit {A} _. Arguments New_readonly {A} _ _ _.
 Arguments Snapshot {A} _ _. Arguments Fork {A} _ _ _ _ _.
+Arguments Allocate {A} _ _. Arguments Copy {A} _ _ _ _. Arguments Release {A} _ _ _.
+Arguments New_private {A} _ _ _ _ _ _. Arguments Set_owned_private {A} _ _ _ _ _.
 Definition install_initial_window(process:P)(high:H)(window:option W):action H:=
  let finish low top delta:=Set_window process low top delta 0%uint63 0%uint63(Done high)in
  match window with None=>finish 0%uint63 0%uint63 0%uint63
@@ -42,7 +49,27 @@ Definition fork_ready(parent process:P)low high root:action bool:=
  let finish parent:=Fork process low high parent(fun state=>Set_high process state
  (Set_window process 0%uint63 0%uint63 0%uint63 low high(Done true)))in
  match parent with None=>finish None|Some parent=>Snapshot parent(fun state=>finish(Some state))end))).
-Definition cow_child(parent process:P):action bool:=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
+Definition cow_plain_child(parent process:P):action bool:=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
+(** A parent with a private window [lo, hi) (its fixed-address image, or that
+    image's writable segments, remapped at [lo + delta]) lends the child a copy
+    of the window, writable in the child's table, and copy-on-write views of the
+    rest of guest memory. The copy is taken before the child runs, so nothing
+    either process writes afterwards reaches the other through the window. *)
+Definition fork_window_ready(parent process:P)low limit lo hi window_copy length root:action bool:=
+ if PrimInt63.eqb root 0%uint63 then Release window_copy length(Done false) else
+ Set_root process root(Set_owned_private process root window_copy length(High parent(fun parent=>
+ let finish parent:=Fork process low limit parent(fun state=>Set_high process state
+ (Set_window process lo hi(PrimInt63.sub window_copy lo)low limit(Done true)))in
+ match parent with None=>finish None|Some parent=>Snapshot parent(fun state=>finish(Some state))end))).
+Definition cow_window_child(parent process:P)lo hi delta:action bool:=
+ let length:=PrimInt63.sub hi lo in
+ Low(fun low=>Limit(fun limit=>Allocate length(fun found=>match found with None=>Done false
+ |Some window_copy=>Copy window_copy(PrimInt63.add lo delta)length
+  (New_private lo hi window_copy low limit(fork_window_ready parent process low limit lo hi window_copy length))end))).
+Definition cow_child(parent process:P):action bool:=Window parent(fun window=>match window with
+ |None=>cow_plain_child parent process
+ |Some window=>Window_view window(fun value=>let '((lo,hi),delta):=value in
+  if PrimInt63.ltsb lo hi then cow_window_child parent process lo hi delta else cow_plain_child parent process)end).
 End Control.
 Arguments Done {P H S W A} _. Arguments Fault {P H S W A}. Arguments Root {P H S W A} _ _. Arguments High {P H S W A} _ _.
 Arguments New_root {P H S W A} _. Arguments Set_root {P H S W A} _ _ _. Arguments Set_owned {P H S W A} _ _ _.
@@ -50,6 +77,8 @@ Arguments Initial {P H S W A} _ _. Arguments Set_high {P H S W A} _ _ _. Argumen
 Arguments Window_view {P H S W A} _ _. Arguments Set_window {P H S W A} _ _ _ _ _ _ _.
 Arguments Low {P H S W A} _. Arguments Limit {P H S W A} _. Arguments New_readonly {P H S W A} _ _ _.
 Arguments Snapshot {P H S W A} _ _. Arguments Fork {P H S W A} _ _ _ _ _.
+Arguments Allocate {P H S W A} _ _. Arguments Copy {P H S W A} _ _ _ _. Arguments Release {P H S W A} _ _ _.
+Arguments New_private {P H S W A} _ _ _ _ _ _. Arguments Set_owned_private {P H S W A} _ _ _ _ _.
 From Soma Require Import Native Handles.
 Local Notation word := PrimInt63.int.
 Section Execution.
@@ -70,7 +99,12 @@ Record operations := {
   allocate_readonly : word -> word -> word;
   snapshot_high : H -> S;
   fork_high : P -> word -> word -> option S -> H;
-  allocation_fault : unit -> exception_value
+  allocation_fault : unit -> exception_value;
+  allocate_private : word -> option word;
+  copy_memory : word -> word -> word -> unit;
+  release_memory : word -> word -> unit;
+  allocate_private_table : word -> word -> word -> word -> word -> word;
+  store_owned_private : P -> word -> word -> word -> unit
 }.
 
 Definition execute_step {R} (ops : operations)
@@ -96,6 +130,14 @@ Definition execute_step {R} (ops : operations)
   | New_readonly low high next => invoke (fun _ => allocate_readonly ops low high) next
   | Snapshot high next => invoke (fun _ => snapshot_high ops high) next
   | Fork process low high parent next => invoke (fun _ => fork_high ops process low high parent) next
+  | Allocate length next => invoke (fun _ => allocate_private ops length) next
+  | Copy destination source length next =>
+      invoke (fun _ => copy_memory ops destination source length) (fun _ => next)
+  | Release address length next => invoke (fun _ => release_memory ops address length) (fun _ => next)
+  | New_private lo hi window_copy ro_lo ro_hi next =>
+      invoke (fun _ => allocate_private_table ops lo hi window_copy ro_lo ro_hi) next
+  | Set_owned_private process root window_copy length next =>
+      invoke (fun _ => store_owned_private ops process root window_copy length) (fun _ => next)
   end.
 
 Definition execute {R} (ops : operations) (current : @action P H S W R) :=
@@ -122,7 +164,9 @@ Definition build_live_operations {P H S W T A : Type}
     (base low : word) (limit : unit -> word)
     (allocate : word -> word -> word -> word)
     (readonly : word -> word -> word -> word -> word -> word)
-    (table : word -> T) (page : P -> word -> word) (fault : exception_value) :
+    (table : word -> T) (page : P -> word -> word) (fault : exception_value)
+    (allocate_low : word -> option word) (copy_low : word -> word -> word -> unit)
+    (release_low : word -> word -> unit) :
     @operations P H S W :=
   @Build_operations P H S W
     (fun owner => root (read owner)) (fun owner => high (read owner))
@@ -141,10 +185,13 @@ Definition build_live_operations {P H S W T A : Type}
     snapshot
     (fun owner lo hi parent =>
       make_high (fork base (pid (read owner)) lo hi (table 64%uint63) parent))
-    (fun _ : unit => fault).
+    (fun _ : unit => fault)
+    allocate_low copy_low release_low readonly
+    (fun owner root window_copy length =>
+      patch_owner_field read write set_owned owner (Some ((root,window_copy),length))).
 
 Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready,@run_ensure,@run_cow_child,@build_live_operations).
 
-Verification Properties "cow_reads_low_then_limit; ensure_reads_root_before_high; existing_root_only_initializes; existing_window_is_observed_before_install; initial_high_stored_before_window_read; invalid_fork_root_does_not_mutate; missing_window_uses_zero_extents; ready_returns_same_high; valid_fork_stores_root_before_owned_and_parent_read; word_patch_targets_the_original_owner; zero_root_allocates_first"
+Verification Properties "cow_reads_low_then_limit; cow_reads_parent_window_first; ensure_reads_root_before_high; existing_root_only_initializes; existing_window_is_observed_before_install; initial_high_stored_before_window_read; invalid_fork_root_does_not_mutate; invalid_window_table_releases_copy; missing_window_uses_zero_extents; ready_returns_same_high; valid_fork_stores_root_before_owned_and_parent_read; valid_window_table_owns_copy; window_cow_copies_before_table; windowless_parent_forks_plainly; word_patch_targets_the_original_owner; zero_root_allocates_first"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

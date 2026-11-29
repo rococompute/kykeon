@@ -19,8 +19,12 @@ module Guest=struct
  let next_root=ref 7 and readonly_root=ref 13
  let space_new a b c=emit"root"[a;b;c];!next_root
  let space_new_ro a b c low high=emit"readonly"[a;b;c;low;high];!readonly_root
+ let raw_memmove destination source length=emit"copy"[destination;source;length]
 end
-module Mem=struct let lo=0x1000 let hi=ref 0x9000 end
+module Mem=struct let lo=0x1000 let hi=ref 0x9000
+ let next_alloc=ref(Some 0x5000)
+ let alloc ?align length=emit"alloc"[Option.value ~default:0 align;length];!next_alloc
+ let release address length=emit"release"[address;length] end
 module Process=struct
  type 'h process_state={proc_pid:int;proc_space:int;proc_owned_space:((int*int)*int)option;proc_hvm:'h option;proc_gspace:Guest.space option}
  let with_space state root=emit"set_root"[root];{state with proc_space=root}
@@ -55,7 +59,34 @@ let ensure_hvm p =
    to the child's envp) never reaches the parent, whose other threads keep
    running.  A parent with high memory (big reservations) lends its high
    pages too: the child copies each one when it first touches it. *)
-let make_cow_child ~(parent : proc) p =
+let rec make_cow_child ~(parent : proc) p =
+  match parent.process_state.Process.proc_gspace with
+  | Some g when g.Guest.lo < g.Guest.hi -> make_window_child ~parent p g
+  | _ -> make_plain_child ~parent p
+
+(* A parent with a private window (a remapped fixed-address image) lends the
+   child a copy of the window, taken now, and copy-on-write views of the rest
+   of guest memory.  The stack-only fallback let the child's writes outside
+   the window (glibc's allocator state, for one) reach the parent. *)
+and make_window_child ~(parent : proc) p (g : Guest.space) =
+  let low=Mem.lo and high= !Mem.hi in
+  let length=g.Guest.hi-g.Guest.lo in
+  match Mem.alloc ~align:4096 length with
+  | None -> false
+  | Some copy ->
+    Guest.raw_memmove copy (g.Guest.lo+g.Guest.delta) length;
+    let root=Guest.space_new_ro g.Guest.lo g.Guest.hi copy low high in
+    if not (Memory.space_valid root) then (Mem.release copy length; false) else begin
+      p.process_state <- Process.with_space p.process_state root;
+      p.process_state <- Process.with_owned_space p.process_state (Some ((root,copy),length));
+      let parent_state=Option.map (fun h -> h.high_state) parent.process_state.Process.proc_hvm in
+      let h={high_state=Memory.space_fork Guest.high_base p.process_state.Process.proc_pid low high (Hashtbl.create 64) parent_state} in
+      p.process_state <- Process.with_hvm p.process_state (Some h);
+      p.process_state <- Process.with_gspace p.process_state (Some {Guest.lo=g.Guest.lo;hi=g.Guest.hi;delta=copy-g.Guest.lo;page=hvm_page p;cow_lo=low;cow_hi=high});
+      true
+    end
+
+and make_plain_child ~(parent : proc) p =
   let low=Mem.lo and high= !Mem.hi in
   let root=Guest.space_new_ro 0 0 0 low high in
   if not (Memory.space_valid root) then false else begin

@@ -36,7 +36,10 @@ OCaml Native External Value release_for :
 OCaml Native External Value make_high :
   word -> word -> (unit -> word) -> (word -> word -> word -> word) ->
   (word -> word -> word -> word -> word -> word) -> (word -> page_table) ->
-  (proc -> word -> word) -> exception_value -> high_ops := "Kernel_high_provider.make_operations".
+  (proc -> word -> word) -> exception_value ->
+  (word -> option word) -> (word -> word -> word -> unit) -> (word -> word -> unit) ->
+  high_ops := "Kernel_high_provider.make_operations".
+OCaml Native External Value release_low : word -> word -> unit := "Mem.release".
 OCaml Native External Value ensure : high_ops -> proc -> hvm := "Kernel_high_init.run_ensure".
 OCaml Native External Value make_child : high_ops -> proc -> proc -> bool :=
   "Kernel_high_init.run_cow_child".

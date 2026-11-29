@@ -16,8 +16,28 @@ Theorem initial_high_stored_before_window_read:forall P H S W(process:P),
  forall high,exists rest,next high=Set_high process high(Window process rest).
 Proof. intros. eexists. split. - reflexivity. - intros. eexists. reflexivity. Qed.
 Theorem cow_reads_low_then_limit:forall P H S W(parent process:P),
- @cow_child P H S W parent process=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
+ @cow_plain_child P H S W parent process=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
 Proof. reflexivity. Qed.
+Theorem cow_reads_parent_window_first:forall P H S W(parent process:P),
+ exists next,@cow_child P H S W parent process=Window parent next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem windowless_parent_forks_plainly:forall P H S W(parent process:P),
+ exists next,@cow_child P H S W parent process=Window parent next/\next None=cow_plain_child parent process.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem window_cow_copies_before_table:forall P H S W(parent process:P)lo hi delta,
+ @cow_window_child P H S W parent process lo hi delta=Low(fun low=>Limit(fun limit=>
+ Allocate(PrimInt63.sub hi lo)(fun found=>match found with None=>Done false
+ |Some copy=>Copy copy(PrimInt63.add lo delta)(PrimInt63.sub hi lo)
+  (New_private lo hi copy low limit(fork_window_ready parent process low limit lo hi copy(PrimInt63.sub hi lo)))end))).
+Proof. reflexivity. Qed.
+Theorem invalid_window_table_releases_copy:forall P H S W(parent process:P)low limit lo hi copy length,
+ @fork_window_ready P H S W parent process low limit lo hi copy length 0%uint63=Release copy length(Done false).
+Proof. reflexivity. Qed.
+Theorem valid_window_table_owns_copy:forall P H S W(parent process:P)low limit lo hi copy length root,
+ PrimInt63.eqb root 0%uint63=false->exists next,
+ @fork_window_ready P H S W parent process low limit lo hi copy length root=
+ Set_root process root(Set_owned_private process root copy length(High parent next)).
+Proof. intros. unfold fork_window_ready. rewrite H0. eexists. reflexivity. Qed.
 Theorem invalid_fork_root_does_not_mutate:forall P H S W(parent process:P)low high,
  @fork_ready P H S W parent process low high 0%uint63=Done false.
 Proof. reflexivity. Qed.

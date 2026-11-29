@@ -29,8 +29,10 @@ Definition providers invalid := Native.Export (
     @Native.New_table PrimInt63.int PrimInt63.int capacity) ;;
   table_function <- raw borrow_table ;;
   make_high <- raw make_high ;;
+  free_low <- raw release_low ;;
   let high_ops := make_high high low (fun _ => get_limit limit) fresh borrowed
-    (table_function make_table) page fault in
+    (table_function make_table) page fault
+    (fun length => as_allocator alloc_aligned 4096%uint63 length) copy free_low in
   ensure <- raw ensure ;; child <- raw make_child ;;
   child <- Native.Call_callback label_child (child high_ops) ;;
   Native.Return (alloc_plain,

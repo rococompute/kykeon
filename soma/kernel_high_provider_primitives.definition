@@ -50,5 +50,6 @@ OCaml Native External Value build :
   (guest_space -> span) -> word -> word -> (unit -> word) ->
   (word -> word -> word -> word) -> (word -> word -> word -> word -> word -> word) ->
   (word -> page_table) -> (proc -> word -> word) -> exception_value ->
+  (word -> option word) -> (word -> word -> word -> unit) -> (word -> word -> unit) ->
   operations proc hvm memory_state guest_space :=
   "Kernel_high_init.build_live_operations".

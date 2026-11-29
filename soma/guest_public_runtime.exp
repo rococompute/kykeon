@@ -11,7 +11,8 @@ Theorem typed_address_piece_respects_configured_window :
   forall read low high delta page cow_low cow_high space beginning stop position callback next size encoded,
   guest_memory.lt position stop = true ->
   (guest_memory.le guest_memory.high_base position ||
-    (guest_memory.le (cow_low space) position && guest_memory.lt position (cow_high space))) = true ->
+    (guest_memory.le (cow_low space) position && guest_memory.lt position (cow_high space) &&
+     negb (guest_memory.le (low space) position && guest_memory.lt position (high space)))) = true ->
   guest_memory.checked_page_piece position stop = Some (size,encoded) ->
   let native := make_address read low high delta page cow_low cow_high in
   guest_memory.step native
