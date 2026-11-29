@@ -16,14 +16,41 @@ async function expectConnectionDenied() {
 await expectConnectionDenied();
 console.log("Guest TCP egress denied");
 
-const server = createServer((socket) => socket.pipe(socket));
-try {
-  server.listen({ host: "127.0.0.1", port: 0 });
-  await once(server, "listening", { signal: AbortSignal.timeout(2000) });
+async function expectListenDenied(host) {
+  const listener = createServer();
+  try {
+    const ready = once(listener, "listening", { signal: AbortSignal.timeout(2000) });
+    listener.listen({ host, port: 0 });
+    await assert.rejects(ready, { code: /^(EACCES|EADDRNOTAVAIL)$/ });
+  } finally {
+    listener.close();
+  }
+}
 
-  const socket = createConnection({ host: "127.0.0.1", port: server.address().port });
+const server = createServer((socket) => socket.pipe(socket));
+let port;
+try {
+  const ready = once(server, "listening", { signal: AbortSignal.timeout(2000) });
+  server.listen({ host: "127.0.0.1", port: 0 });
+  await ready;
+  const address = server.address();
+  assert.equal(address.address, "127.0.0.1");
+  port = address.port;
+  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+
+  const duplicate = createServer();
+  try {
+    const ready = once(duplicate, "listening", { signal: AbortSignal.timeout(2000) });
+    duplicate.listen({ host: "127.0.0.1", port });
+    await assert.rejects(ready, { code: "EADDRINUSE" });
+  } finally {
+    duplicate.close();
+  }
+
+  const socket = createConnection({ host: "127.0.0.1", port });
   try {
     await once(socket, "connect", { signal: AbortSignal.timeout(2000) });
+    socket.setTimeout(2000, () => socket.destroy(new Error("loopback echo timed out")));
     socket.end("kykeon-loopback");
     const chunks = [];
     for await (const chunk of socket) chunks.push(chunk);
@@ -32,16 +59,20 @@ try {
     socket.destroy();
   }
 } finally {
+  const closed = once(server, "close", { signal: AbortSignal.timeout(2000) });
   server.close();
+  await closed;
 }
 
-const wildcard = createServer();
+const closedPort = createConnection({ host: "127.0.0.1", port });
 try {
-  wildcard.listen({ host: "0.0.0.0", port: 0 });
-  await assert.rejects(once(wildcard, "listening", { signal: AbortSignal.timeout(2000) }), {
-    code: /^(EACCES|EADDRNOTAVAIL)$/,
+  await assert.rejects(once(closedPort, "connect", { signal: AbortSignal.timeout(2000) }), {
+    code: "ECONNREFUSED",
   });
 } finally {
-  wildcard.close();
+  closedPort.destroy();
 }
+
+await expectListenDenied("0.0.0.0");
+await expectListenDenied("192.0.2.1");
 console.log("Guest TCP loopback and isolation probe passed");

@@ -333,6 +333,15 @@ static void ttbr0_switch(uint64_t t)
                          ::"r"(t) : "memory");
 }
 
+static void pgt_free_level(uint64_t *t, int level)
+{
+    if (level < 3)
+        for (int i = 0; i < 512; i++)
+            if ((t[i] & 3) == PG_TABLE)
+                pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
+    free(t);
+}
+
 /* lx_space_new lo hi priv rlo rhi: a page table remapping [lo, hi)
  * (page-aligned) onto [priv, priv + hi - lo), with [rlo, rhi) mapped
  * read-only (a fork child's copy-on-write view); 0 if out of memory. */
@@ -343,14 +352,17 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
     const uint64_t page_exec = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
     const uint64_t page_ro = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
     const uint64_t block_exec = PG_BLOCK | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
-    uint64_t *pgd = pgt_page(), *pud = pgt_page();
-    if (!pgd || !pud)
+    uint64_t *pgd = pgt_page();
+    if (!pgd)
         return Val_long(0);
+    uint64_t *pud = pgt_page();
+    if (!pud)
+        goto allocation_failed;
     pgd[0] = (uint64_t)pud | PG_TABLE;
     for (uint64_t gb = 0; gb < 4; gb++) {
         uint64_t *pmd = pgt_page();
         if (!pmd)
-            return Val_long(0);
+            goto allocation_failed;
         pud[gb] = (uint64_t)pmd | PG_TABLE;
         for (uint64_t i = 0; i < 512; i++) {
             uint64_t base = (gb << 30) | (i << 21), bend = base + (1UL << 21);
@@ -362,7 +374,7 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
             }
             uint64_t *pte = pgt_page();
             if (!pte)
-                return Val_long(0);
+                goto allocation_failed;
             pmd[i] = (uint64_t)pte | PG_TABLE;
             for (uint64_t j = 0; j < 512; j++) {
                 uint64_t va = base | (j << 12);
@@ -370,25 +382,20 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
                     pte[j] = 0; /* zero page and solo5's page tables */
                 else if (first && va < 0x100000)
                     pte[j] = va | page_ro; /* hvt boot info / cmdline */
-                else if (va >= lo && va < hi)
-                    pte[j] = (va - lo + priv) | page_exec;
-                else
-                    pte[j] = va | page_exec | (va >= rlo && va < rhi ? PG_RO : 0);
+                else {
+                    uint64_t pa = va >= lo && va < hi ? va - lo + priv : va;
+                    pte[j] = pa | page_exec | (va >= rlo && va < rhi ? PG_RO : 0);
+                }
             }
         }
     }
     pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
     __asm__ __volatile__("dsb ishst" ::: "memory");
     return Val_long((uint64_t)pgd);
-}
 
-static void pgt_free_level(uint64_t *t, int level)
-{
-    if (level < 3)
-        for (int i = 0; i < 512; i++)
-            if ((t[i] & 3) == PG_TABLE)
-                pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
-    free(t);
+allocation_failed:
+    pgt_free_level(pgd, 0);
+    return Val_long(0);
 }
 
 value lx_space_new(value *argv, int argn)

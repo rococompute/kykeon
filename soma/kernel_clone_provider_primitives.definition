@@ -71,13 +71,14 @@ OCaml Native External Value walk_fds : (word -> descriptor -> unit) -> fds -> un
 OCaml Native External Value wait : unit -> promise unit * waiter := "Lwt.wait".
 OCaml Native External Value force_spawn : reference (thread -> unit) -> thread -> unit := "Stdlib.(!)".
 OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value scope : option guest_space -> (unit -> unit) -> unit := "Guest.with_space".
 OCaml Native External Value peek : word -> word -> string := "Guest.peek".
 OCaml Native External Value poke : word -> string -> unit := "Guest.poke".
 OCaml Native External Value build :
   (thread -> proc) -> (thread -> guest_context) -> (guest_context -> nat -> word -> unit) ->
   (proc -> option word -> guest_context -> thread) -> (thread -> thread -> unit) ->
   (thread -> thread -> unit) -> (thread -> word) -> (proc -> word) ->
-  (word -> word -> unit) -> (thread -> word -> unit) -> (thread -> unit) -> (proc -> proc) ->
+  (word -> word -> unit) -> (proc -> word -> word -> unit) -> (thread -> word -> unit) -> (thread -> unit) -> (proc -> proc) ->
   (proc -> proc -> inherited_field -> unit) -> (proc -> proc -> unit) -> (proc -> cow_view) ->
   (proc -> proc -> bool) -> (thread -> nat -> word) -> (proc -> maps) ->
   (word -> word -> string) -> (unit -> promise unit * waiter) -> (proc -> waiter -> unit) ->

@@ -63,4 +63,4 @@ let ()=
   Gc.allocated_bytes()-.start in
  let a=allocation true old_calls and b=allocation false current_calls in
  require "direct original dispatcher call allocation"(a=b);
- Printf.printf "PASS: actual checked routing preserves all 31 native argument identities, borrowed record/direct dispatcher identity, initialization faults, partials, exact promise/fault/cancellation, caller scope and original allocation (%.0f/%.0f B).\n"a b
+ Printf.printf "PASS: actual checked routing preserves all 31 native argument identities, borrowed route identity and direct fallback, initialization faults, partials, exact promise/fault/cancellation, caller scope and original allocation (%.0f/%.0f B).\n"a b

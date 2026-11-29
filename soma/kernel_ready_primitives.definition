@@ -44,3 +44,8 @@ OCaml Native Build make_readiness :
   "pipe_generation" "clock" "socket_type" "socket_queue" "socket_flow" "socket_error"
   "socket_eof" "socket_size" "socket_generation" "entry_mask" "entry_last" "entry_lastgen"
   "entry_object" "fold".
+
+OCaml Native External Value listener_probe :
+  Handles.reference (flow -> option bool) := "Kernel_loopback.listener_probe".
+OCaml Native External Value probe_listener :
+  Handles.reference (flow -> option bool) -> flow -> option bool := "Stdlib.(!)".

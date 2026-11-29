@@ -194,6 +194,7 @@ Definition assemble
   action_read <- Native.Call_callback action_read tt ;;
   action_write <- Native.Call_callback action_write tt ;;
   action_vector_io <- Native.Call_callback action_vector_io tt ;;
+  action_pwritev <- Native.Call_callback action_pwritev tt ;;
   action_positional_io <- Native.Call_callback action_positional_io tt ;;
   action_seek <- Native.Call_callback action_seek tt ;;
   action_getdents <- Native.Call_callback action_getdents tt ;;
@@ -308,6 +309,7 @@ Definition assemble
     kernel_syscall_dispatch.plan_read := action_read;
     kernel_syscall_dispatch.plan_write := action_write;
     kernel_syscall_dispatch.plan_vector_io := action_vector_io;
+    kernel_syscall_dispatch.plan_pwritev := action_pwritev;
     kernel_syscall_dispatch.plan_positional_io := action_positional_io;
     kernel_syscall_dispatch.plan_seek := action_seek;
     kernel_syscall_dispatch.plan_getdents := action_getdents;

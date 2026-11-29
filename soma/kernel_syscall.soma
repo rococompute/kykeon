@@ -58,6 +58,7 @@ Inductive syscall_kind :=
 | Sys_openat
 | Sys_pipe
 | Sys_positional_io (read_mode : bool)
+| Sys_pwritev
 | Sys_ppoll
 | Sys_prctl
 | Sys_pselect
@@ -142,6 +143,7 @@ Definition declared_entries : list (PrimInt63.int * syscall_entry) := [
   (66%uint63, Entry_kind (Sys_vector_io true));
   (67%uint63, Entry_kind (Sys_positional_io true));
   (68%uint63, Entry_kind (Sys_positional_io false));
+  (70%uint63, Entry_kind Sys_pwritev);
   (71%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 22%uint63)));
   (72%uint63, Entry_kind (Sys_pselect));
   (73%uint63, Entry_kind (Sys_ppoll));
@@ -334,7 +336,7 @@ Definition table := (Dispatch_node 139%uint63 (Entry_kind (Sys_sigreturn))
         (Dispatch_node 71%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 22%uint63)))
           (Dispatch_node 68%uint63 (Entry_kind (Sys_positional_io false))
             Dispatch_empty
-            Dispatch_empty)
+            (Dispatch_node 70%uint63 (Entry_kind Sys_pwritev) Dispatch_empty Dispatch_empty))
           (Dispatch_node 72%uint63 (Entry_kind (Sys_pselect))
             Dispatch_empty
             Dispatch_empty)))))

@@ -1,5 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
 Import kernel_syscall kernel_syscall_dispatch kernel_syscall_providers.
 Import kernel_objects_native kernel_proc_layout_native.
 OCaml Native Variant Alias kind := kernel_syscall.syscall_kind As "Kernel_syscall.syscall_kind".
@@ -91,3 +92,53 @@ OCaml Native External Value classify : PrimInt63.int -> (nat -> PrimInt63.int) -
 OCaml Native External Value high_base : PrimInt63.int := "Guest.high_base".
 OCaml Native External Value high_top : PrimInt63.int := "Guest.high_top".
 OCaml Native External Value dispatch : route_type -> (PrimInt63.int -> (nat -> PrimInt63.int) -> PrimInt63.int -> kind) -> PrimInt63.int -> PrimInt63.int -> thread -> PrimInt63.int -> promise PrimInt63.int := "Kernel_syscall_dispatch.dispatch_with".
+
+Local Abbreviation word := PrimInt63.int.
+Import net_state_native.
+OCaml Native External Value loopback_equal : sock -> sock -> bool := "Stdlib.(==)".
+OCaml Native External Value loopback_policy : reference (string -> word -> bool) := "Net.allowed".
+OCaml Native Get AsFunction loopback_owner : thread -> proc := "proc".
+OCaml Native Get AsFunction loopback_object : fd -> obj := "obj".
+OCaml Native Get AsFunction loopback_kind : obj -> okind := "k".
+OCaml Native Case loopback_socket : okind -> option sock := "Kernel_objects.Layout.Sock" 1.
+OCaml Native Get AsFunction loopback_domain : sock -> word := "domain".
+OCaml Native Get AsFunction loopback_type : sock -> word := "stype".
+OCaml Native Get AsFunction loopback_flow : sock -> option kernel_objects_native.flow := "flow".
+OCaml Native Set AsFunction loopback_set_flow : sock -> option kernel_objects_native.flow -> unit := "flow".
+OCaml Native Set AsFunction loopback_set_port : sock -> word -> unit := "lport".
+OCaml Native External Value loopback_read_address : word -> option (string * word) := "read_sockaddr".
+OCaml Native External Value loopback_write_address : word -> word -> word -> string -> word -> unit := "write_sockaddr".
+OCaml Native External Value loopback_allow : reference (string -> word -> bool) -> string -> word -> bool := "Stdlib.(!)".
+OCaml Native External Value loopback_nat : word -> nat := "Fun.id".
+Import boot_network_native.
+OCaml Native External Value loopback_as_flow : boot_network_native.flow -> kernel_objects_native.flow := "Fun.id".
+OCaml Native External Value loopback_callable :
+  Native.callback thread (Native.callback word (promise word)) ->
+  thread -> word -> promise word := "Fun.id".
+OCaml Native External Value loopback_read32 : word -> word := "Guest.get_u32".
+
+Import kernel_network_root_labels.
+Import kernel_network_effects_primitives.
+OCaml Native External Value loopback_storage : word -> socket_view net_state_native.flow -> sock :=
+  "Kernel_network_storage.socket".
+OCaml Native External Value loopback_initial : word -> word -> socket_view net_state_native.flow :=
+  "Kernel_network.initial_socket".
+OCaml Native External Value loopback_make_object : object_factory := "mkobj".
+OCaml Native External Value loopback_install : install_factory := "install_fd".
+OCaml Native External Value loopback_notify : unit -> unit := "notify".
+OCaml Native External Value loopback_async :
+  Native.callback unit (promise unit) -> unit := "Lwt.async".
+OCaml Native Get AsFunction loopback_rx : sock -> Native.text_buffer := "rx".
+OCaml Native External Value loopback_append : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native Set AsFunction loopback_set_peer : sock -> option (string * word) -> unit := "peer".
+OCaml Native Set AsFunction loopback_set_eof : sock -> bool -> unit := "eof".
+OCaml Native Get AsFunction loopback_generation : sock -> word := "sgen".
+OCaml Native Set AsFunction loopback_set_generation : sock -> word -> unit := "sgen".
+
+OCaml Native External Value loopback_listener_probe :
+  reference (kernel_objects_native.flow -> option bool) := "Kernel_loopback.listener_probe".
+OCaml Native External Value loopback_flow_equal :
+  kernel_objects_native.flow -> kernel_objects_native.flow -> bool := "Stdlib.(==)".
+OCaml Native External Value loopback_poll_callable :
+  Native.callback kernel_objects_native.flow (option bool) ->
+  kernel_objects_native.flow -> option bool := "Fun.id".

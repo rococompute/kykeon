@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a Node or Next.js smoke for a model-free Kykeon guest."""
+"""Stage and run TypeScript compatibility checks in a model-free Kykeon guest."""
 
 import argparse
 import hashlib
@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from linux_payload import elf_info, runtime_libraries
 HERE = Path(__file__).resolve().parents[1]
 GUEST_NODE = "/opt/kykeon/typescript"
 GUEST_NEXT = "/home/agent/next-app"
+GUEST_FORK_PROBE = "/home/agent/fork-environment"
 
 
 def digest(path):
@@ -42,6 +44,38 @@ def install_next_fixture(root, node, npm_cli, cache, run):
     return app
 
 
+def write_rootfs(root, run, files, libraries):
+    for path, source in sorted(libraries.items()):
+        destination = root / path.lstrip("/")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        files[path] = digest(destination)
+    (run / "elf-closure.json").write_text(json.dumps(files, indent=2) + "\n")
+    for directory in ("home/agent", "tmp", "usr/bin"):
+        (root / directory).mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", "--from-stage", root], check=True,
+    )
+
+
+def prepare_fork_probe(fork_probe, sysroot, run):
+    with tempfile.TemporaryDirectory(dir=run) as temporary:
+        root = Path(temporary)
+        info = elf_info(fork_probe)
+        with fork_probe.open("rb") as executable:
+            executable.seek(16)
+            elf_type = executable.read(2)
+        if not info or not info[0] or elf_type != struct.pack("<H", 2):
+            raise ValueError("fork probe must be a dynamically linked ARM64 executable built with -no-pie")
+        if not os.access(fork_probe, os.X_OK):
+            raise ValueError("fork probe must have executable permissions")
+        probe = root / GUEST_FORK_PROBE.lstrip("/")
+        probe.parent.mkdir(parents=True)
+        shutil.copy2(fork_probe, probe)
+        libraries = runtime_libraries(probe.parent, sysroot, "/home/agent")
+        write_rootfs(root, run, {GUEST_FORK_PROBE: digest(probe)}, libraries)
+
+
 def prepare(toolchain, sysroot, run, next_cache=None):
     manifest = HERE / "scripts/typescript-toolchain.json"
     if digest(manifest) != digest(toolchain / manifest.name):
@@ -62,25 +96,16 @@ def prepare(toolchain, sysroot, run, next_cache=None):
         node.parent.mkdir(parents=True)
         shutil.copy2(source, node)
         libraries = runtime_libraries(node.parent, sysroot, guest_dir)
+        files = {guest_path: digest(node)}
         if next_cache is not None:
             app = install_next_fixture(
                 root, source, distribution / spec["npmEntrypoint"], next_cache, run,
             )
             libraries.update(runtime_libraries(app, sysroot, GUEST_NEXT))
-        files = {guest_path: digest(node)}
-        for path, source in sorted(libraries.items()):
-            destination = root / path.lstrip("/")
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, destination)
-            files[path] = digest(destination)
-        (run / "elf-closure.json").write_text(json.dumps(files, indent=2) + "\n")
-        for directory in ("home/agent", "tmp", "usr/bin"):
-            (root / directory).mkdir(parents=True, exist_ok=True)
+        (root / "home/agent").mkdir(parents=True, exist_ok=True)
         for probe in ("node-probe.mjs", "node-loopback-probe.mjs"):
             shutil.copyfile(HERE / "test/typescript" / probe, root / "home/agent" / probe)
-        subprocess.run(
-            [HERE / "scripts/mkrootfs.sh", run / "rootfs.tar", "--from-stage", root], check=True,
-        )
+        write_rootfs(root, run, files, libraries)
     return guest_path, spec["version"]
 
 
@@ -95,27 +120,42 @@ def main():
     mode.add_argument("--loopback-only", action="store_true", help="check guest TCP isolation")
     mode.add_argument("--next-worker-probe", action="store_true", help="check nested Next.js workers")
     mode.add_argument("--next-typecheck", action="store_true", help="type-check the Next.js fixture")
+    parser.add_argument("--fork-probe", type=Path, help="stage or run the compiled fixed-address fork regression")
     parser.add_argument("--next-cache", type=Path, help="prepared npm cache for the Next.js fixture")
     args = parser.parse_args()
     if (args.next_typecheck or args.next_worker_probe) and args.next_cache is None:
         parser.error("Next.js checks require --next-cache")
-    if (args.version_only or args.loopback_only) and args.next_cache is not None:
-        parser.error("standalone Node probes cannot be combined with --next-cache")
+    if (args.version_only or args.loopback_only or args.fork_probe) and args.next_cache is not None:
+        parser.error("standalone probes cannot be combined with --next-cache")
+    if args.fork_probe and (args.version_only or args.loopback_only):
+        parser.error("--fork-probe selects a separate guest check")
     run = Path(tempfile.mkdtemp(prefix="typescript-guest.", dir=args.output_parent.resolve()))
     print(f"Guest experiment: {run}", flush=True)
     cache = args.next_cache.resolve() if args.next_cache is not None else None
-    node, version = prepare(args.toolchain.resolve(), args.sysroot.resolve(), run, cache)
+    sysroot = args.sysroot.resolve()
+    if args.fork_probe:
+        prepare_fork_probe(args.fork_probe, sysroot, run)
+    else:
+        node, version = prepare(args.toolchain.resolve(), sysroot, run, cache)
     if args.stage_only:
         return 0
 
-    arguments = "--version" if args.version_only else "/home/agent/node-probe.mjs"
-    expected = f"v{version}" if args.version_only else "Node runtime probe passed"
-    if args.loopback_only:
-        arguments = "/home/agent/node-loopback-probe.mjs"
-        expected = "Guest TCP loopback and isolation probe passed"
     guest_timeout = 20
     cwd = "/home/agent"
-    guest_command = f"{node}\\ {arguments}"
+    expected_count = 1
+    if args.fork_probe:
+        guest_timeout = 10
+        guest_command = GUEST_FORK_PROBE
+        expected = "Fork preserved the parent environment"
+        # The runner prints a final screen capture that can repeat guest output.
+        expected_count = 2
+    else:
+        arguments = "--version" if args.version_only else "/home/agent/node-probe.mjs"
+        expected = f"v{version}" if args.version_only else "Node runtime probe passed"
+        if args.loopback_only:
+            arguments = "/home/agent/node-loopback-probe.mjs"
+            expected = "Guest TCP loopback and isolation probe passed"
+        guest_command = f"{node}\\ {arguments}"
     if cache is not None:
         guest_timeout = 120
         cwd = GUEST_NEXT
@@ -151,10 +191,11 @@ def main():
             log.write(f"{error}\n".encode())
             raise
     (run / "exit-status.txt").write_text(f"{status}\n")
-    if status != 0 or not any(
-        line.strip() == expected.encode()
-        for line in (run / "console.log").read_bytes().splitlines()
-    ):
+    console = (run / "console.log").read_bytes()
+    if args.fork_probe:
+        console = console.split(b"----- screen (final) -----", 1)[0]
+    matches = sum(line.strip() == expected.encode() for line in console.splitlines())
+    if status != 0 or matches < expected_count:
         return 1
     return 0
 

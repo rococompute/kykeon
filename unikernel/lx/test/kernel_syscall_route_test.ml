@@ -78,6 +78,7 @@ let run ~before ~mode ~injected number registers =
     plan_read = (fun process -> plan ("read", [process]));
     plan_write = (fun process -> plan ("write", [process]));
     plan_vector_io = (fun process flag1 -> plan ("vector_io", [process; bit flag1]));
+    plan_pwritev = (fun process -> plan ("pwritev", [process]));
     plan_positional_io = (fun process flag1 -> plan ("positional_io", [process; bit flag1]));
     plan_seek = ("seek", []);
     plan_getdents = (fun process -> plan ("getdents", [process]));
@@ -193,7 +194,9 @@ let () =
     incr tested;
     snd old
   in
-  let numbers = List.init 450 Fun.id @ [min_int; -1; max_int] in
+  let stage, events = run ~before:false ~mode:Ready ~injected:None 70 [|3;21;2;23;0;0|] in
+  require (stage = `Return 71 && List.mem ("plan:pwritev", [11]) events) "pwritev dispatch";
+  let numbers = List.filter ((<>) 70) (List.init 450 Fun.id) @ [min_int; -1; max_int] in
   List.iter (fun first ->
     List.iter (fun advice ->
       let registers = [|first;21;advice;23;24;25|] in

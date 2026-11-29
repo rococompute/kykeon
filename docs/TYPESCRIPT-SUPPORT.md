@@ -2,7 +2,8 @@
 
 The [plan](https://github.com/rococompute/kykeon/blob/typescript-projects-plan/docs/TYPESCRIPT-PROJECTS-PLAN.md)
 defines the guest acceptance gates. The reference runs below were executed on
-Linux ARM64. Kykeon TypeScript guest acceptance is pending.
+Linux ARM64. The Next.js fixture has passed in the Kykeon guest. The broader
+TypeScript acceptance gates have the status listed below.
 
 | Capability | Linux ARM64 reference | Kykeon guest |
 | --- | --- | --- |
@@ -12,7 +13,8 @@ Linux ARM64. Kykeon TypeScript guest acceptance is pending.
 | TypeScript 7.0.2 native compiler | Same calculator checks via npm launcher and Linux ARM64 platform executable | Pending |
 | Locked dependency | picocolors resolved through ESM and CommonJS, with an offline cache miss control | Pending |
 | Fresh-VM restore, live agent and evaluator | Guest-only acceptance | Pending |
-| Native addons, install hooks, bundlers and watchers | Outside the initial compatibility class | Pending |
+| Next.js 16.4.6 TypeScript App Router | Offline install, Webpack build, typecheck and HTTP smoke | Production build and HTTP smoke passed on Asahi HVT |
+| General native addons, install hooks, bundlers and watchers | Outside the initial compatibility class | Pending |
 
 ## Linux baseline
 
@@ -208,8 +210,8 @@ On the same image, invoking `tsc --noEmit` directly passed for the Next.js
 fixture. The guest runner exposes this check with `--next-cache "$npm_cache"
 --next-typecheck`. A diagnostic run with `experimental.webpackBuildWorker`
 disabled compiled successfully in the main Next.js process, then timed out
-at Next.js's internal TypeScript phase. The fixture keeps its default worker
-configuration for the full guest smoke.
+at Next.js's internal TypeScript phase. That initial diagnostic kept the default worker configuration for the
+full guest smoke.
 
 The guest runner supplies an explicit `127.0.0.1/32` TCP allow-list. The
 offline tender still discards Ethernet frames, and there is no configured
@@ -238,3 +240,78 @@ child's write to its own glibc `environ` is visible to the second executable
 instance in Kykeon. The same program preserves both parents' environment
 on Linux ARM64. The failure occurs on the stack-only fork fallback for
 parents with private image remapping.
+
+The Soma serialized fork fallback now also saves and restores the
+private ELF window around the wait. The fixed-address regression exited
+zero on the relinked Asahi image, and the nested Next.js worker probe
+passed in both process and thread modes. The fallback still borrows the
+parent's page table while the child runs, so these checks establish
+restoration after the wait. The production Webpack run continued beyond
+the earlier worker crash, emitted `pthread_getschedparam` errors, and
+reached the 120-second watchdog. The syscall trace showed Node attempting
+unimplemented `pwritev` on a compile-cache file. The same scheduler
+messages appeared with the Node compile cache disabled.
+
+Soma now dispatches ARM64 `pwritev` to the existing vector gather and
+regular-file positioned write paths. A guest probe passed for multiple
+vectors, an empty vector list, an invalid negative offset, and an
+unchanged descriptor position. The relinked image also passed the fork
+and nested worker probes. A 30-second Webpack rerun still reached the
+watchdog with the scheduler errors.
+
+A later syscall trace showed the parent could reap the Webpack worker but
+deadlocked before its next `clone`, waiting on libuv's spawn read-write
+lock. A fixed-address pthread probe reproduced the lost lock ownership.
+Soma now applies `CLONE_CHILD_SETTID` in the child mapping once COW is
+established. The serialized fallback restores the calling thread's TID
+slot after the wait. The nested pthread probe and the environment probe
+passed in the relinked Asahi guest.
+
+The fixture runs Webpack inline on the single-CPU guest. Next.js still
+runs its TypeScript and page-data workers, generates the static pages,
+and emits the dynamic route. The first production smoke with this
+configuration reached the server and returned `ENOTSUP` from the IPv4
+loopback listener. The default process-based Webpack worker is still
+under investigation.
+
+The guest-local listener policy is checked in Soma. It admits only
+`127.0.0.1`, checks the selected port against the allow-list, rejects port
+collisions, and bounds the FIFO of pending connections by the listener
+backlog. The extracted policy passed checks for port-range exhaustion
+and the highest ephemeral port. The Node guest probe now also checks the
+reported bound address, duplicate binds, connection refusal after
+listener close, and rejection of wildcard and nonloopback listeners.
+These checks cover the listener policy independently of socket dispatch.
+
+The Soma loopback implementation now has a registry per kernel instance
+and an in-memory duplex connection. The registry owns port reservations,
+listener backlog, and pending endpoints. It returns the listener identity
+when a connection is queued so the socket layer can notify epoll. Each
+stream direction holds one pending write, preserves queued data across a
+write shutdown, and wakes a blocked peer when the connection closes.
+Native and bytecode checks exercised the extracted connection code.
+These checks cover the extracted transport independently of Linux descriptors.
+
+The Linux IPv4 stream `bind`, `listen`, and `getsockname` paths now
+use that registry. The socket's existing final-descriptor close path
+releases its port. The guest probe checks that closing one copy of a
+duplicated descriptor preserves the reservation and closing the final
+copy releases it. It also exercises an allow-list restricted to a
+single ephemeral port.
+With only `127.0.0.1:50001` permitted, an ephemeral bind selected port
+50001 in the HVT guest. The allow-list is read when each operation runs,
+after boot has installed the guest's policy.
+
+Linux IPv4 stream connect and accept now attach the in-memory endpoints
+to guest descriptors. The listener signals EPOLLIN only when a connection
+is queued. The Asahi HVT stream probe passed epoll, bidirectional I/O,
+write shutdown, and refusal after close. The Node probe passed loopback
+echo and confirmed that the guest denied nonlocal egress and rejected
+wildcard and nonloopback listeners.
+
+The production Next.js smoke builds and type-checks the app in the guest,
+starts its production server on an ephemeral IPv4 loopback port, fetches
+the rendered page, and verifies that the dynamic route echoes a fresh
+request value. The guest runner uses Node's single-process test mode.
+The isolated Node test-worker mode still hit a guest fault. The tested
+socket subset includes nonblocking accept and write shutdown.

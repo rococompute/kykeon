@@ -148,6 +148,7 @@ OCaml Native External Value action_openat : file_native seconds -> proc -> file_
 OCaml Native External Value action_read : proc -> io_action := "Kernel_sysio.sys_read".
 OCaml Native External Value action_write : proc -> io_action := "Kernel_sysio.sys_write".
 OCaml Native External Value action_vector_io : proc -> bool -> io_action := "Kernel_sysio.sys_vector".
+OCaml Native External Value action_pwritev : proc -> io_action := "Kernel_sysio.sys_pwritev".
 OCaml Native External Value action_positional_io : proc -> bool -> io_action := "Kernel_sysio.sys_positional".
 OCaml Native External Value action_seek : fd_action := "Kernel_descriptor.seek".
 OCaml Native External Value action_getdents : proc -> io_action := "Kernel_sysio.sys_getdents".

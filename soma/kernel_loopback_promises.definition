@@ -1,0 +1,8 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
+
+OCaml Library "lwt".
+OCaml Native External Type wakeup (A : Type) := "Lwt.u".
+OCaml Native External Value wait : forall A : Type, unit -> promise A * wakeup A := "Lwt.wait".
+OCaml Native External Value wake : forall A : Type, wakeup A -> A -> unit := "Lwt.wakeup_later".
+OCaml Native External Type flow := "Net.flow".

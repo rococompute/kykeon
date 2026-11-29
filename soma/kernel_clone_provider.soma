@@ -21,13 +21,13 @@ Definition make :=
     with_break <- raw with_break ;; with_high_break <- raw with_break_high ;; with_waiter <- raw with_waiter ;;
     inherit_state <- raw inherit_state ;; cow <- raw current_cow ;;
     walk <- raw walk_fds ;; wait <- raw wait ;; spawn <- raw force_spawn ;;
-    write32 <- raw write32 ;; peek <- raw peek ;; poke <- raw poke ;; build <- raw build ;;
+    write32 <- raw write32 ;; scope <- raw scope ;; peek <- raw peek ;; poke <- raw poke ;; build <- raw build ;;
     Native.Return (fun copy_context register new_thread spawn_ref new_process copy_descriptor
       make_cow register_get =>
       build owner (fun thread => copy_context (context thread)) register new_thread
         (fun source target => put_mask target (mask source))
         (fun source target => put_stack target (stack source)) tid (fun p => pid (read p))
-        write32 clear (fun thread => spawn spawn_ref thread) new_process
+        write32 (fun child address value => scope (proc_window (read child)) (fun _ => write32 address value)) clear (fun thread => spawn spawn_ref thread) new_process
         (inherit_state read write exe cmdline env umask low_break brk high_break
           with_exe with_cmdline with_env with_umask with_low_break with_break with_high_break)
         (fun source target => walk (fun number fd => copy_descriptor target number fd)

@@ -46,6 +46,7 @@ Inductive clone_action (A : Type) :=
 | Clone_thread_id (thread : T) (continue : PrimInt63.int -> clone_action A)
 | Clone_process_id (process : P) (continue : PrimInt63.int -> clone_action A)
 | Clone_write32 (address value : PrimInt63.int) (continue : clone_action A)
+| Clone_write_child32 (process : P) (address value : PrimInt63.int) (continue : clone_action A)
 | Clone_clear_tid (thread : T) (address : PrimInt63.int) (continue : clone_action A)
 | Clone_spawn (thread : T) (continue : clone_action A)
 | Clone_new_process (parent : P) (continue : P -> clone_action A)
@@ -70,6 +71,7 @@ Arguments Clone_copy_altstack {A} source target continue.
 Arguments Clone_thread_id {A} thread continue.
 Arguments Clone_process_id {A} process continue.
 Arguments Clone_write32 {A} address value continue.
+Arguments Clone_write_child32 {A} process address value continue.
 Arguments Clone_clear_tid {A} thread address continue.
 Arguments Clone_spawn {A} thread continue.
 Arguments Clone_new_process {A} parent continue.
@@ -86,30 +88,66 @@ Arguments Clone_await {A} promise continue.
 Arguments Clone_poke {A} address data continue.
 Fixpoint inherit_fields {A} source target fields (continue : clone_action A) := match fields with
 | [] => continue | field::rest => Clone_inherit source target field (inherit_fields source target rest continue) end.
-Definition child_wait process thread flags (saved : option (PrimInt63.int*string)) :=
+Definition wait_with_restore process thread flags saved restore :=
   Clone_waiter (fun promise waiter => Clone_store_waiter process waiter (Clone_spawn thread
     (let result := Clone_process_id process Clone_done in
-    if parent_waits flags (match saved with Some _ => true | None => false end) then
-      Clone_await promise (match saved with None => result | Some (address,data) => Clone_poke address data result end)
+    if parent_waits flags saved then Clone_await promise (restore result)
     else result))).
+Definition child_wait process thread flags (saved : option (PrimInt63.int*string)) :=
+  wait_with_restore process thread flags
+    (match saved with Some _ => true | None => false end)
+    (fun result => match saved with None => result
+       | Some (address,data) => Clone_poke address data result end).
+Definition capture_stack sp_register original parent A (finish : option (PrimInt63.int*string) -> clone_action A) :=
+  Clone_stack_pointer original sp_register (fun pointer => Clone_maps parent (fun maps =>
+    match stack_mapping pointer maps with
+    | None => finish None
+    | Some (start,length) => let '(low,size) := stack_span pointer start length in
+        Clone_peek low size (fun data => finish (Some (low,data))) end)).
 Definition save_stack sp_register original parent process thread flags cow :=
   let finish := child_wait process thread flags in
   if negb (flag_set flags clone_vm) && negb cow then
-    Clone_stack_pointer original sp_register (fun pointer => Clone_maps parent (fun maps =>
-      match stack_mapping pointer maps with
-      | None => finish None
-      | Some (start,length) => let '(low,size) := stack_span pointer start length in
-          Clone_peek low size (fun data => finish (Some (low,data))) end))
+    capture_stack sp_register original parent _ finish
   else finish None.
-Definition select_cow sp_register original parent process thread flags :=
+Definition restore_saved A (saved : option (PrimInt63.int * string)) (next : clone_action A) :=
+  match saved with None => next | Some (address,data) => Clone_poke address data next end.
+Definition save_fork_stack sp_register original parent process thread flags window tid :=
+  let finish image := capture_stack sp_register original parent _ (fun stack =>
+    let launch saved_tid := wait_with_restore process thread flags
+      (match image, stack, saved_tid with None, None, None => false | _, _, _ => true end)
+      (fun result => restore_saved _ stack (restore_saved _ image (restore_saved _ saved_tid result))) in
+    match tid with
+    | None => launch None
+    | Some address => Clone_peek address 4%uint63 (fun data =>
+        Clone_process_id process (fun pid => Clone_write32 address pid (launch (Some (address,data)))))
+    end) in
+  match window with
+  | None => finish None
+  | Some (low,high) => Clone_peek low (sub high low) (fun data => finish (Some (low,data)))
+  end.
+Definition select_cow sp_register original parent process thread flags ctid :=
   Clone_cow_state parent (fun view =>
-    if negb (flag_set flags clone_vm) && cow_allowed view then Clone_make_cow parent process
-      (fun cow => save_stack sp_register original parent process thread flags cow)
-    else save_stack sp_register original parent process thread flags false).
+    let shared := flag_set flags clone_vm in
+    let set_tid := flag_set flags clone_child_settid in
+    let ready := child_wait process thread flags None in
+    let fallback := save_fork_stack sp_register original parent process thread flags in
+    let saved_tid := if set_tid then Some ctid else None in
+    if shared then
+      if set_tid then Clone_process_id process (fun pid => Clone_write32 ctid pid ready) else ready
+    else if cow_allowed view then Clone_make_cow parent process (fun cow =>
+      if cow then
+        if set_tid then Clone_process_id process (fun pid => Clone_write_child32 process ctid pid ready)
+        else ready
+      else fallback None saved_tid)
+    else
+      let window := match clone_translation view with
+      | Some (low,high) => if negb (eq (clone_space view) zero) && lt low high
+          then Some (low,high) else None
+      | None => None end in
+      fallback window saved_tid).
 Definition process_tids sp_register original parent process thread flags ptid ctid :=
-  let finish := select_cow sp_register original parent process thread flags in
+  let finish := select_cow sp_register original parent process thread flags ctid in
   let finish := if flag_set flags clone_child_cleartid then Clone_clear_tid thread ctid finish else finish in
-  let finish := if flag_set flags clone_child_settid then Clone_process_id process (fun pid => Clone_write32 ctid pid finish) else finish in
   if flag_set flags clone_parent_settid then Clone_process_id process (fun pid => Clone_write32 ptid pid finish) else finish.
 Definition new_process sp_register original parent context flags ptid ctid :=
   Clone_new_process parent (fun process => inherit_fields parent process
@@ -142,6 +180,7 @@ Arguments Clone_copy_altstack {P T C Q W A} source target continue.
 Arguments Clone_thread_id {P T C Q W A} thread continue.
 Arguments Clone_process_id {P T C Q W A} process continue.
 Arguments Clone_write32 {P T C Q W A} address value continue.
+Arguments Clone_write_child32 {P T C Q W A} process address value continue.
 Arguments Clone_clear_tid {P T C Q W A} thread address continue.
 Arguments Clone_spawn {P T C Q W A} thread continue.
 Arguments Clone_new_process {P T C Q W A} parent continue.
@@ -174,6 +213,7 @@ Record effects := {
   thread_id : T -> PrimInt63.int;
   process_id : P -> PrimInt63.int;
   write32 : PrimInt63.int -> PrimInt63.int -> unit;
+  write_child32 : P -> PrimInt63.int -> PrimInt63.int -> unit;
   clear_tid : T -> PrimInt63.int -> unit;
   spawn : T -> unit;
   allocate_process : P -> P;
@@ -215,6 +255,8 @@ Definition execute_step (current : action) : Native.program (Native.progress act
   | Clone_thread_id thread next => advance (fun _ => thread_id e thread) next
   | Clone_process_id process next => advance (fun _ => process_id e process) next
   | Clone_write32 address value next => advance (fun _ => write32 e address value) (fun _ => next)
+  | Clone_write_child32 process address value next =>
+    advance (fun _ => write_child32 e process address value) (fun _ => next)
   | Clone_clear_tid thread address next => advance (fun _ => clear_tid e thread address) (fun _ => next)
   | Clone_spawn thread next => advance (fun _ => spawn e thread) (fun _ => next)
   | Clone_new_process process next => advance (fun _ => allocate_process e process) next

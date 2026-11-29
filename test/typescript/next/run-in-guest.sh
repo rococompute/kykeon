@@ -9,5 +9,5 @@ if [ "${2:-}" = typecheck ]; then
 fi
 "$node" node_modules/next/dist/bin/next build --webpack
 "$node" node_modules/typescript/bin/tsc --noEmit
-"$node" --test smoke.test.mjs
+"$node" --test --test-isolation=none smoke.test.mjs
 echo 'Kykeon Next.js guest smoke passed'

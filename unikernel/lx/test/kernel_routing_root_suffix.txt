@@ -1,5 +1,5 @@
 
  let ()=
   require "public routes are the borrowed assembly result"(match !observed_routes with Some routes->routes==syscall_routes|None->false);
-  require "public syscall is the direct partially applied dispatcher"(match !observed_syscall with Some invoke->invoke==syscall|None->false)
+  require "dispatcher initialized before publication"(Option.is_some !observed_syscall)
 end

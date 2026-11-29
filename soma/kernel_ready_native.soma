@@ -36,12 +36,27 @@ Definition build (classify : obj -> ready_kind tty pipe epoll sock) (clock : uni
   lastgen <- Native.Call_callback entry_lastgen tt ;;
   entry_object <- Native.Call_callback entry_object tt ;;
   fold <- Native.Call_callback table_fold tt ;;
+  listener_probe <- Native.Call_callback listener_probe tt ;;
+  listener_ready <- Native.Call_callback probe_listener tt ;;
+  let listener socket :=
+    match socket_flow socket with
+    | None => None
+    | Some flow => listener_ready listener_probe flow
+    end in
   let pipe_size := fun (pipe : pipe) => length (pipe_buffer pipe) in
-  let socket_size := fun (socket : sock) => length (socket_buffer socket) in
+  let socket_size := fun (socket : sock) =>
+    match listener socket with
+    | Some ready => if ready then 1%uint63 else 0%uint63
+    | None => length (socket_buffer socket)
+    end in
+  let connected socket := match listener socket with
+    | Some _ => false
+    | None => has_flow socket_flow socket
+    end in
   let queued := fun (socket : sock) => negb (empty (socket_queue socket)) in
   Native.Call_callback make_readiness
     (classify,(readable,(terminal_epoch,(pipe_size,(readers,(writers,(pipe_epoch,(clock,
-      (socket_type,(queued,(has_flow socket_flow,(error,(eof,(socket_size,(socket_epoch,
+      (socket_type,(queued,(connected,(error,(eof,(socket_size,(socket_epoch,
       (mask,(last,(lastgen,(entry_object,fold_entries fold))))))))))))))))))).
 
 Definition assemble classify clock := Native.Export (build classify clock).

@@ -45,6 +45,7 @@ Record routes (P T R F I D E W C S Y N M MS : Type) := {
   plan_read : P -> I;
   plan_write : P -> I;
   plan_vector_io : P -> bool -> I;
+  plan_pwritev : P -> I;
   plan_positional_io : P -> bool -> I;
   plan_seek : D;
   plan_getdents : P -> I;
@@ -139,6 +140,7 @@ Definition dispatch_with {P T R F I D E W C S Y N M MS}
   | Sys_read => io_run routes th a (plan_read routes p)
   | Sys_write => io_run routes th a (plan_write routes p)
   | Sys_vector_io write_mode => io_run routes th a (plan_vector_io routes p write_mode)
+  | Sys_pwritev => io_run routes th a (plan_pwritev routes p)
   | Sys_positional_io read_mode => io_run routes th a (plan_positional_io routes p read_mode)
   | Sys_seek => result routes (descriptor_run routes p a (plan_seek routes))
   | Sys_getdents => io_run routes th a (plan_getdents routes p)

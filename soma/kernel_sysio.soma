@@ -32,8 +32,10 @@ Definition log_start{P}(process:P)text:=Log_length text(fun length=>
  Log_sub text(if lt length 400%uint63 then length else 400%uint63)(fun preview=>Log_pid process(fun pid=>Log_done pid preview))).
 Inductive object_view(N S:Type):=Object_regular(node:N)|Object_directory(node:N)(snapshot:S)|Object_null|Object_zero|Object_random|Object_other.
 Arguments Object_regular{N S}_. Arguments Object_directory{N S}_ _. Arguments Object_null{N S}. Arguments Object_zero{N S}. Arguments Object_random{N S}. Arguments Object_other{N S}.
-Inductive vector_context(F O C V:Type):=Vector_fd(fd:F)(slot:V)|Vector_entries(object:O)(entries:C)(slot:V).
-Arguments Vector_fd{F O C V}_ _. Arguments Vector_entries{F O C V}_ _ _.
+Inductive vector_context(F O N C V:Type):=Vector_fd(fd:F)(slot:V)|Vector_entries(object:O)(entries:C)(slot:V)
+|Vector_pwrite(node:N)(offset:word)(slot:V).
+Arguments Vector_fd{F O N C V}_ _. Arguments Vector_entries{F O N C V}_ _ _.
+Arguments Vector_pwrite{F O N C V}_ _ _.
 Definition directory_pair{N}name(node:N)(before:list(string*N)):list(string*N):=(name,node)::before.
 Section Control.
 Context{P F O N S C H Q V B X:Type}.
@@ -80,7 +82,7 @@ Inductive action:=
 |Store32(address value:word)(next:unit->action)
 |Char(address value:word)(next:unit->action)
 |Poke(address:word)(text:string)(next:unit->action)
-|Vector(context:vector_context F O C V)(current:vector_action)
+|Vector(context:vector_context F O N C V)(current:vector_action)
 |Pipe_buffer(capacity:word)(next:B->action)
 |Pipe_new(buffer:B)(readers writers generation:word)(next:Q->action)
 |Pipe_object(pipe:Q)(writer:bool)(flags:word)(next:O->action)
@@ -104,6 +106,22 @@ Definition sys_positional process (read_mode:bool):=Arg zero(fun number=>Descrip
  |Object_null|Object_zero|Object_random=>if read_mode then Arg 2%uint63(fun length=>Arg one(fun address=>Read object address length))
    else Arg 2%uint63(fun length=>Arg one(fun address=>Peek address length(fun text=>Write object text)))
  |_=>Done(error 29%uint63)end))end)).
+Definition sys_pwritev process := Arg zero (fun number =>
+ Descriptor process number (fun found => match found with
+ | None => Done (error 9%uint63)
+ | Some fd => Object fd (fun object => View object (fun kind => match kind with
+   | Object_regular node => Arg 2%uint63 (fun count => Arg 3%uint63 (fun offset =>
+      if lt count zero || lt 1024%uint63 count || lt offset zero then Done (error 22%uint63)
+      else if eq count zero then Done zero
+      else Arg one (fun iov => Slot_new (fun slot =>
+        Vector (Vector_pwrite node offset slot) (begin_vector true iov count)))))
+   | _ => Done (error 29%uint63)
+   end))
+ end)).
+Definition vector_pwrite node offset text count :=
+ let write (_:unit) := Bytes text (fun bytes => Pwrite node offset bytes count) in
+ Inode node (fun inode => Shared inode (fun shared =>
+   if shared then Mirror inode offset text write else write tt)).
 Definition directory_start object entries:=Position object(fun position=>Array_length entries(fun count=>
  Arg 2%uint63(fun capacity=>Arg one(fun address=>let initial:=begin_directory address capacity count position in
  Slot_new(fun slot=>Vector(Vector_entries object entries slot)initial))))).
@@ -120,16 +138,19 @@ Definition sys_pipe process:=Pipe_buffer 4096%uint63(fun buffer=>Pipe_new buffer
  Pipe_object pipe true(bor one nonblock)(fun write_object=>Install close process write_object(fun writer=>
  Arg zero(fun address=>Store32 address reader(fun _=>Arg zero(fun address=>Store32(add address 4%uint63)writer(fun _=>Done zero)))))))))))).
 Definition with_buffer slot(next:B->action):action:=Slot_get slot(fun found=>match found with Some buffer=>next buffer|None=>Impossible end).
-Definition vector_step_action length_of(context:vector_context F O C V)(current:vector_action):action:=
+Definition vector_step_action length_of(context:vector_context F O N C V)(current:vector_action):action:=
  let resume current:=Vector context current in
- let slot:=match context with Vector_fd _ slot=>slot|Vector_entries _ _ slot=>slot end in
+ let slot:=match context with Vector_fd _ slot=>slot|Vector_entries _ _ slot=>slot|Vector_pwrite _ _ slot=>slot end in
  match current with
 |Vector_done value=>Done value
 |Vector_continue state=>resume(vector_step length_of state)
 |Vector_read64 address next=>Read64 address(fun value=>resume(next value))
 |Vector_peek address length next=>Peek address length(fun text=>resume(next text))
 |Vector_read_into address length next=>match context with Vector_fd fd _=>Object fd(fun object=>Read_bind object address length(fun value=>resume(next value)))|_=>Impossible end
-|Vector_write text next=>match context with Vector_fd fd _=>Object fd(fun object=>Write_bind object text(fun value=>resume(next value)))|_=>Impossible end
+|Vector_write text next=>match context with
+ |Vector_fd fd _=>Object fd(fun object=>Write_bind object text(fun value=>resume(next value)))
+ |Vector_pwrite node offset _=>vector_pwrite node offset text (length_of text)
+ |_=>Impossible end
 |Vector_buffer_create next=>Buffer_new 256%uint63(fun buffer=>Slot_set slot buffer(fun _=>resume next))
 |Vector_buffer_add text next=>with_buffer slot(fun buffer=>Buffer_add buffer text(fun _=>resume next))
 |Vector_buffer_contents next=>with_buffer slot(fun buffer=>Buffer_contents buffer(fun text=>resume(next text)))
@@ -144,7 +165,7 @@ Definition vector_step_action length_of(context:vector_context F O C V)(current:
 |Vector_bytes address text next=>Poke address text(fun _=>resume next)end.
 End Control.
 Definition policy_main:=(@sys_read,@sys_write,@sys_vector,@sys_positional,@sys_getdents,@sys_pipe,@vector_step_action,
- mirror_start,mirror_items,@log_start,@directory_pair).
+ mirror_start,mirror_items,@log_start,@directory_pair,@sys_pwritev).
 
 (** Native execution; all storage and machine primitives remain borrowed. *)
 Definition invoke_borrowed {Owner A B:Type} (owner:Owner)(primitive:unit->B)(next:B->Native.program A) :=

@@ -11,7 +11,7 @@ let frozen_effects={
  copy_mask=(fun source target->R.set_mask target source.sigmask);
  copy_altstack=(fun source target->R.set_altstack target source.altstack);
  thread_id=(fun t->t.tid);process_id=(fun p->p.process_state.P.proc_pid);
- write32=Guest.set_u32;clear_tid=R.set_clear;spawn=(fun t-> !(R.spawn_thread_ref)t);
+ write32=Guest.set_u32;write_child32=(fun p address value -> R.emit "write-child32" [p.process_state.P.proc_pid; address; value] []);clear_tid=R.set_clear;spawn=(fun t-> !(R.spawn_thread_ref)t);
  new_process=(fun p->R.new_proc ~parent:p());
  inherit_field=(fun source target->function
  |C.Inherit_exe->R.set_exe target source.process_state.P.proc_exe
@@ -41,6 +41,7 @@ let generated_effects (frozen : (_, _, _, _, _) Frozen.effects) = {
   thread_id=frozen.thread_id;
   process_id=frozen.process_id;
   write32=frozen.write32;
+  write_child32=frozen.write_child32;
   clear_tid=frozen.clear_tid;
   spawn=frozen.spawn;
   allocate_process=frozen.new_process;
@@ -70,7 +71,8 @@ let configure_cow p kind=
  |6->Some(high 1 0 None),Some{Guest.lo=17;hi=17},0
  |7->Some(high 0 1 None),Some{Guest.lo=17;hi=17},0
  |8->Some(high 0 0(Some 0)),Some{Guest.lo=17;hi=17},0
- |_->Some(high min_int max_int None),Some{Guest.lo=min_int;hi=max_int},0 in
+ |9->Some(high min_int max_int None),Some{Guest.lo=min_int;hi=max_int},0
+ |_->None,Some{Guest.lo=0x10000;hi=0x12000},88 in
  p.process_state<-{p.process_state with P.proc_hvm=h;proc_gspace=g;proc_space=space}
 let make_parent c=
  let p={process_state=P.initial 7 None(Stdlib.Hashtbl.create 8)()}in
@@ -145,7 +147,11 @@ let dump(before,_,after,events,_,_,_,_,release_result)=
 let check ?failure c=
  let expected=capture ?failure c `Original in let actual=capture ?failure c `Generated in
  if capture ?failure c `Frozen <> actual then failwith "generated clone differs from frozen adapter";
- incr checked;if expected<>actual then begin
+ incr checked;
+ (* Process CHILD_SETTID now belongs to the child's address space. The
+    frozen executor still checks the order of the generated action. *)
+ let changed = c.flags land R.clone_child_settid <> 0 && c.flags land R.clone_thread = 0 in
+ if not changed && expected<>actual then begin
   Printf.eprintf "Clone mismatch #%d flags=%#x newsp=%d sp=%d cow=%d success=%b wait=%d mode=%d fds=%d failure=%s\n" !checked c.flags c.newsp c.sp c.cow c.cow_success c.wait c.mode c.fds (match failure with None->"none"|Some n->string_of_int n);
   dump expected;dump actual;failwith "clone policy differs from original OCaml"
  end;expected
@@ -175,7 +181,21 @@ let reference_contracts()=
  assert_contract "thread path returns without process, descriptors, altstack or waiter"(before=`Return 100&&not(has "process.new" events)&&not(has "fd.copy" events)&&not(has "altstack" events)&&not(has "wait.create" events));
  let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13} `Original in
  assert_contract "delayed result reads PID after release"(before=`Sleep&&after=`Return 133&&has "poke" events)
+let private_window_contract () =
+ let before,prior,after,events,_,_,_,_,_=capture {base with cow=10;maps=[]} `Generated in
+ assert_contract "private window alone requires a wait" (before=`Sleep && after=`Return 100);
+ assert_contract "private snapshot precedes release and restores in caller scope"
+   (List.exists (fun (name,args,_,_) -> name="peek" && args=[0x10000;0x2000]) prior
+    && not (has "poke" prior)
+    && List.exists (fun (name,args,_,scope) ->
+      name="poke" && args=[0x10000] && scope=Some 700) events);
+ let start,_,_,events,_,_,_,_,_=capture {base with cow=3;cow_success=true;flags=R.clone_child_settid} `Generated in
+ assert_contract "COW child TID uses the child's memory"
+   (start=`Return 100 && not (has "write32" events)
+    && List.exists (fun (name,args,_,_) ->
+      name="write-child32" && args=[100;base.ctid;100]) events)
 let ()=
+ private_window_contract ();
  reference_contracts();
  for bits=0 to 255 do
   for cow=0 to 9 do for wait=0 to 3 do

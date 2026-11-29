@@ -12,6 +12,7 @@ type ('p,'t,'ctx,'promise,'waiter) effects={
  thread_id:'t->int;
  process_id:'p->int;
  write32:int->int->unit;
+ write_child32:'p->int->int->unit;
  clear_tid:'t->int->unit;
  spawn:'t->unit;
  new_process:'p->'p;
@@ -38,6 +39,7 @@ let rec perform e=function
  |C.Clone_thread_id(t,next)->perform e(next(e.thread_id t))
  |C.Clone_process_id(p,next)->perform e(next(e.process_id p))
  |C.Clone_write32(address,value,next)->e.write32 address value;perform e next
+ |C.Clone_write_child32(p,address,value,next)->e.write_child32 p address value;perform e next
  |C.Clone_clear_tid(t,address,next)->e.clear_tid t address;perform e next
  |C.Clone_spawn(t,next)->e.spawn t;perform e next
  |C.Clone_new_process(p,next)->perform e(next(e.new_process p))

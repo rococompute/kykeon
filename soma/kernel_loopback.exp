@@ -1,0 +1,68 @@
+Theorem wildcard_is_denied : forall allowed occupied port,
+  bind_listener "0.0.0.0" allowed occupied port = Address_denied.
+Proof. reflexivity. Qed.
+
+Theorem nonlocal_is_denied : forall ip allowed occupied port,
+  is_loopback ip = false -> bind_listener ip allowed occupied port = Address_denied.
+Proof. intros. unfold bind_listener. now rewrite H. Qed.
+
+Theorem allow_list_denial_is_respected : forall occupied,
+  bind_listener loopback_address (fun _ => false) occupied 8080%uint63 = Address_denied.
+Proof. reflexivity. Qed.
+
+Theorem explicit_port_is_reserved_once :
+  bind_listener loopback_address (fun _ => true) (fun _ => false) 8080%uint63 = Bound 8080%uint63 /\
+  bind_listener loopback_address (fun _ => true) (fun _ => true) 8080%uint63 = Port_in_use.
+Proof. split; reflexivity. Qed.
+
+Theorem ephemeral_skips_occupied_ports :
+  bind_listener loopback_address (fun _ => true) (fun port => PrimInt63.ltsb port 49154%uint63) 0%uint63 =
+    Bound 49154%uint63.
+Proof. reflexivity. Qed.
+
+Theorem availability_requires_permission_and_a_free_port : forall fuel port permitted occupied selected,
+  available_port fuel port permitted occupied = Some selected ->
+  permitted selected = true /\ occupied selected = false.
+Proof.
+  induction fuel as [|remaining IH]; intros port permitted occupied selected H.
+  - discriminate.
+  - change ((if permitted port && negb (occupied port) then Some port
+      else available_port remaining (PrimInt63.add port 1%uint63) permitted occupied) = Some selected) in H.
+    destruct (permitted port) eqn:P, (occupied port) eqn:O; cbn in H.
+    + eapply IH; exact H.
+    + injection H as H. now subst.
+    + eapply IH; exact H.
+    + eapply IH; exact H.
+Qed.
+
+Theorem pending_queue_respects_backlog : forall A limit (pending : list A) endpoint,
+  Nat.ltb (List.length pending) limit = false ->
+  enqueue limit pending endpoint = None.
+Proof. intros. unfold enqueue, enqueue_with. now rewrite H. Qed.
+
+Theorem oldest_pending_connection_is_accepted_first : forall A old (rest : list A) new limit,
+  Nat.ltb (List.length (old :: rest)) limit = true ->
+  option_map dequeue (enqueue limit (old :: rest) new) =
+    Some (Some (old, List.app rest [new])).
+Proof. intros. unfold enqueue, enqueue_with. now rewrite H. Qed.
+
+Theorem empty_listener_queue_has_no_connection : forall A, @dequeue A [] = None.
+Proof. reflexivity. Qed.
+
+Theorem denied_connection_preserves_registry : forall S A same permitted entries ip port endpoint,
+  is_loopback ip && permitted ip port = false ->
+  @listener_step S A same permitted entries (Connect ip port endpoint) =
+    (entries, Connection_denied).
+Proof. intros. cbn [listener_step]. now rewrite H. Qed.
+
+Theorem unopened_port_refuses_connection : forall S A same permitted port endpoint,
+  permitted loopback_address port = true ->
+  @listener_step S A same permitted [] (Connect loopback_address port endpoint) =
+    ([], Connection_refused).
+Proof. intros. cbn [listener_step is_loopback]. now rewrite H. Qed.
+
+Theorem close_releases_the_port_and_queue : forall S A same permitted (entry : listener S A),
+  same (listener_owner entry) (listener_owner entry) = true ->
+  @listener_step S A same permitted [entry] (Close (listener_owner entry)) =
+    ([], Closed (listener_pending entry)).
+Proof. intros. cbn [listener_step change_listener]. now rewrite H. Qed.

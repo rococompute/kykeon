@@ -1,0 +1,329 @@
+(** Policy for guest-local TCP listeners. The runtime supplies the current
+    allow-list decision and the ports already owned by live sockets. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+
+Definition word := PrimInt63.int.
+Definition loopback_address := "127.0.0.1".
+Definition is_loopback ip := String.eqb ip loopback_address.
+Definition first_ephemeral := 49152%uint63.
+Definition last_port := 65535%uint63.
+
+Fixpoint available_port fuel port (permitted occupied : word -> bool) :=
+  match fuel with
+  | O => None
+  | S remaining =>
+      if permitted port && negb (occupied port) then Some port
+      else available_port remaining (PrimInt63.add port 1%uint63) permitted occupied
+  end.
+
+Inductive bind_result :=
+| Bound (port : word)
+| Address_denied
+| Invalid_port
+| Port_in_use
+| No_ephemeral_port.
+
+Definition bind_listener ip (permitted occupied : word -> bool) port :=
+  if negb (is_loopback ip) then Address_denied
+  else if PrimInt63.ltsb port 0%uint63 || PrimInt63.ltsb last_port port then Invalid_port
+  else if PrimInt63.eqb port 0%uint63 then
+    (* 49152 through 65535 inclusive. Check each actual port against the
+       allow-list, including when the caller submitted port zero. *)
+    match available_port 16384 first_ephemeral permitted occupied with
+    | Some selected => Bound selected
+    | None => No_ephemeral_port
+    end
+  else if negb (permitted port) then Address_denied
+  else if occupied port then Port_in_use else Bound port.
+
+(** Queue state belongs to a single listener. Its limit is the effective
+    backlog chosen by the caller and counts connections awaiting accept. *)
+Definition enqueue_with {A} limit (pending : list A) (endpoint : unit -> A) :=
+  if Nat.ltb (List.length pending) limit
+  then Some (List.app pending [endpoint tt])
+  else None.
+
+Definition enqueue {A} limit (pending : list A) endpoint :=
+  enqueue_with limit pending (fun _ => endpoint).
+
+Definition dequeue {A} (pending : list A) :=
+  match pending with [] => None | endpoint :: rest => Some (endpoint, rest) end.
+
+(** A registry is owned by one kernel instance. Socket identity comes
+    from the underlying socket object, so duplicated descriptors share it. *)
+Record listener S A := {
+  listener_owner : S;
+  listener_port : word;
+  listener_limit : option nat;
+  listener_pending : list A
+}.
+Arguments listener_owner {S A} _.
+Arguments listener_port {S A} _.
+Arguments listener_limit {S A} _.
+Arguments listener_pending {S A} _.
+
+Definition update_listener {S A} (entry : listener S A) limit pending :=
+  {| listener_owner := listener_owner entry; listener_port := listener_port entry;
+     listener_limit := limit; listener_pending := pending |}.
+
+Inductive listener_request S A :=
+| Bind_listener (owner : S) (ip : string) (port : word)
+| Listen (owner : S) (backlog : nat)
+| Connect (ip : string) (port : word) (endpoint : unit -> A)
+| Accept (owner : S)
+| Readable (owner : S)
+| Bound_port (owner : S)
+| Close (owner : S).
+Arguments Bind_listener {S A} _ _ _.
+Arguments Listen {S A} _ _.
+Arguments Connect {S A} _ _ _.
+Arguments Accept {S A} _.
+Arguments Readable {S A} _.
+Arguments Bound_port {S A} _.
+Arguments Close {S A} _.
+
+Inductive listener_reply S A :=
+| Bind_reply (result : bind_result)
+| Listening
+| Connected (listener : S)
+| Accepted (endpoint : A)
+| Closed (pending : list A)
+| Is_readable (ready : bool)
+| Local_port (port : option word)
+| Invalid_state
+| Connection_denied
+| Connection_refused
+| Queue_full
+| Would_block.
+Arguments Bind_reply {S A} _.
+Arguments Listening {S A}.
+Arguments Connected {S A} _.
+Arguments Accepted {S A} _.
+Arguments Closed {S A} _.
+Arguments Is_readable {S A} _.
+Arguments Local_port {S A} _.
+Arguments Invalid_state {S A}.
+Arguments Connection_denied {S A}.
+Arguments Connection_refused {S A}.
+Arguments Queue_full {S A}.
+Arguments Would_block {S A}.
+
+Fixpoint change_listener {S A} (entries : list (listener S A))
+    (matches : listener S A -> bool)
+    (change : listener S A -> option (listener S A) * listener_reply S A)
+    missing : list (listener S A) * listener_reply S A :=
+  match entries with
+  | [] => ([], missing)
+  | entry :: rest =>
+      if matches entry then
+        let '(changed, reply) := change entry in
+        (match changed with Some next => next :: rest | None => rest end, reply)
+      else
+        let '(tail, reply) := change_listener rest matches change missing in
+        (entry :: tail, reply)
+  end.
+
+Definition listener_step {S A} (same : S -> S -> bool)
+    (permitted : string -> word -> bool) (entries : list (listener S A))
+    (request : listener_request S A) : list (listener S A) * listener_reply S A :=
+  let owns owner entry := same owner (listener_owner entry) in
+  let has_port port entry := PrimInt63.eqb port (listener_port entry) in
+  match request with
+  | Bind_listener owner ip port =>
+      if existsb (owns owner) entries then (entries, Invalid_state)
+      else
+        let result := bind_listener ip (permitted ip)
+          (fun candidate => existsb (has_port candidate) entries) port in
+        match result with
+        | Bound selected =>
+            ({| listener_owner := owner; listener_port := selected;
+                listener_limit := None; listener_pending := [] |} :: entries, Bind_reply result)
+        | _ => (entries, Bind_reply result)
+        end
+  | Listen owner backlog =>
+      change_listener entries (owns owner)
+        (fun entry =>
+          if permitted loopback_address (listener_port entry) then
+            (Some (update_listener entry (Some backlog) (listener_pending entry)), Listening)
+          else (Some entry, Connection_denied)) Invalid_state
+  | Connect ip port endpoint =>
+      if is_loopback ip && permitted ip port then
+        change_listener entries (has_port port) (fun entry =>
+          match listener_limit entry with
+          | None => (Some entry, Connection_refused)
+          | Some backlog =>
+              match enqueue_with backlog (listener_pending entry) endpoint with
+              | Some pending =>
+                  (Some (update_listener entry (Some backlog) pending),
+                    Connected (listener_owner entry))
+              | None => (Some entry, Queue_full)
+              end
+          end) Connection_refused
+      else (entries, Connection_denied)
+  | Accept owner =>
+      change_listener entries (owns owner) (fun entry =>
+        match listener_limit entry with
+        | None => (Some entry, Invalid_state)
+        | Some backlog =>
+            match dequeue (listener_pending entry) with
+            | None => (Some entry, Would_block)
+            | Some (endpoint, pending) =>
+                (Some (update_listener entry (Some backlog) pending), Accepted endpoint)
+            end
+        end) Invalid_state
+  | Readable owner =>
+      let ready entry :=
+        owns owner entry &&
+          match listener_limit entry, listener_pending entry with
+          | Some _, _ :: _ => true
+          | _, _ => false
+          end in
+      (entries, Is_readable (existsb ready entries))
+  | Bound_port owner =>
+      (entries, Local_port (option_map listener_port (find (owns owner) entries)))
+  | Close owner =>
+      change_listener entries (owns owner)
+        (fun entry => (None, Closed (listener_pending entry))) (Closed [])
+  end.
+
+From Soma Require Import Native.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+(** The callback performs one transition synchronously. The caller can
+    publish readiness and close any returned endpoints after it commits. *)
+Definition make_registry {S A} same permitted :
+    Native.program (Native.callback (listener_request S A) (listener_reply S A)) :=
+  state <- Native.New_reference ([] : list (listener S A)) ;;
+  Native.New_callback (fun _ request =>
+    current <- Native.Read_reference state ;;
+    let '(next, reply) := listener_step same permitted current request in
+    _ <- Native.Write_reference state next ;;
+    Native.Return reply).
+
+Import kernel_loopback_promises.
+Local Abbreviation read_result := (Native.result (option string) string).
+Local Abbreviation write_result := (Native.result unit string).
+
+Inductive pipe_slot :=
+| Idle
+| Reader (resume : wakeup read_result)
+| Writer (data : string) (resume : wakeup write_result).
+
+Record direction := {
+  slot : Handles.reference pipe_slot;
+  sealed : Handles.reference bool;
+  discarded : Handles.reference bool
+}.
+
+Definition new_direction :=
+  pending <- Native.New_reference Idle ;;
+  finished <- Native.New_reference false ;;
+  gone <- Native.New_reference false ;;
+  Native.Return {| slot := pending; sealed := finished; discarded := gone |}.
+
+Definition notify_reader resume result :=
+  send <- Native.Call_callback (wake read_result) tt ;;
+  Native.Invoke (fun _ => send resume result) Native.Return.
+Definition notify_writer resume result :=
+  send <- Native.Call_callback (wake write_result) tt ;;
+  Native.Invoke (fun _ => send resume result) Native.Return.
+
+Definition read_direction incoming :=
+  closed <- Native.Read_reference (discarded incoming) ;;
+  if closed then Native.Promise_return (Native.Ok None)
+  else
+    pending <- Native.Read_reference (slot incoming) ;;
+    match pending with
+    | Writer data resume =>
+        _ <- Native.Write_reference (slot incoming) Idle ;;
+        _ <- notify_writer resume (Native.Ok tt) ;;
+        Native.Promise_return (Native.Ok (Some data))
+    | Reader _ => Native.Promise_return (Native.Error "concurrent loopback read")
+    | Idle =>
+        done <- Native.Read_reference (sealed incoming) ;;
+        if done then Native.Promise_return (Native.Ok None)
+        else
+          make_wait <- Native.Call_callback (wait read_result) tt ;;
+          request <- Native.Invoke make_wait Native.Return ;;
+          let '(promise, resume) := request in
+          _ <- Native.Write_reference (slot incoming) (Reader resume) ;;
+          Native.Return promise
+    end.
+
+Definition write_direction outgoing data :=
+  closed <- Native.Read_reference (discarded outgoing) ;;
+  done <- Native.Read_reference (sealed outgoing) ;;
+  if closed || done then Native.Promise_return (Native.Error "loopback write side closed")
+  else if String.eqb data "" then Native.Promise_return (Native.Ok tt)
+  else
+    pending <- Native.Read_reference (slot outgoing) ;;
+    match pending with
+    | Reader resume =>
+        _ <- Native.Write_reference (slot outgoing) Idle ;;
+        _ <- notify_reader resume (Native.Ok (Some data)) ;;
+        Native.Promise_return (Native.Ok tt)
+    | Writer _ _ => Native.Promise_return (Native.Error "concurrent loopback write")
+    | Idle =>
+        make_wait <- Native.Call_callback (wait write_result) tt ;;
+        request <- Native.Invoke make_wait Native.Return ;;
+        let '(promise, resume) := request in
+        _ <- Native.Write_reference (slot outgoing) (Writer data resume) ;;
+        Native.Return promise
+    end.
+
+(** Half-close drains an outstanding write before the reader sees EOF. *)
+Definition seal_direction outgoing :=
+  _ <- Native.Write_reference (sealed outgoing) true ;;
+  pending <- Native.Read_reference (slot outgoing) ;;
+  match pending with
+  | Reader resume =>
+      _ <- Native.Write_reference (slot outgoing) Idle ;;
+      notify_reader resume (Native.Ok None)
+  | _ => Native.Return tt
+  end.
+
+Definition discard_direction incoming :=
+  _ <- Native.Write_reference (discarded incoming) true ;;
+  pending <- Native.Read_reference (slot incoming) ;;
+  _ <- Native.Write_reference (slot incoming) Idle ;;
+  match pending with
+  | Reader resume => notify_reader resume (Native.Ok None)
+  | Writer _ resume => notify_writer resume (Native.Error "loopback peer closed")
+  | Idle => Native.Return tt
+  end.
+
+Record endpoint := {
+  endpoint_read : Native.callback unit (Handles.promise read_result);
+  endpoint_write : Native.callback string (Handles.promise write_result);
+  endpoint_shutdown : Native.callback unit unit;
+  endpoint_close : Native.callback unit unit
+}.
+
+Definition make_endpoint incoming outgoing :=
+  read <- Native.New_callback (fun _ (_ : unit) => read_direction incoming) ;;
+  write <- Native.New_callback (fun _ data => write_direction outgoing data) ;;
+  shutdown <- Native.New_callback (fun _ (_ : unit) => seal_direction outgoing) ;;
+  close <- Native.New_callback (fun _ (_ : unit) =>
+    _ <- seal_direction outgoing ;; discard_direction incoming) ;;
+  Native.Return {| endpoint_read := read; endpoint_write := write;
+    endpoint_shutdown := shutdown; endpoint_close := close |}.
+
+Definition make_pair (_ : unit) :=
+  client_to_server <- new_direction ;;
+  server_to_client <- new_direction ;;
+  client <- make_endpoint server_to_client client_to_server ;;
+  server <- make_endpoint client_to_server server_to_client ;;
+  Native.Return (client, server).
+
+Definition listener_probe := Native.Export (
+  Native.New_reference (fun (_ : kernel_loopback_promises.flow) => (None : option bool))).
+
+Definition main := (is_loopback, bind_listener, @enqueue, @dequeue, @make_registry, make_pair, listener_probe).
+
+Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue"
+  Invariants ""
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

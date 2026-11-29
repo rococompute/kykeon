@@ -1,9 +1,271 @@
 (** Bind the live syscall families and expose the checked dispatcher. *)
 From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String List Bool.
+Import kernel_loopback boot_network_native kernel_objects_native kernel_network_root_labels.
+Import ListNotations.
 Import kernel_routing_root_primitives.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
  (at level 100, p at next level, right associativity).
 Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition syscall_error number := PrimInt63.sub 0%uint63 number.
+Definition eq := PrimInt63.eqb.
+
+Definition bind_return {S A} (outcome : listener_reply S A) :=
+  match outcome with
+  | Bind_reply (Bound _) => 0%uint63
+  | Bind_reply Address_denied => syscall_error 99%uint63
+  | Bind_reply Port_in_use => syscall_error 98%uint63
+  | Bind_reply No_ephemeral_port => syscall_error 98%uint63
+  | _ => syscall_error 22%uint63
+  end.
+
+Fixpoint close_pending (pending : list (endpoint * word)) : Native.program unit :=
+  match pending with
+  | nil => Native.Return tt
+  | item :: rest =>
+      _ <- Native.Call_callback (endpoint_close (fst item)) tt ;;
+      close_pending rest
+  end.
+
+Definition loopback_syscall number :=
+  eq number 200%uint63 || eq number 201%uint63 || eq number 204%uint63 ||
+  eq number 203%uint63 || eq number 202%uint63 || eq number 242%uint63 ||
+  eq number 210%uint63.
+
+Definition changed (notify : unit -> unit) (generation : sock -> word)
+    (put_generation : sock -> word -> unit) socket : Native.program unit :=
+  _ <- Native.Invoke (fun _ =>
+    put_generation socket (PrimInt63.add (generation socket) 1%uint63)) Native.Return ;;
+  Native.Invoke notify Native.Return.
+
+Definition endpoint_flow (endpoint : endpoint) (on_close : Native.program unit) :=
+  read <- Native.New_callback (fun _ (_ : unit) =>
+    pending <- Native.Call_callback (endpoint_read endpoint) tt ;;
+    Native.Promise_bind (fun _ => pending) (fun result => Native.Export (
+      match result with
+      | Native.Ok (Some data) => value <- Native.Call_callback data_reply data ;; Native.Promise_return value
+      | Native.Ok None => value <- Native.Call_callback eof_reply tt ;; Native.Promise_return value
+      | Native.Error error => value <- Native.Call_callback error_reply error ;; Native.Promise_return value
+      end))) ;;
+  close <- Native.New_callback (fun _ (_ : unit) =>
+    _ <- on_close ;;
+    _ <- Native.Call_callback (endpoint_close endpoint) tt ;;
+    Native.Promise_return tt) ;;
+  Native.Call_callback make_flow (read,(endpoint_write endpoint,close)).
+
+Definition attach_endpoint (same : sock -> sock -> bool)
+    (store_flow : sock -> option kernel_objects_native.flow -> unit)
+    (set_peer : sock -> option (string * word) -> unit)
+    (as_flow : boot_network_native.flow -> kernel_objects_native.flow)
+    (async : Native.callback unit (Handles.promise unit) -> unit)
+    (receive : sock -> Native.text_buffer) (append : Native.text_buffer -> string -> unit)
+    (set_eof : sock -> bool -> unit) generation put_generation notify
+    (endpoints : Handles.reference (list (sock * endpoint))) socket peer endpoint :=
+  let discard :=
+    open_endpoints <- Native.Read_reference endpoints ;;
+    Native.Write_reference endpoints (List.filter
+      (fun entry => negb (same socket (fst entry))) open_endpoints) in
+  flow <- endpoint_flow endpoint discard ;;
+  current <- Native.Read_reference endpoints ;;
+  _ <- Native.Write_reference endpoints ((socket,endpoint) :: current) ;;
+  _ <- Native.Invoke (fun _ => store_flow socket (Some (as_flow flow))) Native.Return ;;
+  _ <- Native.Invoke (fun _ => set_peer socket (Some (loopback_address,peer))) Native.Return ;;
+  _ <- changed notify generation put_generation socket ;;
+  pump <- Native.New_callback (fun self (_ : unit) =>
+    waiting <- Native.Call_callback (endpoint_read endpoint) tt ;;
+    Native.Promise_bind (fun _ => waiting) (fun result => Native.Export (
+      match result with
+      | Native.Ok (Some data) =>
+          _ <- Native.Invoke (fun _ => append (receive socket) data) Native.Return ;;
+          _ <- changed notify generation put_generation socket ;;
+          Native.Call_callback self tt
+      | _ =>
+          _ <- Native.Invoke (fun _ => set_eof socket true) Native.Return ;;
+          _ <- changed notify generation put_generation socket ;;
+          Native.Promise_unit
+      end))) ;;
+  Native.Invoke (fun _ => async pump) Native.Return.
+
+Definition loopback_dispatch registers descriptor fallback :=
+  same <- raw loopback_equal ;; permission <- raw loopback_policy ;; allow <- raw loopback_allow ;;
+  owner <- raw loopback_owner ;; object <- raw loopback_object ;; kind <- raw loopback_kind ;;
+  domain <- raw loopback_domain ;; typ <- raw loopback_type ;;
+  active <- raw loopback_flow ;; store_flow <- raw loopback_set_flow ;; as_flow <- raw loopback_as_flow ;; store_port <- raw loopback_set_port ;;
+  read_address <- raw loopback_read_address ;; write_address <- raw loopback_write_address ;;
+  to_nat <- raw loopback_nat ;; read32 <- raw loopback_read32 ;;
+  storage <- raw loopback_storage ;; initial <- raw loopback_initial ;;
+  make_object_at <- raw loopback_make_object ;; install <- raw loopback_install ;;
+  notify <- raw loopback_notify ;; async <- raw loopback_async ;; receive <- raw loopback_rx ;;
+  append <- raw loopback_append ;; set_peer <- raw loopback_set_peer ;; set_eof <- raw loopback_set_eof ;;
+  generation <- raw loopback_generation ;; set_generation <- raw loopback_set_generation ;;
+  endpoints <- Native.New_reference ([] : list (sock * endpoint)) ;;
+  let attach := attach_endpoint same store_flow set_peer as_flow async receive append set_eof
+    generation set_generation notify endpoints in
+  registry <- @make_registry sock (endpoint * word) same (fun ip port => allow permission (Native.opaque ip) port) ;;
+  listeners <- Native.New_reference ([] : list (kernel_objects_native.flow * sock)) ;;
+  probe_slot <- raw loopback_listener_probe ;; same_flow <- raw loopback_flow_equal ;;
+  as_probe <- raw loopback_poll_callable ;;
+  probe <- Native.New_callback (fun _ flow =>
+    current <- Native.Read_reference listeners ;;
+    match List.find (fun item => same_flow flow (fst item)) current with
+    | None => Native.Return None
+    | Some (_,socket) =>
+        reply <- Native.Call_callback registry (Readable socket) ;;
+        Native.Return (match reply with Is_readable ready => Some ready | _ => None end)
+    end) ;;
+  _ <- Native.Write_reference probe_slot (as_probe probe) ;;
+  run <- Native.New_callback2 (fun _ thread number =>
+    let next _ := Native.Invoke (fun _ => fallback thread number) Native.Return in
+      let arg index := registers thread index in
+      entry <- Native.Invoke (fun _ => descriptor (owner thread) (arg 0)) Native.Return ;;
+      found <- (match entry with
+        | None => Native.Return None
+        | Some entry => Native.Call_callback loopback_socket (kind (object entry))
+        end) ;;
+      match found with
+      | Some sock =>
+          if eq (domain sock) 2%uint63 && eq (typ sock) 1%uint63 then
+            if eq number 200%uint63 then
+              match active sock with
+              | Some _ => Native.Promise_return (syscall_error 22%uint63)
+              | None =>
+                  let pointer := arg 1 in
+                  if eq pointer 0%uint63 then Native.Promise_return (syscall_error 14%uint63)
+                  else if PrimInt63.ltsb (arg 2) 16%uint63 then Native.Promise_return (syscall_error 22%uint63)
+                  else if negb (eq (PrimInt63.land (read32 pointer) 65535%uint63) 2%uint63) then
+                    Native.Promise_return (syscall_error 97%uint63)
+                  else
+                  address <- Native.Invoke (fun _ => read_address pointer) Native.Return ;;
+                  match address with
+                  | None => Native.Promise_return (syscall_error 99%uint63)
+                  | Some (ip,port) =>
+                      reply <- Native.Call_callback registry (Bind_listener sock ip port) ;;
+                      match reply with
+                      | Bind_reply (Bound selected) =>
+                          (* Last descriptor close already closes the socket flow. *)
+                          on_close <- Native.New_callback (fun _ (_ : unit) =>
+                            live <- Native.Read_reference listeners ;;
+                            _ <- Native.Write_reference listeners
+                              (List.filter (fun item => negb (same sock (snd item))) live) ;;
+                            closed <- Native.Call_callback registry (Close sock) ;;
+                            _ <- match closed with Closed pending =>
+                              close_pending pending
+                            | _ => Native.Return tt end ;;
+                            Native.Promise_return tt) ;;
+                          on_read <- Native.New_callback (fun _ (_ : unit) =>
+                            eof <- Native.Call_callback eof_reply tt ;; Native.Promise_return eof) ;;
+                          on_write <- Native.New_callback (fun _ (_ : string) =>
+                            Native.Promise_return (Native.Error "listener is not a stream"%string)) ;;
+                          cleanup <- Native.Call_callback make_flow (on_read,(on_write,on_close)) ;;
+                          live <- Native.Read_reference listeners ;;
+                          _ <- Native.Write_reference listeners ((as_flow cleanup,sock) :: live) ;;
+                          _ <- Native.Invoke (fun _ => store_port sock selected) Native.Return ;;
+                          _ <- Native.Invoke (fun _ => store_flow sock (Some (as_flow cleanup))) Native.Return ;;
+                          Native.Promise_return 0%uint63
+                      | _ => Native.Promise_return (bind_return reply)
+                      end
+                  end
+              end
+            else if eq number 201%uint63 then
+              let backlog := PrimInt63.land (arg 1) 4294967295%uint63 in
+              let limit := if PrimInt63.ltsb 2147483647%uint63 backlog then 0
+                else if PrimInt63.ltsb 4096%uint63 backlog then 4096 else to_nat backlog in
+              reply <- Native.Call_callback registry (Listen sock limit) ;;
+              Native.Promise_return (match reply with Listening => 0%uint63
+                | Connection_denied => syscall_error 13%uint63 | _ => syscall_error 22%uint63 end)
+            else if eq number 203%uint63 then
+              let pointer := arg 1 in
+              if eq pointer 0%uint63 || PrimInt63.ltsb (arg 2) 16%uint63 then next tt
+              else
+                destination <- Native.Invoke (fun _ => read_address pointer) Native.Return ;;
+                match destination with
+                | Some (ip,port) =>
+                    if negb (is_loopback ip) then next tt
+                    else if negb (eq (PrimInt63.land (read32 pointer) 65535%uint63) 2%uint63)
+                    then Native.Promise_return (syscall_error 97%uint63)
+                    else match active sock with
+                    | Some _ => Native.Promise_return (syscall_error 106%uint63)
+                    | None =>
+                        pair <- make_pair tt ;;
+                        let '(client,server) := pair in
+                        let source := PrimInt63.add 40000%uint63 (arg 0) in
+                        reply <- Native.Call_callback registry (Connect ip port (fun _ => (server,source))) ;;
+                        match reply with
+                        | Connected listener =>
+                            _ <- attach sock port client ;;
+                            _ <- changed notify generation set_generation listener ;;
+                            Native.Promise_return 0%uint63
+                        | Connection_denied => Native.Promise_return (syscall_error 13%uint63)
+                        | _ => Native.Promise_return (syscall_error 111%uint63)
+                        end
+                    end
+                | _ => next tt
+                end
+            else if eq number 202%uint63 || eq number 242%uint63 then
+              let address := arg 1 in
+              let length := arg 2 in
+              let flags := if eq number 242%uint63 then arg 3 else 0%uint63 in
+              if negb (eq (PrimInt63.land flags 526336%uint63) flags) then
+                Native.Promise_return (syscall_error 22%uint63)
+              else if negb (eq address 0%uint63) &&
+                (eq length 0%uint63 || PrimInt63.ltsb (read32 length) 16%uint63) then
+                Native.Promise_return (syscall_error 22%uint63)
+              else
+                reply <- Native.Call_callback registry (Accept sock) ;;
+                match reply with
+                | Accepted (endpoint,peer) =>
+                    accepted <- Native.Invoke (fun _ => storage 4096%uint63 (initial 2%uint63 1%uint63)) Native.Return ;;
+                    _ <- attach accepted peer endpoint ;;
+                    _ <- changed notify generation set_generation sock ;;
+                    _ <- if eq address 0%uint63 then Native.Return tt else
+                      Native.Invoke (fun _ => write_address 2%uint63 address length loopback_address peer) Native.Return ;;
+                    kind <- Native.Call_callback kernel_network_effects_primitives.make_socket accepted ;;
+                    object <- Native.Call_callback make_object
+                      (make_object_at,(Some (PrimInt63.lor 2%uint63 (PrimInt63.land flags 2048%uint63)),(None,kind))) ;;
+                    result <- Native.Call_callback install_object
+                      (install,(Some (negb (eq (PrimInt63.land flags 524288%uint63) 0%uint63)),(None,(owner thread,object)))) ;;
+                    Native.Promise_return result
+                | Would_block => Native.Promise_return (syscall_error 11%uint63)
+                | _ => Native.Promise_return (syscall_error 22%uint63)
+                end
+            else if eq number 210%uint63 then
+              current <- Native.Read_reference endpoints ;;
+              match List.find (fun entry => same sock (fst entry)) current with
+              | None => next tt
+              | Some (_,endpoint) =>
+                  let how := arg 1 in
+                  if eq how 1%uint63 then
+                    _ <- Native.Call_callback (endpoint_shutdown endpoint) tt ;;
+                    Native.Promise_return 0%uint63
+                  else if eq how 2%uint63 then
+                    _ <- Native.Call_callback (endpoint_close endpoint) tt ;;
+                    Native.Promise_return 0%uint63
+                  else Native.Promise_return (syscall_error 22%uint63)
+              end
+            else
+              reply <- Native.Call_callback registry (Bound_port sock) ;;
+              match reply with
+              | Local_port (Some port) =>
+                  let address := arg 1 in
+                  let length := arg 2 in
+                  if eq address 0%uint63 || eq length 0%uint63 then Native.Promise_return (syscall_error 14%uint63)
+                  else if PrimInt63.ltsb (read32 length) 16%uint63 then
+                    Native.Promise_return (syscall_error 22%uint63)
+                  else
+                    _ <- Native.Invoke (fun _ =>
+                      write_address 2%uint63 address length loopback_address port) Native.Return ;;
+                    Native.Promise_return 0%uint63
+              | _ => next tt
+              end
+          else next tt
+      | None => next tt
+      end) ;;
+  callable <- raw loopback_callable ;;
+  let handled := callable run in
+  Native.Return (fun thread number =>
+    if loopback_syscall number then handled thread number else fallback thread number).
+
 Definition body := Native.Export (
  assemble <- raw assemble ;;
  registers <- raw registers ;;
@@ -42,7 +304,8 @@ Definition body := Native.Export (
  high_top <- raw high_top ;;
  dispatch <- raw dispatch ;;
  let routes := assemble registers returned tracing cstring path_log files file_config file_perform io_config fd_config event_config wait process_config signal_config system_config network_config network mapping_config mapping_state maps ranges close descriptor capacity bad_descriptor clone futex synchronize unsupported unsupported_log unsupported_number in
- Native.Return (routes,dispatch routes classify high_base high_top)).
+ syscall <- loopback_dispatch registers descriptor (dispatch routes classify high_base high_top) ;;
+ Native.Return (routes, syscall)).
 Definition main := body.
 OCaml Native Assembly body As "(syscall_routes, syscall)".
 
