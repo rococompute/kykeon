@@ -25,6 +25,8 @@
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
+#   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
+#   --loopback        permit guest-local IPv4 TCP; adds no host/network allowance
 #
 # What it does: generates a one-run capability token, writes the agent's
 # config (pointing its API base URL at http://broker.internal:18790/...) into
@@ -57,6 +59,7 @@ agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options]
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 pantheon_inbox="" pantheon_token_file=""
+project_rootfs="" loopback=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -73,6 +76,8 @@ while [ $# -gt 0 ]; do
     --workspace-token) workspace_token=$2; shift ;;
     --workspace-root) workspace_root=$2; shift ;;
     --workspace-dir) workspace_dir=$2; shift ;;
+    --rootfs-dir) project_rootfs=$2; shift ;;
+    --loopback) loopback=1 ;;
     --pantheon-inbox) pantheon_inbox=$2; shift ;;
     --pantheon-token-file) pantheon_token_file=$2; shift ;;
     --stdin-null) stdin_null=--stdin-null ;;
@@ -81,6 +86,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ -n "$project_rootfs" ]; then
+  [ -d "$project_rootfs" ] || { echo 'agent.sh: --rootfs-dir requires an existing directory' >&2; exit 2; }
+  case $project_rootfs in *=*|*' '*) echo 'agent.sh: --rootfs-dir cannot contain spaces or =' >&2; exit 2 ;; esac
+fi
 case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
 claude_plan=${KYKEON_CLAUDE_PLAN:-}
 case $claude_plan in
@@ -338,6 +347,7 @@ EOF
   fi
 fi
 mkdir -p "$stage/home/agent/work"
+if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
 if [ -n "$pantheon_inbox" ]; then
   # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
   printf '%s' "$pantheon_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
@@ -384,6 +394,7 @@ if [ -n "$pantheon_inbox" ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=${pantheon_inbox%:*}/32:${pantheon_inbox##*:}"
   allow_uk="$allow_uk --allow=$pantheon_inbox"
 fi
+if [ "$loopback" = 1 ]; then allow_uk="$allow_uk --allow=127.0.0.1/32"; fi
 . "$here/scripts/toolchain.sh"
 rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086
@@ -402,7 +413,7 @@ fi
 # (tmux, say) gives to a TUI's queries are echoed over the agent's screen
 # as "^[[?1;2;4c" and the like, and never reach the guest anyway.
 set -- solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
-  "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
+  "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
