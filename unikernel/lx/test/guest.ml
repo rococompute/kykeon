@@ -24,10 +24,10 @@ let socket_peek : (int -> int -> string) ref = ref (fun _ _ -> assert false)
 let get_u32 a = !socket_get_u32 a
 let peek a n = !socket_peek a n
 
-let elf_with_space : (space option -> (unit -> unit Lwt.t) -> unit Lwt.t) ref =
-  ref (fun _ body -> body ())
+type space_scope = { run : 'a. space option -> (unit -> 'a) -> 'a }
+let elf_with_space : space_scope ref = ref {run=(fun _ body -> body ())}
 let elf_sync_icache : (unit -> unit) ref = ref (fun () -> assert false)
-let with_space space body = !elf_with_space space body
+let with_space space body = (!elf_with_space).run space body
 let sync_icache () = !elf_sync_icache ()
 
 (* Instrumented memory-root primitives; never linked into a guest image. *)

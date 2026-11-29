@@ -47,9 +47,9 @@ let map map_segments shared =
   Mem.reserver := (fun lo length -> trace ("reserve",lo,length); true);
   Guest.abi_memset := (fun address value bytes -> trace ("memset",address,value + bytes));
   let space = Some {Guest.lo=0x400000; hi=0x401000; delta=0; page=Fun.id; cow_lo=0; cow_hi=0} in
-  Guest.elf_with_space := (fun actual body ->
+  Guest.elf_with_space := {Guest.run=(fun actual body ->
     trace ("space",(if actual == space then 1 else 0),0);
-    body ());
+    body ())};
   let node = memory "" in
   let headers = [{Elf.typ=Elf.pt_load; flags=7; off=0; vaddr=0x400000; filesz=0; memsz=4096}] in
   let claim ~ino ranges =

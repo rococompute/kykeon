@@ -1,5 +1,4 @@
 (copy_files# ../kernel_loopback.{ml,mli})
-(copy_files# ../kernel_loopback_bindings.ml)
 (copy_files# ../shell_command_scope.{ml,mli})
 (copy_files# ../shell_mutual_entry.mli)
 (copy_files# ../kernel_image_logging.mli)
