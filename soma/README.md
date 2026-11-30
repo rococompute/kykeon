@@ -160,8 +160,7 @@ Lwt wakeups. Eleven local properties and the assumption audit are checked by
 epoll edges, signed boundaries, wait effect order, mapping plans and actual
 guest pipes/eventfd/socketpairs/timed waits/mappings. The existing syscall,
 shell and seven-agent boot checks also pass. These are local contracts and
-behavioral evidence, not a proof of the entire kernel. The full kernel scope
-and remaining slices are tracked in `KERNEL-REWRITE.md`.
+behavioral evidence, not a proof of the entire kernel. See the [verification progress](../docs/VERIFICATION-GAPS-PROGRESS.md) for current coverage.
 
 `kernel_syscall.soma` owns complete syscall-number selection: 153 recognized
 numbers, alias modes, fixed compatibility returns and guarded memory/signal
@@ -737,8 +736,6 @@ The differential oracle preserves the original complete module. Tests compare
 operations, wildcard detection, all named byte classes and bracket predicates.
 The native offline scenario additionally exercises filename expansion, suffix
 and prefix removal, class-based case arms, find filters and tr classes.
-
-The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
 
 ## Shell execution: used by the production image
 
