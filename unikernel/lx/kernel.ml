@@ -17304,6 +17304,8 @@ let (syscall_routes, syscall) =
 
     val last_port : Uint63.t
 
+    val next_ephemeral : Uint63.t -> Uint63.t
+
     val available_port :
       int -> word -> (word -> bool) -> (word -> bool) -> word option
 
@@ -17315,8 +17317,11 @@ let (syscall_routes, syscall) =
     | No_ephemeral_port
     val __soma_brand_bind_result : < >
 
-    val bind_listener :
-      string -> (word -> bool) -> (word -> bool) -> Uint63.t -> bind_result
+    val bind_listener_from :
+      word -> string -> (word -> bool) -> (word -> bool) -> Uint63.t ->
+      bind_result
+
+    val advance_cursor : Uint63.t -> word -> bind_result -> Uint63.t
 
     val enqueue_with : int -> 'a1 list -> (unit -> 'a1) -> 'a1 list option
 
@@ -17363,10 +17368,14 @@ let (syscall_routes, syscall) =
       ('a1, 'a2) listener_reply -> ('a1, 'a2) listener list * ('a1, 'a2)
       listener_reply
 
-    val listener_step :
-      ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> ('a1, 'a2) listener
-      list -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener list * ('a1,
-      'a2) listener_reply
+    val listener_step_from :
+      word -> ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> ('a1, 'a2)
+      listener list -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener
+      list * ('a1, 'a2) listener_reply
+
+    val next_cursor :
+      Uint63.t -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener_reply ->
+      Uint63.t
 
     val make_registry :
       ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> (('a1, 'a2)
@@ -19765,6 +19774,11 @@ let (syscall_routes, syscall) =
     let last_port =
       (Uint63.of_int (65535))
 
+    (** val next_ephemeral : Uint63.t -> Uint63.t **)
+
+    let next_ephemeral port =
+      if eqb port last_port then first_ephemeral else add port (Uint63.of_int (1))
+
     (** val available_port :
         int -> word -> (word -> bool) -> (word -> bool) -> word option **)
 
@@ -19774,8 +19788,7 @@ let (syscall_routes, syscall) =
         (fun remaining ->
         if (&&) (permitted port) (negb (occupied port))
         then Some port
-        else available_port remaining (add port (Uint63.of_int (1))) permitted
-               occupied)
+        else available_port remaining (next_ephemeral port) permitted occupied)
         fuel
 
     type bind_result =
@@ -19786,10 +19799,11 @@ let (syscall_routes, syscall) =
     | No_ephemeral_port
     let __soma_brand_bind_result = object end
 
-    (** val bind_listener :
-        string -> (word -> bool) -> (word -> bool) -> Uint63.t -> bind_result **)
+    (** val bind_listener_from :
+        word -> string -> (word -> bool) -> (word -> bool) -> Uint63.t ->
+        bind_result **)
 
-    let bind_listener ip permitted occupied port =
+    let bind_listener_from start ip permitted occupied port =
       if negb (is_loopback ip)
       then Address_denied
       else if (||) (ltsb port (Uint63.of_int (0))) (ltsb last_port port)
@@ -19798,12 +19812,25 @@ let (syscall_routes, syscall) =
                 then (match available_port
                               (of_num_uint (UIntDecimal (D1 (D6 (D3 (D8 (D4
                                 Nil)))))))
-                              first_ephemeral permitted occupied with
+                              start permitted occupied with
                       | Some selected -> Bound selected
                       | None -> No_ephemeral_port)
                 else if negb (permitted port)
                      then Address_denied
                      else if occupied port then Port_in_use else Bound port
+
+    (** val advance_cursor : Uint63.t -> word -> bind_result -> Uint63.t **)
+
+    let advance_cursor cursor requested result0 =
+      if Gradual_rt.is_exc_value result0
+      then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") result0
+      else
+        match result0 with
+        | Bound selected ->
+          if eqb requested (Uint63.of_int (0))
+          then next_ephemeral selected
+          else cursor
+        | _ -> cursor
 
     (** val enqueue_with : int -> 'a1 list -> (unit -> 'a1) -> 'a1 list option **)
 
@@ -19880,12 +19907,12 @@ let (syscall_routes, syscall) =
         else let (tail, reply) = change_listener rest matches change missing in
              ((entry0 :: tail), reply)
 
-    (** val listener_step :
-        ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> ('a1, 'a2) listener
-        list -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener list * ('a1,
-        'a2) listener_reply **)
+    (** val listener_step_from :
+        word -> ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> ('a1, 'a2)
+        listener list -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener
+        list * ('a1, 'a2) listener_reply **)
 
-    let listener_step same permitted entries request =
+    let listener_step_from start same permitted entries request =
       let owns = fun owner entry0 ->
         same owner (Gradual_rt.check entry0).listener_owner
       in
@@ -19900,7 +19927,7 @@ let (syscall_routes, syscall) =
          if existsb (owns owner) entries
          then (entries, Invalid_state)
          else let result0 =
-                bind_listener ip (permitted ip) (fun candidate ->
+                bind_listener_from start ip (permitted ip) (fun candidate ->
                   existsb (has_port candidate) entries) port
               in
               (match Gradual_rt.check result0 with
@@ -20034,6 +20061,24 @@ let (syscall_routes, syscall) =
          change_listener entries (owns owner) (fun entry0 -> (None, (Closed
            (Gradual_rt.check entry0).listener_pending))) (Closed []))
 
+    (** val next_cursor :
+        Uint63.t -> ('a1, 'a2) listener_request -> ('a1, 'a2) listener_reply ->
+        Uint63.t **)
+
+    let next_cursor cursor request reply =
+      if Gradual_rt.is_exc_value request
+      then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") request
+      else
+        match request with
+        | Bind_listener (_, _, port) ->
+          (if Gradual_rt.is_exc_value reply
+           then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") reply
+           else
+             match reply with
+             | Bind_reply result0 -> advance_cursor cursor port result0
+             | _ -> cursor)
+        | _ -> cursor
+
     (** val make_registry :
         ('a1 -> 'a1 -> bool) -> (string -> word -> bool) -> (('a1, 'a2)
         listener_request, ('a1, 'a2) listener_reply) Soma_effect.callback
@@ -20041,13 +20086,20 @@ let (syscall_routes, syscall) =
 
     let make_registry same permitted =
       Soma_effect.bind ((Soma_effect.new_reference (Obj.magic [])), (fun state ->
-        Soma_effect.new_callback (fun _ request -> Soma_effect.bind
-        ((Soma_effect.read_reference (Obj.magic state)), (fun current ->
+        Soma_effect.bind ((Soma_effect.new_reference
+        (Obj.magic first_ephemeral)), (fun cursor -> Soma_effect.new_callback
+        (fun _ request -> Soma_effect.bind ((Soma_effect.read_reference
+        (Obj.magic state)), (fun current -> Soma_effect.bind
+        ((Soma_effect.read_reference (Obj.magic cursor)), (fun start ->
         let (next, reply) =
-          listener_step same permitted (Obj.magic current) (Obj.magic request)
+          listener_step_from (Obj.magic start) same permitted (Obj.magic current)
+            (Obj.magic request)
         in
         Soma_effect.bind ((Soma_effect.write_reference ((Obj.magic state),
-        (Obj.magic next))), (fun _ -> Soma_effect.return (Obj.magic reply))))))))
+        (Obj.magic next))), (fun _ -> Soma_effect.bind
+        ((Soma_effect.write_reference ((Obj.magic cursor),
+        (Obj.magic next_cursor start request reply))), (fun _ ->
+        Soma_effect.return (Obj.magic reply))))))))))))))
 
     type pipe_slot =
     | Idle

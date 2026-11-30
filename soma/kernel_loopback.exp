@@ -4,7 +4,7 @@ Proof. reflexivity. Qed.
 
 Theorem nonlocal_is_denied : forall ip allowed occupied port,
   is_loopback ip = false -> bind_listener ip allowed occupied port = Address_denied.
-Proof. intros. unfold bind_listener. now rewrite H. Qed.
+Proof. intros. unfold bind_listener, bind_listener_from. now rewrite H. Qed.
 
 Theorem allow_list_denial_is_respected : forall occupied,
   bind_listener loopback_address (fun _ => false) occupied 8080%uint63 = Address_denied.
@@ -20,6 +20,29 @@ Theorem ephemeral_skips_occupied_ports :
     Bound 49154%uint63.
 Proof. reflexivity. Qed.
 
+Theorem ephemeral_scan_starts_at_cursor :
+  bind_listener_from 50000%uint63 loopback_address (fun _ => true) (fun _ => false) 0%uint63 =
+    Bound 50000%uint63.
+Proof. reflexivity. Qed.
+
+Theorem ephemeral_scan_wraps :
+  next_ephemeral 65535%uint63 = 49152%uint63 /\
+  bind_listener_from 65535%uint63 loopback_address (fun _ => true)
+    (fun port => PrimInt63.eqb port 65535%uint63) 0%uint63 = Bound 49152%uint63.
+Proof. split; reflexivity. Qed.
+
+(** A listener bound to 49152 and then closed: the next port-zero bind,
+    starting where the registry's cursor moved, picks 49153. *)
+Theorem released_port_is_not_reused_next :
+  advance_cursor 49152%uint63 0%uint63 (Bound 49152%uint63) = 49153%uint63 /\
+  bind_listener_from 49153%uint63 loopback_address (fun _ => true) (fun _ => false) 0%uint63 =
+    Bound 49153%uint63.
+Proof. split; reflexivity. Qed.
+
+Theorem cursor_ignores_explicit_ports : forall cursor result,
+  advance_cursor cursor 8080%uint63 result = cursor.
+Proof. intros cursor []; reflexivity. Qed.
+
 Theorem availability_requires_permission_and_a_free_port : forall fuel port permitted occupied selected,
   available_port fuel port permitted occupied = Some selected ->
   permitted selected = true /\ occupied selected = false.
@@ -27,7 +50,7 @@ Proof.
   induction fuel as [|remaining IH]; intros port permitted occupied selected H.
   - discriminate.
   - change ((if permitted port && negb (occupied port) then Some port
-      else available_port remaining (PrimInt63.add port 1%uint63) permitted occupied) = Some selected) in H.
+      else available_port remaining (next_ephemeral port) permitted occupied) = Some selected) in H.
     destruct (permitted port) eqn:P, (occupied port) eqn:O; cbn in H.
     + eapply IH; exact H.
     + injection H as H. now subst.
@@ -53,19 +76,19 @@ Theorem denied_connection_preserves_registry : forall S A same permitted entries
   is_loopback ip && permitted ip port = false ->
   @listener_step S A same permitted entries (Connect ip port endpoint) =
     (entries, Connection_denied).
-Proof. intros. cbn [listener_step]. now rewrite H. Qed.
+Proof. intros. cbn [listener_step listener_step_from]. now rewrite H. Qed.
 
 Theorem unopened_port_refuses_connection : forall S A same permitted port endpoint,
   permitted loopback_address port = true ->
   @listener_step S A same permitted [] (Connect loopback_address port endpoint) =
     ([], Connection_refused).
-Proof. intros. cbn [listener_step is_loopback]. now rewrite H. Qed.
+Proof. intros. cbn [listener_step listener_step_from is_loopback]. now rewrite H. Qed.
 
 Theorem close_releases_the_port_and_queue : forall S A same permitted (entry : listener S A),
   same (listener_owner entry) (listener_owner entry) = true ->
   @listener_step S A same permitted [entry] (Close (listener_owner entry)) =
     ([], Closed (listener_pending entry)).
-Proof. intros. cbn [listener_step change_listener]. now rewrite H. Qed.
+Proof. intros. cbn [listener_step listener_step_from change_listener]. now rewrite H. Qed.
 
 Theorem bound_socket_is_not_listening : forall S A same permitted owner port,
   @listener_step S A same permitted
@@ -74,7 +97,7 @@ Theorem bound_socket_is_not_listening : forall S A same permitted owner port,
     (Listening_state owner) =
   ([{| listener_owner := owner; listener_port := port;
         listener_limit := None; listener_pending := [] |}], Is_listening false).
-Proof. intros. cbn [listener_step existsb listener_owner listener_limit].
+Proof. intros. cbn [listener_step listener_step_from existsb listener_owner listener_limit].
   destruct (same owner owner); reflexivity. Qed.
 
 Theorem listening_socket_is_identified : forall S A same permitted owner port limit pending,
@@ -85,4 +108,4 @@ Theorem listening_socket_is_identified : forall S A same permitted owner port li
     (Listening_state owner) =
   ([{| listener_owner := owner; listener_port := port;
         listener_limit := Some limit; listener_pending := pending |}], Is_listening true).
-Proof. intros. cbn [listener_step existsb listener_owner listener_limit]. now rewrite H. Qed.
+Proof. intros. cbn [listener_step listener_step_from existsb listener_owner listener_limit]. now rewrite H. Qed.

@@ -302,6 +302,16 @@ With only `127.0.0.1:50001` permitted, an ephemeral bind selected port
 50001 in the HVT guest. The allow-list is read when each operation runs,
 after boot has installed the guest's policy.
 
+Ephemeral binds rotate through 49152-65535 instead of always taking the
+lowest free port: each scan starts after the previous ephemeral choice and
+wraps, roughly as Linux does. With the lowest-free choice, a server that
+closed while `fetch` (undici) still pooled kept-alive connections to it
+handed its port straight to the next server, and the client's first request
+to that server reused a dead connection and failed with `ECONNRESET`. Two
+`node --test --test-isolation=none` files that each start a server, as the
+Node calculator example does, hit this. `kernel_loopback.exp` proves the
+scan start, the wrap and that a just-released port is not chosen next.
+
 Linux IPv4 stream connect and accept now attach the in-memory endpoints
 to guest descriptors. The listener signals EPOLLIN only when a connection
 is queued. The Asahi HVT stream probe passed epoll, bidirectional I/O,

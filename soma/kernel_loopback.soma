@@ -11,12 +11,16 @@ Definition is_loopback ip := String.eqb ip loopback_address.
 Definition first_ephemeral := 49152%uint63.
 Definition last_port := 65535%uint63.
 
+(** The ephemeral range wraps from 65535 back to 49152. *)
+Definition next_ephemeral port :=
+  if PrimInt63.eqb port last_port then first_ephemeral else PrimInt63.add port 1%uint63.
+
 Fixpoint available_port fuel port (permitted occupied : word -> bool) :=
   match fuel with
   | O => None
   | S remaining =>
       if permitted port && negb (occupied port) then Some port
-      else available_port remaining (PrimInt63.add port 1%uint63) permitted occupied
+      else available_port remaining (next_ephemeral port) permitted occupied
   end.
 
 Inductive bind_result :=
@@ -26,18 +30,32 @@ Inductive bind_result :=
 | Port_in_use
 | No_ephemeral_port.
 
-Definition bind_listener ip (permitted occupied : word -> bool) port :=
+(** Port zero scans the whole ephemeral range once, starting at [start]. The
+    registry starts each scan after the previous ephemeral choice, as Linux
+    does, so a port just released is not handed straight back: a client's
+    kept-alive connection to the closed listener would otherwise reach the
+    next listener on the same port and be reset. *)
+Definition bind_listener_from start ip (permitted occupied : word -> bool) port :=
   if negb (is_loopback ip) then Address_denied
   else if PrimInt63.ltsb port 0%uint63 || PrimInt63.ltsb last_port port then Invalid_port
   else if PrimInt63.eqb port 0%uint63 then
     (* 49152 through 65535 inclusive. Check each actual port against the
        allow-list, including when the caller submitted port zero. *)
-    match available_port 16384 first_ephemeral permitted occupied with
+    match available_port 16384 start permitted occupied with
     | Some selected => Bound selected
     | None => No_ephemeral_port
     end
   else if negb (permitted port) then Address_denied
   else if occupied port then Port_in_use else Bound port.
+
+Definition bind_listener := bind_listener_from first_ephemeral.
+
+(** Where the next ephemeral scan starts after a bind. *)
+Definition advance_cursor cursor (requested : word) result :=
+  match result with
+  | Bound selected => if PrimInt63.eqb requested 0%uint63 then next_ephemeral selected else cursor
+  | _ => cursor
+  end.
 
 (** Queue state belongs to a single listener. Its limit is the effective
     backlog chosen by the caller and counts connections awaiting accept. *)
@@ -130,7 +148,7 @@ Fixpoint change_listener {S A} (entries : list (listener S A))
         (entry :: tail, reply)
   end.
 
-Definition listener_step {S A} (same : S -> S -> bool)
+Definition listener_step_from {S A} (start : word) (same : S -> S -> bool)
     (permitted : string -> word -> bool) (entries : list (listener S A))
     (request : listener_request S A) : list (listener S A) * listener_reply S A :=
   let owns owner entry := same owner (listener_owner entry) in
@@ -139,7 +157,7 @@ Definition listener_step {S A} (same : S -> S -> bool)
   | Bind_listener owner ip port =>
       if existsb (owns owner) entries then (entries, Invalid_state)
       else
-        let result := bind_listener ip (permitted ip)
+        let result := bind_listener_from start ip (permitted ip)
           (fun candidate => existsb (has_port candidate) entries) port in
         match result with
         | Bound selected =>
@@ -196,6 +214,15 @@ Definition listener_step {S A} (same : S -> S -> bool)
         (fun entry => (None, Closed (listener_pending entry))) (Closed [])
   end.
 
+Definition listener_step {S A} := @listener_step_from S A first_ephemeral.
+
+(** The cursor moves only when a port-zero bind succeeds. *)
+Definition next_cursor {S A} cursor (request : listener_request S A) (reply : listener_reply S A) :=
+  match request, reply with
+  | Bind_listener _ _ port, Bind_reply result => advance_cursor cursor port result
+  | _, _ => cursor
+  end.
+
 From Soma Require Import Native.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -205,10 +232,13 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
 Definition make_registry {S A} same permitted :
     Native.program (Native.callback (listener_request S A) (listener_reply S A)) :=
   state <- Native.New_reference ([] : list (listener S A)) ;;
+  cursor <- Native.New_reference first_ephemeral ;;
   Native.New_callback (fun _ request =>
     current <- Native.Read_reference state ;;
-    let '(next, reply) := listener_step same permitted current request in
+    start <- Native.Read_reference cursor ;;
+    let '(next, reply) := listener_step_from start same permitted current request in
     _ <- Native.Write_reference state next ;;
+    _ <- Native.Write_reference cursor (next_cursor start request reply) ;;
     Native.Return reply).
 
 Import kernel_loopback_promises.
@@ -331,6 +361,6 @@ Definition listener_probe := Native.Export (
 
 Definition main := (is_loopback, bind_listener, @enqueue, @dequeue, @make_registry, make_pair, listener_probe).
 
-Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue; bound_socket_is_not_listening; listening_socket_is_identified"
+Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; ephemeral_scan_starts_at_cursor; ephemeral_scan_wraps; released_port_is_not_reused_next; cursor_ignores_explicit_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue; bound_socket_is_not_listening; listening_socket_is_identified"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
