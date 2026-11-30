@@ -96,7 +96,7 @@ opam exec --switch "$linux_switch" -- opam monorepo pull \
   -l "$run/agent-hvt.opam.locked" -r "$PWD"
 ```
 
-Run those commands from the configured `unikernel` directory. On Zucc,
+Run those commands from the configured `unikernel` directory. On the Linux build host,
 `kykeon-ts-overlay` is the local mirror of the pinned Rococompute Mirage
 overlay. Keep build and staging directories off the small `/tmp` tmpfs.
 
@@ -129,7 +129,7 @@ KYKEON_IMAGE=/path/to/agent.hvt KYKEON_HVT=/path/to/solo5-hvt \
   scripts/test-typescript-guest.py "$run/toolchain" / "$run"
 ```
 
-The stage-only check produced the Node rootfs on Zucc. An empty sysroot
+The stage-only check produced the Node rootfs on the Linux build host. An empty sysroot
 correctly failed while resolving the dynamic loader, and an altered executable
 failed its SHA-256 check. The linked Asahi image ran `node --version` and the Node behavior probe
 successfully. The Linux runner supplies a documentation-range address with no
