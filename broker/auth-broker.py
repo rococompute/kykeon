@@ -75,6 +75,7 @@ import zlib
 
 UPSTREAMS = {
     "anthropic": ("api.anthropic.com", ""),
+    "deepseek": ("api.deepseek.com", "/anthropic"),
     "openai": ("api.openai.com", ""),
     "chatgpt": ("chatgpt.com", "/backend-api"),
     "xai": ("api.x.ai", ""),
@@ -267,6 +268,10 @@ class Creds:
             if tok:
                 return {"authorization": "Bearer " + tok,
                         "anthropic-beta": "oauth-2025-04-20"}
+        elif route == "deepseek":
+            key = cls.secret("DEEPSEEK_API_KEY", "deepseek-api.key")
+            if key:
+                return {"authorization": "Bearer " + key}
         elif route == "openai" and cls.secret("OPENAI_API_KEY", "openai-api.key"):
             return {"authorization": "Bearer " + cls.secret("OPENAI_API_KEY", "openai-api.key")}
         elif route == "chatgpt":

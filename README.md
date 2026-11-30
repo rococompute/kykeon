@@ -43,6 +43,22 @@ Python REPL. Python edits, shell execution and workspace checkpoint/restore
 passed a live check. Its offline payload installer and runtime compatibility
 changes are confined to Kykeon; daemon/TUI operation is outside this profile.
 
+## Run Claude Code with DeepSeek
+
+Give the host broker a DeepSeek key via `DEEPSEEK_API_KEY` in its startup
+environment or a mode-600 `deepseek-api.key` file in its secrets directory
+(default `build/secrets/`). Restart an already-running broker once when
+upgrading from a version without the DeepSeek route.
+
+```sh
+KYKEON_CLAUDE_PROVIDER=deepseek scripts/agent.sh claude --console screen \
+  --stdin-null --timeout 120 -- -p 'Read README.md and summarize it.'
+```
+
+Claude Code receives a run-scoped broker token and uses DeepSeek's
+[documented Flash model settings](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code/).
+Omit the provider setting to use Anthropic.
+
 ## Run an agent
 
 ```sh

@@ -41,7 +41,8 @@
 # (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
 # ~/.codex/auth.json for codex; ~/.grok/auth.json (`grok login`) for grok;
 # $META_API_KEY or build/secrets/meta-api.key for muse.
-# Claude: KYKEON_CLAUDE_PLAN=PLAN (max, pro, ultra, ...) names the Claude plan
+# Claude: KYKEON_CLAUDE_PROVIDER=anthropic|deepseek (default anthropic).
+# KYKEON_CLAUDE_PLAN=PLAN (max, pro, ultra, ...) names the Claude plan
 # behind the broker's anthropic-oauth.token, which can't report it itself
 # (setup-token tokens lack the profile scope). The guest then gets a Claude
 # login whose access token is this run's broker token, so Claude Code treats
@@ -96,6 +97,13 @@ if [ -n "$project_rootfs" ]; then
 fi
 case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
 claude_plan=${KYKEON_CLAUDE_PLAN:-}
+claude_provider=${KYKEON_CLAUDE_PROVIDER:-anthropic}
+if [ "$agent" = claude ]; then
+  case $claude_provider in
+    anthropic|deepseek) ;;
+    *) echo 'agent.sh: KYKEON_CLAUDE_PROVIDER must be anthropic or deepseek' >&2; exit 2 ;;
+  esac
+fi
 case $claude_plan in
   "") ;;
   [a-z]*[!a-z0-9-]*|[!a-z]*) echo "agent.sh: KYKEON_CLAUDE_PLAN wants a plan name in lowercase letters, digits and hyphens (max, pro, ultra), not $claude_plan" >&2; exit 2 ;;
@@ -128,7 +136,7 @@ python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broke
 # needs: the broker refuses it on any other route (broker/README.md)
 case "$agent" in
   codex) route=chatgpt ;;
-  claude) route=anthropic ;;
+  claude) route=$claude_provider ;;
   grok) route=grok ;;
   muse) route=meta ;;
   pi) route=${KYKEON_PI_PROVIDER:-anthropic} ;;
@@ -193,7 +201,16 @@ EOF
     musl=$here/payloads/dl/alpine/musl/lib/ld-musl-aarch64.so.1
     mkdir -p "$stage/home/agent/.claude"
     auth="\"ANTHROPIC_AUTH_TOKEN\": \"$token\"," account="" model=""
-    if [ -n "$claude_plan" ]; then
+    provider_env=""
+    if [ "$route" = deepseek ]; then
+      provider_env='"ANTHROPIC_MODEL": "deepseek-flash[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-flash[1m]",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-flash[1m]",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-flash",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash",
+    "CLAUDE_CODE_EFFORT_LEVEL": "max",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432",'
+    elif [ -n "$claude_plan" ]; then
       # a subscription login holding the broker token; the broker swaps in
       # the real one, as it does for the API-style token
       # Claude Code picks its default model from plans it knows (Sonnet for
@@ -209,7 +226,8 @@ EOF
     cat >"$stage/home/agent/.claude/settings.json" <<EOF
 {
   "env": {
-    "ANTHROPIC_BASE_URL": "$base/anthropic",
+    "ANTHROPIC_BASE_URL": "$base/$route",
+    $provider_env
     $auth
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "DISABLE_AUTOUPDATER": "1",

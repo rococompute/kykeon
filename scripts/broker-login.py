@@ -128,6 +128,7 @@ def status(d):
         return os.path.exists(os.path.join(d, f))
     rows = [
         ("anthropic (claude)", bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")) or has("anthropic-oauth.token") or has("anthropic-api.key")),
+        ("deepseek (claude)", bool(os.environ.get("DEEPSEEK_API_KEY")) or has("deepseek-api.key")),
         ("chatgpt (codex)", os.path.exists(os.path.expanduser("~/.codex/auth.json"))),
         ("grok (grok build)", os.path.exists(os.path.expanduser("~/.grok/auth.json"))),
         ("meta (muse)", bool(os.environ.get("META_API_KEY")) or has("meta-api.key") or has("meta-oauth.json")),

@@ -19,6 +19,7 @@ ever enters a unikernel.
 | route | upstream | host credential, read per request |
 |---|---|---|
 | `/anthropic` | api.anthropic.com | `$ANTHROPIC_API_KEY`, or `$CLAUDE_CODE_OAUTH_TOKEN` / `$ANTHROPIC_AUTH_TOKEN` (sent as a Bearer token with the OAuth beta flag) |
+| `/deepseek` | api.deepseek.com/anthropic | `$DEEPSEEK_API_KEY` or `build/secrets/deepseek-api.key` (Bearer token) |
 | `/chatgpt` | chatgpt.com/backend-api | `~/.codex/auth.json` (`codex login`): access token and account id |
 | `/openai` | api.openai.com | `$OPENAI_API_KEY` |
 | `/xai` | api.x.ai | `$XAI_API_KEY` |
@@ -32,7 +33,7 @@ always wins.
 ## One route per run
 
 `scripts/agent.sh` writes each run's token as `mat_... ROUTE`, bound to
-the one route its agent needs: `anthropic` (claude), `chatgpt` (codex),
+the one route its agent needs: `anthropic` or `deepseek` (claude), `chatgpt` (codex),
 `grok` (grok), `meta` (muse), and the configured provider for pi, opencode
 and prime. The broker refuses that token on any other route (403), and a
 path naming no route goes to the bound one (Muse needs that: it keeps only
