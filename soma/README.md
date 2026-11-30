@@ -23,9 +23,9 @@ Stubs, Findx, Sed and Textutil use native whole-product composition recipes.
 Kernel and Shell compose whole native products without region-comment markers;
 the production graph includes their ordering and preserves ASCII spacing.
 The native recipes produce byte-identical public products. See
-[native build validation](../docs/VALIDATION-2026-11-27-NATIVE-PROJECT-BUILD.md).
+[native build validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-27-native-project-build).
 The complete ordering migration is recorded in
-[native unit ordering validation](../docs/VALIDATION-2026-11-27-NATIVE-UNIT-ORDERING.md).
+[native unit ordering validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-27-native-unit-ordering).
 
 Use `make -C unikernel soma-products` to check and publish both native graphs,
 and `make -C unikernel audit-soma` to freshly check and compare products and
@@ -65,20 +65,20 @@ runtime and Mirage dependencies.
 record equations through checked `OCaml Native Public Types` declarations.
 Soma emits their complete ML/Mli artifacts using its extraction AST; Python
 no longer reconstructs or appends those declarations. See
-[public type validation](../docs/VALIDATION-2026-11-26-PUBLIC-TYPES.md).
+[public type validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-public-types).
 The remaining Python root/boot renderers still need migration.
 
 Pinbox's public `Failed` slot and the surrounding checked-module/binding scope
 are now declared by a Source static assembly. Python copies the authenticated
 prefix without constructing or rebinding exceptions. The remaining Pinbox
 public composition is still Python-emitted. See
-[exception scope validation](../docs/VALIDATION-2026-11-26-PINBOX-EXCEPTION.md).
+[exception scope validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-pinbox-exception).
 
 Pinbox's public JSON variant/alias and inbox/archive records now come from the
 checked `pinbox_public_types` publisher. The generator authenticates/copies its
 type artifact; it no longer parses interfaces or reconstructs those declarations.
 The runtime's original proof context and complete checked assembly are unchanged.
-See [public declaration validation](../docs/VALIDATION-2026-11-26-PINBOX-PUBLIC-TYPES.md).
+See [public declaration validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-pinbox-public-types).
 
 ## Allocator policy: used by the production image
 
@@ -1927,7 +1927,7 @@ and canonical owners; closed aliases can use earlier public type names. The
 facade renderers authenticate and copy complete artifacts instead of parsing
 OCaml layouts. Runtime composition, generic interfaces and existing proof
 contracts remain unchanged. Their remaining public module/value composition
-still needs migration; see [validation](../docs/VALIDATION-2026-11-26-FINDX-TEXTUTIL-TYPES.md).
+still needs migration; see [validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-findx-textutil-types).
 
 `sed_public_types.soma` publishes the policy variants/address aliases and the
 owned storage group through dependency-closed Source selections. The runtime
@@ -1935,7 +1935,7 @@ keeps its standard polymorphic result type; the separate monomorphic `result`
 artifact is copied after that runtime, matching the original declaration order.
 No schema/interface parsing remains in Sed's renderer. Exception/module scope,
 provider aliases, tuple publication and row widening still need migration;
-[validation](../docs/VALIDATION-2026-11-26-SED-TYPES.md) records exact scope and checks.
+[validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-sed-types) records exact scope and checks.
 
 ## Native machine boundary fixture
 
@@ -1990,21 +1990,21 @@ Boot services now publishes its nested tuple fields and separate setup function
 through checked static projections and a lexical Source scope. Python copies
 the complete compiler artifact. Boot argument/coordinator publication and other
 remaining emitters still need migration; see
-[validation](../docs/VALIDATION-2026-11-26-BOOT-SERVICES.md).
+[validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-boot-services).
 
 
 Boot option documentation forwarding now uses a checked native optional
 callback; Python no longer emits `Platform.info`. This preserves the existing
 callback API and optional value identity. Boot console-literal/publication and
 coordinator generation remain; see
-[validation](../docs/VALIDATION-2026-11-26-BOOT-OPTIONAL-DOC.md).
+[validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-boot-optional-doc).
 
 Findx's complete public facade now comes from checked Soma assemblies and typed
 native publications. The generic parser helper stays private and its two
 applications stay outside the sealed module, preserving the original API,
 exception slots, initialization allocation and runtime behavior. Python only
 authenticates and concatenates whole artifacts; `render_findx_root` is removed.
-See [validation](../docs/VALIDATION-2026-11-26-FINDX-PUBLICATION.md). Inline Python emitters remain; Soma-only generation is still incomplete.
+See [validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-findx-publication). Inline Python emitters remain; Soma-only generation is still incomplete.
 
 
 Vfs's complete public facade is now a checked native publication: complete
@@ -2012,13 +2012,13 @@ live-state and endpoint-record destructuring preserve the original initializatio
 labels, owner lifetimes and allocations without extra retained record bindings.
 Python authenticates and concatenates whole compiler artifacts, preserving the
 storage Source/interface/schema checks. `render_vfs_root` is removed; see
-[validation](../docs/VALIDATION-2026-11-26-VFS-PUBLICATION.md). Inline Python emitters still need migration.
+[validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-vfs-publication). Inline Python emitters still need migration.
 
 
 Search's complete facade now comes from native module/type/value publications
 and a direct projection of its original public tuple. All 20 original value
 objects and complete APIs are preserved; `render_search_root` is removed.
-[Validation](../docs/VALIDATION-2026-11-26-SEARCH-PUBLICATION.md) and the
+[Validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-search-publication) and the
 [remaining Python emission inventory](../docs/PYTHON-OCAML-REMAINING.md) record
 what remains. Named facade renderers are gone; inline emitters and dormant
 bootstrap paths still prevent Soma-only generation.
@@ -2027,5 +2027,5 @@ Syscall variant and route-record nominal equations now come from in-place
 Source type-equation directives, preserving complete constructor/field APIs and
 brand initialization. The old Python share_syscall_variant/share_syscall_routes
 rewriters are removed. Python authenticates the full compiler ML/Mli and upstream
-Source/interface receipts; [validation](../docs/VALIDATION-2026-11-26-SYSCALL-TYPE-EQUATIONS.md)
+Source/interface receipts; [validation](../docs/VALIDATION-HISTORY.md#validation-2026-11-26-syscall-type-equations)
 records exact compatibility and the remaining 103 -> 130 active emission count.

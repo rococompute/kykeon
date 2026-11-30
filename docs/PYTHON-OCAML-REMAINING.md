@@ -54,5 +54,5 @@ a compiler product.
 
 See [the origin policy](OCAML-GENERATION-ORIGIN.md),
 [completion requirements](PYTHON-OCAML-COMPLETION-AUDIT.md) and
-[final validation](VALIDATION-2026-11-27-COMPILER-ONLY-PRODUCTS.md).
+[final validation](VALIDATION-HISTORY.md#validation-2026-11-27-compiler-only-products).
 The local reproducible strict report is `build/source-origin-audit.json`.

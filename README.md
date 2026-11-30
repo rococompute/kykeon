@@ -247,7 +247,7 @@ daemon/TUI remain outside the validated profiles.
 
 All seven headless profiles passed the version and live workspace matrices on
 the current Solo5 Mac stack on 2026-11-20. See the
-[validation record](docs/VALIDATION-2026-11-20.md) for stack revisions, checks and limits.
+[validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-20) for stack revisions, checks and limits.
 
 ## Layout
 
@@ -270,38 +270,38 @@ the current Solo5 Mac stack on 2026-11-20. See the
 - `docs/DESIGN.md`: the design review: options, architecture, terminal,
   async actions, auth, security model, limitations and next steps.
 
-The [boot static-data validation record](docs/VALIDATION-2026-11-26-BOOT-STATIC-DATA.md)
+The [boot static-data validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-boot-static-data)
 describes the Source-owned boot argument publication and remaining Python emitters.
 
-The [Pinbox binding validation record](docs/VALIDATION-2026-11-26-PINBOX-BINDINGS.md)
+The [Pinbox binding validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-pinbox-bindings)
 covers its Source-owned aliases and the remaining facade composition work.
 
-The [Workspace publication record](docs/VALIDATION-2026-11-26-WORKSPACE-PUBLICATION.md)
+The [Workspace publication record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-workspace-publication)
 covers its complete Source-owned facade and exact public allocation checks.
 
-The [Guest publication validation record](docs/VALIDATION-2026-11-26-GUEST-PUBLICATION.md)
+The [Guest publication validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-guest-publication)
 covers its Source-owned facade, complete ABI compatibility and public allocation.
 
-The [TTY publication validation record](docs/VALIDATION-2026-11-26-TTY-PUBLICATION.md)
+The [TTY publication validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-tty-publication)
 covers its Source-owned command projections, full API and exact allocation checks.
 
-The [Regex publication validation record](docs/VALIDATION-2026-11-26-REGEX-PUBLICATION.md)
+The [Regex publication validation record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-regex-publication)
 covers its Source-owned types, exception identity and full API/allocation checks.
 
-The [coordinator publication record](docs/VALIDATION-2026-11-26-COORDINATOR-PUBLICATION.md)
+The [coordinator publication record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-coordinator-publication)
 covers its complete Source-owned boot wrapper, Mirage types and scope fidelity.
 
-The [Pinbox publication record](docs/VALIDATION-2026-11-26-PINBOX-PUBLICATION.md)
+The [Pinbox publication record](docs/VALIDATION-HISTORY.md#validation-2026-11-26-pinbox-publication)
 covers its complete Source-owned facade, nested initialization and allocation fidelity.
 
 ELF facade source ownership and compatibility checks:
-[ELF publication validation](docs/VALIDATION-2026-11-26-ELF-PUBLICATION.md).
+[ELF publication validation](docs/VALIDATION-HISTORY.md#validation-2026-11-26-elf-publication).
 
 Textutil facade source ownership and compatibility checks:
-[Textutil publication validation](docs/VALIDATION-2026-11-26-TEXTUTIL-PUBLICATION.md).
+[Textutil publication validation](docs/VALIDATION-HISTORY.md#validation-2026-11-26-textutil-publication).
 
 Cmd facade source ownership and compatibility checks:
-[Cmd publication validation](docs/VALIDATION-2026-11-26-CMD-PUBLICATION.md).
+[Cmd publication validation](docs/VALIDATION-HISTORY.md#validation-2026-11-26-cmd-publication).
 
 Sed facade source ownership and compatibility checks:
-[Sed publication validation](docs/VALIDATION-2026-11-26-SED-PUBLICATION.md).
+[Sed publication validation](docs/VALIDATION-HISTORY.md#validation-2026-11-26-sed-publication).
