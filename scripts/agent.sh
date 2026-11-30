@@ -115,6 +115,14 @@ esac
 # Reject a missing/incompatible payload before starting the shared broker or
 # registering a token. The checker never executes the foreign Linux binary.
 case "$agent" in
+  mini-soma-agent)
+    mini_build=${MINI_SOMA_BUILD:-$here/../mini-soma-agent/_build}
+    KYKEON_IMAGE=$mini_build/mini-soma-agent.hvt
+    [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
+      echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
+    }
+    KYKEON_JJ=0
+    ;;
   pi) python3 "$here/scripts/pi-payload.py" check >&2 ;;
   opencode) python3 "$here/scripts/opencode-payload.py" check >&2 ;;
   prime) python3 "$here/scripts/prime-payload.py" check >&2 ;;
@@ -139,7 +147,7 @@ python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broke
 # 2. a capability token for this run, bound to the one model route its agent
 # needs: the broker refuses it on any other route (broker/README.md)
 case "$agent" in
-  codex) route=chatgpt ;;
+  codex|mini-soma-agent) route=chatgpt ;;
   claude) route=$claude_provider ;;
   grok) route=grok ;;
   muse) route=meta ;;
@@ -167,6 +175,14 @@ trap 'rm -rf "$stage"' EXIT
 base="http://broker.internal:$port"
 envs=""
 case "$agent" in
+  mini-soma-agent)
+    bin=$mini_build/image/root/usr/bin/mini-soma-effect
+    mkdir -p "$stage/home/agent/work"
+    printf '%s\n' "$token" >"$stage/mini-soma.cap"
+    files="$mini_build/image/root=/ $stage/mini-soma.cap=/etc/mini-soma.cap"
+    cmd=mini-soma-agent
+    envs="MINI_SOMA_BROKER=http://$gw:$port"
+    ;;
   codex)
     bin=$here/payloads/dl/codex-aarch64-unknown-linux-musl
     mkdir -p "$stage/home/agent/.codex"
