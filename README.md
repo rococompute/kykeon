@@ -89,6 +89,12 @@ scripts/agent.sh sh --console screen -- -c 'for f in *; do echo $f; done; git st
 - starts `broker/auth-broker.py` if needed;
 - boots `unikernel/dist/agent.hvt` under `solo5-vmnet`, with egress allowed only to the broker.
 
+Guests launched with `scripts/agent.sh` or `scripts/run.sh` use IPv4 by
+default. Set `KYKEON_IPV6=1` to enable dual stack. For a single agent run,
+`scripts/agent.sh claude --ipv6 -- --version` enables IPv6 and `--no-ipv6`
+overrides an enabled environment setting. The low-level `scripts/run.sh`
+also accepts explicit Mirage options such as `--ipv4-only=false`.
+
 `--keys` drives the emulated terminal: `type TEXT`, `key enter|down|esc|...`,
 `wait TEXT` (until it is on screen), `sleep MS`, and `screen` (print it).
 Type the text and press Enter in separate steps with a sleep between them:

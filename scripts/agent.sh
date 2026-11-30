@@ -15,6 +15,7 @@
 #   --trace           log every system call
 #   --stubs FILE      canned answers for commands the unikernel lacks (see unikernel/lx/stubs.ml)
 #   --env K=V         extra environment for the agent (repeatable; no spaces in V)
+#   --ipv6 | --no-ipv6  override KYKEON_IPV6 (0 by default, 1 for dual stack)
 #   --dump PATH       print the files under PATH in the VM when the run ends
 #                     (an agent's own logs; repeatable)
 #   --pantheon-inbox HOST:PORT  the agent's Pantheon inbox (scripts/inbox-http.py
@@ -72,6 +73,8 @@ while [ $# -gt 0 ]; do
     --console) console=$2; shift ;;
     --logs) logs=$2; shift ;;
     --open) open=1 ;;
+    --ipv6) KYKEON_IPV6=1 ;;
+    --no-ipv6) KYKEON_IPV6=0 ;;
     --trace) trace=--trace ;;
     --stubs) stubs=$2; shift ;;
     --env) extra_envs="$extra_envs $2"; shift ;;
@@ -91,6 +94,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+. "$here/scripts/guest-network.sh"
 if [ -n "$project_rootfs" ]; then
   [ -d "$project_rootfs" ] || { echo 'agent.sh: --rootfs-dir requires an existing directory' >&2; exit 2; }
   case $project_rootfs in *=*|*' '*) echo 'agent.sh: --rootfs-dir cannot contain spaces or =' >&2; exit 2 ;; esac
@@ -440,7 +444,7 @@ fi
 # (tmux, say) gives to a TUI's queries are echoed over the agent's screen
 # as "^[[?1;2;4c" and the like, and never reach the guest anyway.
 set -- solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
-  "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --broker="$gw" $allow_uk \
+  "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --ipv4-only="$ipv4_only" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \

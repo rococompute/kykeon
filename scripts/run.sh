@@ -6,6 +6,17 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 rootfs=$1; shift
 image=${KYKEON_IMAGE:-"$here/unikernel/dist/agent.hvt"}
+# Preserve explicit Mirage mode arguments, including IPv6-only guest tests.
+explicit_mode=0
+for arg do
+  case "$arg" in
+    --ipv4-only|--ipv4-only=*|--ipv6-only|--ipv6-only=*) explicit_mode=1; break ;;
+  esac
+done
+if [ "$explicit_mode" = 0 ]; then
+  . "$here/scripts/guest-network.sh"
+  set -- "--ipv4-only=$ipv4_only" "$@"
+fi
 if [ "$(uname -s)" = Linux ]; then
   exec python3 "$here/scripts/run-hvt-offline.py" service "${KYKEON_HVT:-solo5-hvt}" \
     --mem=4096 --block:rootfs="$rootfs" -- "$image" "$@"
