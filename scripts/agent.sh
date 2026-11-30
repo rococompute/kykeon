@@ -53,6 +53,10 @@
 # KYKEON_OPENCODE_MODEL overrides its default model. See docs/OPENCODE.md.
 # Prime: KYKEON_PRIME_PROVIDER=xai|anthropic|openai (default xai),
 # KYKEON_PRIME_MODEL overrides its default model. Headless profile: docs/PRIME.md.
+# Grok: KYKEON_GROK_EFFORT=low|medium|high|xhigh (default low) is its reasoning
+# effort; KYKEON_GROK_MODEL picks another model (grok-4.7-build-fast is the
+# faster, twice-priced serving tier). Grok's own default, high, spent 10-15
+# minutes on a chess patch turn that low finished in about 4-5.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
@@ -253,7 +257,12 @@ EOF
     envs="GROK_CLI_CHAT_PROXY_BASE_URL=$base/grok/v1"
     files="$bin=/usr/bin/grok"
     # no web tools (the broker strips them from requests anyway)
-    cmd="grok --disallowed-tools web_search,web_fetch,x_search"
+    grok_effort=${KYKEON_GROK_EFFORT:-low} grok_model=${KYKEON_GROK_MODEL:-}
+    case $grok_effort in low|medium|high|xhigh) ;; *) echo "agent.sh: KYKEON_GROK_EFFORT wants low, medium, high or xhigh, not $grok_effort" >&2; exit 2 ;; esac
+    case $grok_model in ""|grok-[a-z0-9]*) grok_ok=1 ;; *) grok_ok=0 ;; esac
+    case $grok_model in *[!a-z0-9.-]*) grok_ok=0 ;; esac
+    case $grok_ok in 0) echo "agent.sh: KYKEON_GROK_MODEL wants a grok model id such as grok-4.7-build-fast, not $grok_model" >&2; exit 2 ;; esac
+    cmd="grok --disallowed-tools web_search,web_fetch,x_search --reasoning-effort $grok_effort${grok_model:+ --model $grok_model}"
     ;;
   muse)
     # Muse (Meta), static Rust.  META_API_KEY is this run's token; the
