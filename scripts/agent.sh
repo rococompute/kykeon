@@ -121,6 +121,9 @@ case "$agent" in
     [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
       echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
     }
+    if [ "${MINI_SOMA_CHECK:-0}" = 1 ] && [ ! -x "$mini_build/soma-check-root/usr/bin/soma" ]; then
+      echo "Build the guest checker with mini-soma-agent/scripts/build-soma-tools first" >&2; exit 2
+    fi
     # Keep the minimal disk by default; market operators can enable the pinned jj.
     KYKEON_JJ=${KYKEON_JJ:-0}
     ;;
@@ -181,6 +184,7 @@ case "$agent" in
     mkdir -p "$stage/home/agent/work"
     printf '%s\n' "$token" >"$stage/mini-soma.cap"
     files="$mini_build/image/root=/ $stage/mini-soma.cap=/etc/mini-soma.cap"
+    if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files="$files $mini_build/soma-check-root=/"; fi
     cmd=mini-soma-agent
     envs="MINI_SOMA_BROKER=http://$gw:$port"
     ;;
