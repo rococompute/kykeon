@@ -32,4 +32,4 @@ fi
 # attaches: here a host-only network with no NAT and no other guests, so the
 # guest reaches nothing (scripts/agent.sh lets it reach the broker).
 exec solo5-vmnet --mode=host --isolate -- \
-  solo5-hvt "$@"
+  "${KYKEON_HVT:-solo5-hvt}" "$@"
