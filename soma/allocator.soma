@@ -69,9 +69,22 @@ Definition cut_one lo hi (acc : list range * list range) r :=
     let out := if lt rs lo then Range rs (sub lo rs) (dirty r) :: out else out in
     let out := if lt hi re then Range hi (sub re hi) (dirty r) :: out else out in
     (out, clipped lo hi r :: taken).
+(** cut_one prepends remnants of the ordered free list. Check their order
+    after reversing; on equal starts retain the sort's original tie order. *)
+Fixpoint increasing_after prev xs :=
+  match xs with
+  | [] => true
+  | r :: rest => negb (RangeOrder.leb r prev) && increasing_after r rest
+  end.
+Definition order_remnants out :=
+  let forward := rev_append out [] in
+  match forward with
+  | [] => []
+  | r :: rest => if increasing_after r rest then forward else RangeSort.sort out
+  end.
 Definition cut lo hi xs :=
   let '(out, taken) := fold_left (cut_one lo hi) xs ([], []) in
-  (RangeSort.sort out, taken).
+  (order_remnants out, taken).
 Definition reverse {A} (xs : list A) := rev_append xs [].
 Definition zero_plan (taken : list range) := reverse (filter dirty taken).
 (** Check endpoint order as well as enclosure. All comparisons are signed;

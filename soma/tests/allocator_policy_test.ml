@@ -27,6 +27,12 @@ let () =
   let xs=[P.{start=lo;len=8192;dirty=false};P.{start=lo+8192;len=hi-lo-8192;dirty=true}] in
   let edges=[min_int;min_int+1;-4097;-1;0;1;4095;4096;4097;lo;lo+13;hi;max_int-4095;max_int] in
   List.iter(fun addr->List.iter(fun size->check addr size xs)edges)edges;
+  (* Equal starts can carry different lengths and zeroing requirements. *)
+  let same_start = P.{start=lo; len=4096; dirty=true} in
+  List.iter (fun input ->
+    let remaining, taken = List.fold_left (P.cut_one hi hi) ([], []) input in
+    assert (P.cut hi hi input = (P.RangeSort.sort remaining, taken)))
+    [xs; List.rev xs; same_start :: xs; List.rev (same_start :: xs)];
   (* A1 from the plan, independent of our usual 2 MiB lower bound. *)
   assert(P.reserve_at 0x1000 0x40000000 0x2000 max_int xs=None);
   assert(P.reserve_at 0 max_int (max_int-4094) 0 xs=None);

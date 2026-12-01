@@ -33,12 +33,31 @@ Proof.
   destruct H as [_ H]. exact (proj1 (Bool.eqb_true_iff _ _) H).
 Qed.
 
+Lemma increasing_after_sorted : forall xs prev,
+  increasing_after prev xs = true ->
+  Sorted.Sorted (fun a b => RangeOrder.leb a b = true) (prev :: xs).
+Proof.
+  induction xs as [|r rest IH]; intros prev H.
+  - repeat constructor.
+  - cbn in H. apply andb_true_iff in H as [Order Tail].
+    apply negb_true_iff in Order. constructor.
+    + now apply IH.
+    + constructor. change (RangeOrder.leb r prev = false) in Order.
+      destruct (RangeOrder.leb_total prev r) as [Forward|Backward].
+      * exact Forward.
+      * rewrite Backward in Order. discriminate.
+Qed.
+
 Theorem cut_keeps_ranges_sorted : forall lo hi xs,
   Sorted.Sorted (fun a b => RangeOrder.leb a b = true) (fst (cut lo hi xs)).
 Proof.
   intros lo hi xs. unfold cut.
   destruct (fold_left (cut_one lo hi) xs ([], [])) as [out taken].
-  apply RangeSort.Sorted_sort.
+  cbn [fst]. unfold order_remnants.
+  destruct (rev_append out []) as [|r rest]; [constructor|].
+  destruct (increasing_after r rest) eqn:Order.
+  - now apply increasing_after_sorted.
+  - apply RangeSort.Sorted_sort.
 Qed.
 
 Theorem nonpositive_release_unchanged : forall addr size xs,
