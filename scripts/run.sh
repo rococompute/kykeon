@@ -6,6 +6,7 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 rootfs=$1; shift
 image=${KYKEON_IMAGE:-"$here/unikernel/dist/agent.hvt"}
+# KYKEON_ROOTFS_SECTOR_SIZE optionally selects the HVT block sector size in bytes.
 # Preserve explicit Mirage mode arguments, including IPv6-only guest tests.
 explicit_mode=0
 for arg do
@@ -17,13 +18,18 @@ if [ "$explicit_mode" = 0 ]; then
   . "$here/scripts/guest-network.sh"
   set -- "--ipv4-only=$ipv4_only" "$@"
 fi
+set -- -- "$image" "$@"
+if [ -n "${KYKEON_ROOTFS_SECTOR_SIZE:-}" ]; then
+  set -- "--block-sector-size:rootfs=$KYKEON_ROOTFS_SECTOR_SIZE" "$@"
+fi
+set -- --mem=4096 "--block:rootfs=$rootfs" "$@"
 if [ "$(uname -s)" = Linux ]; then
   exec python3 "$here/scripts/run-hvt-offline.py" service "${KYKEON_HVT:-solo5-hvt}" \
-    --mem=4096 --block:rootfs="$rootfs" -- "$image" "$@"
+    "$@"
 fi
 . "$here/scripts/toolchain.sh"
 # The unikernel declares a network device ("service"), which solo5-vmnet
 # attaches: here a host-only network with no NAT and no other guests, so the
 # guest reaches nothing (scripts/agent.sh lets it reach the broker).
 exec solo5-vmnet --mode=host --isolate -- \
-  solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- "$image" "$@"
+  solo5-hvt "$@"
