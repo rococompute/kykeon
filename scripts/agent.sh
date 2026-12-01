@@ -121,7 +121,8 @@ case "$agent" in
     [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
       echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
     }
-    KYKEON_JJ=0
+    # Keep the minimal disk by default; market operators can enable the pinned jj.
+    KYKEON_JJ=${KYKEON_JJ:-0}
     ;;
   pi) python3 "$here/scripts/pi-payload.py" check >&2 ;;
   opencode) python3 "$here/scripts/opencode-payload.py" check >&2 ;;
