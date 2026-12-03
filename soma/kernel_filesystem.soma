@@ -176,7 +176,12 @@ Definition open_existing {A}node canon flags(continue:fs_result O->filesystem_ac
   else if String.eqb name "tty"then Fs_console(fun terminal=>match terminal with None=>continue(Fs_error(sub zero 2%uint63))|Some terminal=>make ""(Make_terminal terminal)end)
   else make "" Make_null
  |Node_symlink _=>continue(Fs_error(sub zero 40%uint63))
- |_=>if eq(PrimInt63.land flags 16384%uint63)zero then make canon(Make_regular node)else continue(Fs_error(sub zero 20%uint63))end).
+ |Node_other=>
+  if negb(eq(PrimInt63.land flags 16384%uint63)zero)then continue(Fs_error(sub zero 20%uint63))
+  else if negb(eq(PrimInt63.land flags 2097152%uint63)zero)then make canon(Make_regular node)
+  else Fs_node_mode node(fun mode=>
+    if eq(PrimInt63.land mode 61440%uint63)49152%uint63 then continue(Fs_error(sub zero 6%uint63))
+    else make canon(Make_regular node))end).
 Definition create_missing {A}process full flags mode(continue:fs_result O->filesystem_action A):=
  Fs_parent "/"full(fun parent=>match parent with
  |Fs_error error=>continue(Fs_error(sub zero error))
@@ -461,6 +466,6 @@ Definition native_syscall (initial:@filesystem_action P T N O D H F (@filesystem
 End NativeExecution.
 Definition main:=(policy_main,@native_result,@native_perform,@native_syscall).
 
-Verification Properties "absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; slash_path_is_absolute; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
+Verification Properties "absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; slash_path_is_absolute; socket_open_returns_enxio; socket_path_descriptor_skips_mode; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

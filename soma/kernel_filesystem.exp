@@ -81,3 +81,24 @@ End PathReply.
 Theorem chdir_reads_cwd_after_path_expansion : forall P T N O D H F process path,
  exists next,reply_path(@sys_chdir P T N O D H F process)path=Fs_text process Process_cwd next.
 Proof. intros. eexists. reflexivity. Qed.
+
+Section OpenSocket.
+Context {P T N O D H F A : Type}.
+Variable node : N.
+Variable next : fs_result O -> @filesystem_action P T N O D H F A.
+Definition reply_other flags :=
+  match open_existing node "/socket" flags next with
+  | Fs_node _ inspect => inspect Node_other
+  | action => action
+  end.
+Theorem socket_open_returns_enxio :
+  match reply_other zero with
+  | Fs_node_mode _ inspect => inspect 49663%uint63
+  | action => action
+  end = next (Fs_error (sub zero 6%uint63)).
+Proof. reflexivity. Qed.
+Theorem socket_path_descriptor_skips_mode :
+  reply_other 2097152%uint63 = Fs_make 2097152%uint63 "/socket" (Make_regular node)
+    (fun object => next (Fs_ok object)).
+Proof. reflexivity. Qed.
+End OpenSocket.
