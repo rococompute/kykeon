@@ -5,7 +5,10 @@ Import blk_public_native.
 
 Definition chunk := Native.Export (Native.Call_callback policy_chunk tt).
 Definition max_cached := Native.Export (Native.Call_callback policy_max_cached tt).
-Definition v := Native.Export (Native.Call_callback policy_create tt).
+(** Boot registers the root archive through this factory. Guest profiles
+    can specialize it independently of ordinary block-device construction. *)
+Definition root_device := Native.Export (Native.Call_callback policy_create tt).
+Definition v := root_device.
 Definition load := Native.Export (
   Native.Bind (Native.Call_callback policy_load tt) (fun run =>
   Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
@@ -21,6 +24,6 @@ Definition read_into_guest := Native.Export (
   Native.Return (run ops)))).
 Definition main := (chunk, max_cached, v, load, @iter, read_string, read_into_guest).
 
-Verification Properties "load_uses_the_native_operations"
+Verification Properties "load_uses_the_native_operations; default_root_uses_device_factory"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

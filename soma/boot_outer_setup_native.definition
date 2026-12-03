@@ -37,7 +37,7 @@ OCaml Native External Value int64_of_int : word -> int64 := "Int64.of_int".
 OCaml Native External Value read_block :
   device -> int64 -> list buffer -> promise (Native.result unit block_error) := "B.read".
 OCaml Native External Callback build_disk :
-  forall (sector : word) (size : word), reader -> disk := "Lx.Blk.v".
+  forall (sector : word) (size : word), reader -> disk := "Lx.Blk.root_device".
 OCaml Native External Value raw_disk : reference (option disk) := "Lx.Vfs.disk".
 OCaml Native External Value mount : disk -> promise word := "Lx.Tar.load".
 OCaml Native External Value install_stubs : unit -> promise unit := "Lx.Stubs.install".

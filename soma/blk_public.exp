@@ -4,3 +4,6 @@ Theorem load_uses_the_native_operations :
     Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
     Native.Return (run ops)))).
 Proof. reflexivity. Qed.
+
+Theorem default_root_uses_device_factory : root_device = v.
+Proof. reflexivity. Qed.
