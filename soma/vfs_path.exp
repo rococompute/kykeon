@@ -182,8 +182,24 @@ Proof.
   rewrite split_matches_original_filter. apply filter_length_le.
 Qed.
 
+Lemma collect_components_matches_fold : forall parts before,
+  collect_components parts before = fold_left apply_component (filter keep_component parts) before.
+Proof.
+  induction parts as [|part tail IH]; intros acc; simpl.
+  - reflexivity.
+  - destruct (keep_component part); simpl; apply IH.
+Qed.
+
+Theorem normalize_matches_filtered_parts : forall lexical cwd path,
+  normalize lexical cwd path =
+  normalize_parts (split_native lexical (absolute (strings_for_path lexical) cwd path)).
+Proof.
+  intros. unfold normalize, normalize_parts, split_native.
+  now rewrite collect_components_matches_fold, split_matches_original_filter.
+Qed.
+
 Theorem normalize_uses_clean_components : forall lexical cwd path,
   normalize lexical cwd path = "/" ++ String.concat "/"
     (normalized_components (split_on lexical slash
       (absolute (strings_for_path lexical) cwd path))).
-Proof. reflexivity. Qed.
+Proof. intros. rewrite normalize_matches_filtered_parts. reflexivity. Qed.
