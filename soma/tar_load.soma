@@ -54,7 +54,9 @@ Definition file_install {N F} path (original:header F) kind mode :install N F:=
  Install_make kind mode(fun node=>Install_mtime node(header_mtime original)(fun _=>Install_link path node(fun _=>Install_done))).
 Definition installation {N F} path link data size (original:header F) :install N F:=
  let typ:=header_type original in
- if Ascii.eqb typ(ascii_of_nat 53)then Install_mkdir path(fun node=>Install_mode node(PrimInt63.land(header_mode original)4095%uint63)(fun _=>Install_done))
+ if Ascii.eqb typ(ascii_of_nat 53)then Install_mkdir path(fun node=>
+   Install_mode node(PrimInt63.land(header_mode original)4095%uint63)(fun _=>
+   Install_mtime node(header_mtime original)(fun _=>Install_done)))
  else if Ascii.eqb typ(ascii_of_nat 50)then file_install path original(Kind_symlink link)511%uint63
  else if Ascii.eqb typ(ascii_of_nat 49)then Install_lookup link(fun node=>match node with
    |Some value=>Install_link path value(fun _=>Install_done)|None=>Install_done end)
@@ -178,6 +180,6 @@ Definition load_with {D N F} (ops : operations D N F) (device : D) :=
 
 Definition main:=(@load_start,@step,@installation,@parse_header,padded,next_offset,assoc,@load_with).
 
-Verification Properties "completed_installation_returns_unit; completed_load_returns_count; completed_pax_replaces_pending; done_load_stable; empty_association; exact_block_padding; load_starts_at_zero; zero_size_has_no_padding"
+Verification Properties "completed_installation_returns_unit; completed_load_returns_count; completed_pax_replaces_pending; directory_restores_header_metadata; done_load_stable; empty_association; exact_block_padding; load_starts_at_zero; zero_size_has_no_padding"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

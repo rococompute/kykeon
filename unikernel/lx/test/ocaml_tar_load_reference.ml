@@ -114,7 +114,10 @@ let load (d : Blk.t) =
             incr count;
             (try
                match typ with
-               | '5' -> Vfs.set_mode (Vfs.mkdir_p path) (mode land 0o7777)
+               | '5' ->
+                   let n = Vfs.mkdir_p path in
+                   Vfs.set_mode n (mode land 0o7777);
+                   Vfs.set_time n mtime
                | '2' ->
                    let n = Vfs.mk (Symlink link) 0o777 in
                    Vfs.set_time n mtime;

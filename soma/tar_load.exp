@@ -17,3 +17,9 @@ Proof. reflexivity. Qed.
 Theorem completed_load_returns_count : forall D N F (ops : operations D N F) put run count,
  run_step ops put run (Tar_done count)=Native.Promise_return count.
 Proof. reflexivity. Qed.
+Theorem directory_restores_header_metadata : forall N F path link data size
+ (name : string) mode bytes (timestamp : F) target prefix,
+ @installation N F path link data size (Header name mode bytes timestamp (ascii_of_nat 53) target prefix) =
+ Install_mkdir path (fun node => Install_mode node (PrimInt63.land mode 4095%uint63) (fun _ =>
+ Install_mtime node timestamp (fun _ => Install_done))).
+Proof. reflexivity. Qed.
