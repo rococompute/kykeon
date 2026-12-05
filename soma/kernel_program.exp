@@ -156,3 +156,9 @@ Theorem native_join_starts_status_then_stderr_then_stdout : forall out err statu
   (fun result => Native.Export (synchronous_program ops (next (snd result)))).
 Proof. reflexivity. Qed.
 End NativeExecutorContracts.
+Theorem elf_head_is_spawnable : spawnable_head (string_of_list_ascii(map Ascii.ascii_of_nat[127;69;76;70]))=true.
+Proof. reflexivity. Qed.
+Theorem script_head_is_spawnable : forall rest, spawnable_head ("#!"++rest)=true.
+Proof. intros. unfold spawnable_head. rewrite Bool.orb_true_iff. right. destruct rest; reflexivity. Qed.
+Theorem other_head_is_not_spawnable : spawnable_head "text"=false /\ spawnable_head "#"=false /\ spawnable_head ""=false.
+Proof. repeat split. Qed.

@@ -26,7 +26,9 @@ Status, on macOS/Apple silicon (solo5 hvt on Hypervisor.framework):
 Tool use means the agent's own shell tool running in the dummy `/bin/sh`:
 `ls`, `echo > file`, `cat`, `grep -rn`, `sed -i`, `find -exec`, `set -euo
 pipefail` scripts, and [jj](#version-control-jj-not-git) for version control.
-Other commands the unikernel lacks are [stubs](#stubs-for-missing-commands).
+An executable script whose first line is `#!INTERPRETER` runs under that
+interpreter, as on Linux. Other commands the unikernel lacks are
+[stubs](#stubs-for-missing-commands).
 
 The [Pi guest profile](docs/PI.md) includes a pinned payload installer and ARM64
 runtime staging. Its standard read/write/edit/bash tools, interactive TUI and
