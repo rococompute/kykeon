@@ -1,7 +1,10 @@
-Theorem original_eighteen_stages:stages 18 initial=order. Proof. reflexivity. Qed.
-Theorem schema_has_eighteen_registrations:List.length order=18. Proof. reflexivity. Qed.
-Theorem allow_is_last_stage:advance Allow=Finished. Proof. reflexivity. Qed.
-Theorem primary_stops_before_allow:List.app(stages 17 initial)[Allow]=order. Proof. reflexivity. Qed.
+Theorem original_nineteen_stages:stages 19 initial=order. Proof. reflexivity. Qed.
+Theorem schema_has_nineteen_registrations:List.length order=19. Proof. reflexivity. Qed.
+Theorem allow_precedes_forward:advance Allow=Forward. Proof. reflexivity. Qed.
+Theorem forward_is_last_stage:advance Forward=Finished. Proof. reflexivity. Qed.
+Theorem primary_stops_before_allow_and_forward:List.app(stages 17 initial)[Allow;Forward]=order. Proof. reflexivity. Qed.
+Theorem repeated_forward_starts_empty:strings_default forward_schema=[]. Proof. reflexivity. Qed.
+Theorem late_forward_uses_repeatable_term:forall V E(console:console_schema V E),select console Forward=Strings_option forward_schema. Proof. reflexivity. Qed.
 Theorem finished_is_stable:advance Finished=Finished. Proof. reflexivity. Qed.
 Theorem cmd_has_original_default:string_default cmd_schema="/bin/sh -c 'echo hello from the dummy shell; ls /'". Proof. reflexivity. Qed.
 Theorem cwd_has_original_default:string_default cwd_schema="/home/agent". Proof. reflexivity. Qed.

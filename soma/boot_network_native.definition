@@ -33,4 +33,5 @@ OCaml Native Build make_network :
   udp_sender ->
   Native.callback PrimInt63.int (Native.callback (string -> PrimInt63.int -> string -> unit) unit) ->
   Native.callback unit string ->
-  network := "connect" "udp_send" "udp_listen" "local_ip".
+  Native.callback (flow -> unit) (Native.callback PrimInt63.int unit) ->
+  network := "connect" "udp_send" "udp_listen" "local_ip" "tcp_listen".

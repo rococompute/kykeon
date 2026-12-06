@@ -103,7 +103,8 @@ Record operations := {
     (Native.callback C (promise unit))) -> unit;
   ip : unit -> I;
   prefixes : I -> list P;
-  prefix_address : P -> A
+  prefix_address : P -> A;
+  tcp_listen : T -> PrimInt63.int -> Native.callback F (promise unit) -> unit
 }.
 
 (** A mapped connection and a retained flow borrow only the flow primitives. *)
@@ -235,13 +236,25 @@ Fixpoint local_program ops (action : local_action I P A) : Native.program string
   | Local_done text => Native.Return text
   end.
 
+(** Each flow the stack accepts on [port] is wrapped like a connected flow
+    and handed to [handler]; the stack keeps the listener for the run. *)
+Definition accept_program ops (handler : flow -> unit) raw :=
+  Native.Bind (flow_program (flow_providers ops) raw) (fun wrapped =>
+  Native.Invoke (fun _ => handler wrapped) (fun _ => Native.Promise_unit)).
+
+Definition tcp_listen_program ops port (handler : flow -> unit) :=
+  Native.Bind (Native.New_callback (fun _ raw => accept_program ops handler raw)) (fun accept =>
+  Native.Invoke (tcp ops) (fun stack =>
+  Native.Invoke (fun _ => tcp_listen ops stack port accept) Native.Return)).
+
 Definition network_program ops :=
   Native.Bind (Native.New_callback (fun _ _ => local_program ops local_start)) (fun local_ip =>
   Native.Bind (Native.New_callback2 (fun _ port callback => listen_program ops (listen_start port callback))) (fun udp_listen =>
   Native.Bind (Native.New_callback4 (fun _ source address port text => send_program ops (udp_start source address port text))) (fun send =>
   Native.Bind (Native.Call_callback label_udp_sender send) (fun udp_send =>
   Native.Bind (Native.New_callback2 (fun _ address port => connect_program ops (connect_start address port))) (fun connect =>
-    Native.Call_callback make_network (connect, (udp_send, (udp_listen, local_ip)))))))).
+  Native.Bind (Native.New_callback2 (fun _ handler port => tcp_listen_program ops port handler)) (fun tcp_listen =>
+    Native.Call_callback make_network (connect, (udp_send, (udp_listen, (local_ip, tcp_listen)))))))))).
 
 Definition make ops := Native.Export (network_program ops).
 End Execution.

@@ -51,6 +51,9 @@ OCaml Native Reexport Binding drive := drive_init.
 OCaml Native External Value allow_value : registry->unit->env := "Lx.Boot_arguments.register_strings".
 OCaml Native Static Initialize allow_init : unit->env := allow_value With [arguments_value].
 OCaml Native Reexport Binding allow := allow_init.
+OCaml Native External Value forward_value : registry->unit->env := "Lx.Boot_arguments.register_strings".
+OCaml Native Static Initialize forward_init : unit->env := forward_value With [arguments_value].
+OCaml Native Reexport Binding forward := forward_init.
 Module Modules.
 OCaml Native Module Alias Net_of := "Boot_outer_net.Make".
 End Modules.

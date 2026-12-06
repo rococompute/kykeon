@@ -33,12 +33,13 @@ Definition workspace_token_schema:=String_schema(Info["workspace-token"](Some "C
 Definition jj_init_schema:=String_schema(Info["jj-init"](Some "Before the agent starts, make DIR (the workspace) a jj repository colocated with git, its files committed as the run's starting point, unless it already is one. Needs /usr/bin/jj."))"".
 Definition workspace_root_schema:=String_schema(Info["workspace-root"](Some "Guest subtree managed by the optional backend."))"/home/agent/work".
 Definition allow_schema:=Strings_schema(Info["allow"](Some "Egress allow-list entry IP[:PORT] (default: allow all). The host's solo5-vmnet --allow should match."))[].
-Inductive stage:=Cmd|Env|Cwd|Rows|Cols|Keys|Console|Nameserver|Broker|Trace|Dump|Timeout|Stdin_null|Workspace_backend|Workspace_token|Jj_init|Workspace_root|Allow|Finished.
+Definition forward_schema:=Strings_schema(Info["forward"](Some "Accept TCP connections on PORT of the guest's network address and connect each to the guest's own listener on 127.0.0.1:PORT. May be repeated."))[].
+Inductive stage:=Cmd|Env|Cwd|Rows|Cols|Keys|Console|Nameserver|Broker|Trace|Dump|Timeout|Stdin_null|Workspace_backend|Workspace_token|Jj_init|Workspace_root|Allow|Forward|Finished.
 Definition initial:=Cmd.
 Definition advance current:=match current with
 |Cmd=>Env|Env=>Cwd|Cwd=>Rows|Rows=>Cols|Cols=>Keys|Keys=>Console|Console=>Nameserver|Nameserver=>Broker|Broker=>Trace
 |Trace=>Dump|Dump=>Timeout|Timeout=>Stdin_null|Stdin_null=>Workspace_backend|Workspace_backend=>Workspace_token
-|Workspace_token=>Jj_init|Jj_init=>Workspace_root|Workspace_root=>Allow|Allow=>Finished|Finished=>Finished end.
+|Workspace_token=>Jj_init|Jj_init=>Workspace_root|Workspace_root=>Allow|Allow=>Forward|Forward=>Finished|Finished=>Finished end.
 Inductive schema(V E:Type):=String_option(spec:string_schema)|Strings_option(spec:strings_schema)|Integer_option(spec:integer_schema)
 |Flag_false(spec:info)|Console_option(spec:console_schema V E)|Complete.
 Arguments String_option{V E}_. Arguments Strings_option{V E}_. Arguments Integer_option{V E}_. Arguments Flag_false{V E}_. Arguments Console_option{V E}_. Arguments Complete{V E}.
@@ -47,8 +48,8 @@ Definition select{V E}(console:console_schema V E)current:schema V E:=match curr
 |Keys=>String_option keys_schema|Console=>Console_option console|Nameserver=>String_option nameserver_schema|Broker=>String_option broker_schema
 |Trace=>Flag_false trace_schema|Dump=>Strings_option dump_schema|Timeout=>Integer_option timeout_schema|Stdin_null=>Flag_false stdin_null_schema
 |Workspace_backend=>String_option workspace_backend_schema|Workspace_token=>String_option workspace_token_schema|Jj_init=>String_option jj_init_schema
-|Workspace_root=>String_option workspace_root_schema|Allow=>Strings_option allow_schema|Finished=>Complete end.
-Definition order:=[Cmd;Env;Cwd;Rows;Cols;Keys;Console;Nameserver;Broker;Trace;Dump;Timeout;Stdin_null;Workspace_backend;Workspace_token;Jj_init;Workspace_root;Allow].
+|Workspace_root=>String_option workspace_root_schema|Allow=>Strings_option allow_schema|Forward=>Strings_option forward_schema|Finished=>Complete end.
+Definition order:=[Cmd;Env;Cwd;Rows;Cols;Keys;Console;Nameserver;Broker;Trace;Dump;Timeout;Stdin_null;Workspace_backend;Workspace_token;Jj_init;Workspace_root;Allow;Forward].
 Fixpoint stages count current:=match count with O=>[]|S rest=>current::stages rest(advance current)end.
 From Soma Require Import Native Handles.
 Import boot_arguments_primitives.
@@ -161,6 +162,6 @@ End Registration.
 
 Definition main:=(initial,advance,@select,@console_choices,order,@create,@register_string,@register_strings,@register_integer,@register_flag,@register_console,@register_public).
 
-Verification Properties "allow_is_last_stage; backend_occurrence_is_empty; broker_occurrence_is_empty; cmd_has_original_default; columns_default_one_twenty; columns_doc_is_absent; console_borrows_native_table; console_defaults_to_native_raw; console_uses_opaque_native_values; cwd_doc_is_absent; cwd_has_original_default; environment_uses_repeatable_term; finished_has_no_registration; finished_is_stable; jj_occurrence_is_empty; keys_occurrence_is_empty; late_allow_uses_repeatable_term; nameserver_original_default; original_eighteen_stages; primary_stops_before_allow; repeated_allow_starts_empty; repeated_dump_starts_empty; repeated_environment_starts_empty; rows_default_forty; rows_doc_is_absent; schema_has_eighteen_registrations; stdin_null_requests_native_false_flag; timeout_default_zero; token_occurrence_is_empty; trace_requests_native_false_flag; workspace_root_original_default"
+Verification Properties "allow_precedes_forward; backend_occurrence_is_empty; broker_occurrence_is_empty; cmd_has_original_default; columns_default_one_twenty; columns_doc_is_absent; console_borrows_native_table; console_defaults_to_native_raw; console_uses_opaque_native_values; cwd_doc_is_absent; cwd_has_original_default; environment_uses_repeatable_term; finished_has_no_registration; finished_is_stable; forward_is_last_stage; jj_occurrence_is_empty; keys_occurrence_is_empty; late_allow_uses_repeatable_term; late_forward_uses_repeatable_term; nameserver_original_default; original_nineteen_stages; primary_stops_before_allow_and_forward; repeated_allow_starts_empty; repeated_dump_starts_empty; repeated_environment_starts_empty; repeated_forward_starts_empty; rows_default_forty; rows_doc_is_absent; schema_has_nineteen_registrations; stdin_null_requests_native_false_flag; timeout_default_zero; token_occurrence_is_empty; trace_requests_native_false_flag; workspace_root_original_default"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

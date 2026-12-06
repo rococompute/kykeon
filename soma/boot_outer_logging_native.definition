@@ -63,6 +63,12 @@ OCaml Native External Callback print_dump : dump_format -> string -> word -> uni
 OCaml Native External Callback report_absent : cb text_format unit -> unit := "Logs.info".
 OCaml Native External Callback print_absent : text_format -> string -> unit :=
   "Fun.id" With "dump %s: nothing there" After 1.
+OCaml Native External Callback report_forward : cb text_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_forward : text_format -> string -> unit :=
+  "Fun.id" With "forward: TCP port %s of this guest to 127.0.0.1" After 1.
+OCaml Native External Callback report_bad_forward : cb text_format unit -> unit := "Logs.warn".
+OCaml Native External Callback print_bad_forward : text_format -> string -> unit :=
+  "Fun.id" With "--forward %S: not a port (1-65535); ignored" After 1.
 
 OCaml Native External Value mono_ns : unit -> word := "Lx.Kernel.mono_ns".
 OCaml Native External Value memory_low : word := "Lx.Mem.lo".

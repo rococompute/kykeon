@@ -40,6 +40,16 @@ OCaml Native External Value setup :
   block -> (unit -> network) -> (unit -> env) -> (env -> filter) ->
   get_bool -> (unit -> unit) -> get_text -> get_text -> get_text -> header := "Setup.operations".
 OCaml Native External Value allow : unit -> env := "allow".
+OCaml Native External Value forward : unit -> env := "forward".
+Import net_state_native.
+Local Notation flow := net_state_native.flow.
+OCaml Native External Value forward_slot : reference (flow -> word -> unit) := "Lx.Kernel_loopback.forward_slot".
+OCaml Native External Value as_net : network -> net_state_native.t := "Fun.id".
+OCaml Native Get AsFunction net_listen_tcp : net_state_native.t -> (flow -> unit) -> word -> unit := "tcp_listen".
+OCaml Native External Value as_handler : cb flow unit -> (flow -> unit) := "Fun.id".
+OCaml Native External Value as_network : cb unit network -> (unit -> network) := "Fun.id".
+OCaml Native External Value log_forwarding : string -> unit := "Boot_outer_logging.forwarding".
+OCaml Native External Value log_bad_forward : string -> unit := "Boot_outer_logging.bad_forward".
 OCaml Native External Value egress : env -> filter := "egress_policy".
 OCaml Native External Value system : unit -> unit := "lay_down_system".
 OCaml Native External Value begin_setup : header -> complete -> promise unit := "Lx.Boot_setup.run".

@@ -143,3 +143,17 @@ OCaml Native External Value loopback_flow_equal :
 OCaml Native External Value loopback_poll_callable :
   Native.callback kernel_objects_native.flow (option bool) ->
   kernel_objects_native.flow -> option bool := "Fun.id".
+
+(* A TCP flow accepted on a forwarded port (boot's --forward=PORT). *)
+Import network_protocol.
+OCaml Native External Value loopback_forward_slot :
+  reference (net_state_native.flow -> word -> unit) := "Kernel_loopback.forward_slot".
+OCaml Native External Value loopback_bridge_callable :
+  Native.callback net_state_native.flow (Native.callback word unit) ->
+  net_state_native.flow -> word -> unit := "Fun.id".
+OCaml Native Get AsFunction loopback_outside_read : net_state_native.flow -> unit -> promise read_status := "read".
+OCaml Native External Value loopback_outside_reply :
+  promise read_status -> promise network_protocol.read_reply := "Fun.id".
+OCaml Native Get AsFunction loopback_outside_write :
+  net_state_native.flow -> string -> promise (Native.result unit string) := "write".
+OCaml Native Get AsFunction loopback_outside_close : net_state_native.flow -> unit -> promise unit := "close".

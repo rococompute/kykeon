@@ -109,3 +109,7 @@ Theorem listening_socket_is_identified : forall S A same permitted owner port li
   ([{| listener_owner := owner; listener_port := port;
         listener_limit := Some limit; listener_pending := pending |}], Is_listening true).
 Proof. intros. cbn [listener_step listener_step_from existsb listener_owner listener_limit]. now rewrite H. Qed.
+Theorem forward_connects_to_the_same_loopback_port :
+  forall S A port (endpoint : unit -> A),
+  @forward_request S A port endpoint = Connect "127.0.0.1" port endpoint /\ is_loopback loopback_address = true.
+Proof. split; reflexivity. Qed.

@@ -54,6 +54,9 @@ OCaml Native Callable incoming :=
 OCaml Native Wrap label_incoming :
   cb address (cb address (cb word (cb buffer (promise unit)))) -> incoming.
 OCaml Native External Callback listen : udp -> forall (port : word), incoming -> unit := "S.UDP.listen".
+OCaml Native Callable accepted := flow -> promise unit.
+OCaml Native Wrap label_accepted : cb flow (promise unit) -> accepted.
+OCaml Native External Callback tcp_listen : tcp -> forall (port : word), accepted -> unit := "S.TCP.listen".
 OCaml Native External Value get_ip : stack -> ip := "S.ip".
 OCaml Native External Value prefixes : ip -> list prefix := "S.IP.configured_ips".
 OCaml Native External Value prefix_address : prefix -> address := "Ipaddr.Prefix.address".
@@ -63,7 +66,8 @@ OCaml Native Build build_operations :
   (flow -> promise (Native.result (reply buffer) tcp_error)) ->
   (flow -> buffer -> promise (Native.result unit write_error)) -> (flow -> promise unit) ->
   (tcp_error -> string) -> (write_error -> string) -> cb unit udp -> send_fn ->
-  listen_fn -> cb unit ip -> (ip -> list prefix) -> (prefix -> address) -> provider :=
+  listen_fn -> cb unit ip -> (ip -> list prefix) -> (prefix -> address) ->
+  cb tcp (cb word (cb (cb flow (promise unit)) unit)) -> provider :=
   "address" "address_text" "to_buffer" "to_text" "tcp" "connect" "read" "write" "close"
-  "error" "write_error" "udp" "send" "listen" "ip" "prefixes" "prefix_address".
+  "error" "write_error" "udp" "send" "listen" "ip" "prefixes" "prefix_address" "tcp_listen".
 OCaml Native External Value build_network : provider -> network := "Lx.Boot_network.make".

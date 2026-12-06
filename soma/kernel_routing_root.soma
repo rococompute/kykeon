@@ -2,7 +2,7 @@
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Strings.String List Bool.
-Import kernel_loopback boot_network_native kernel_objects_native kernel_network_root_labels.
+Import kernel_loopback boot_network_native kernel_objects_native kernel_network_root_labels network_protocol.
 Import ListNotations.
 Import kernel_routing_root_primitives.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
@@ -126,6 +126,64 @@ Definition loopback_dispatch registers descriptor fallback :=
         Native.Return (match reply with Is_readable ready => Some ready | _ => None end)
     end) ;;
   _ <- Native.Write_reference probe_slot (as_probe probe) ;;
+  (* Boot's --forward=PORT: a flow accepted on PORT connects to the guest's
+     127.0.0.1:PORT listener as a local client would, and bytes are copied
+     both ways. Each side's end of stream reaches the other; when the guest
+     closes its side the outside flow closes. *)
+  forward_slot <- raw loopback_forward_slot ;; as_bridge <- raw loopback_bridge_callable ;;
+  outside_read <- raw loopback_outside_read ;; outside_reply <- raw loopback_outside_reply ;;
+  outside_write <- raw loopback_outside_write ;; outside_close <- raw loopback_outside_close ;;
+  bridge <- Native.New_callback2 (fun _ outside port =>
+    pair <- make_pair tt ;;
+    let '(client,server) := pair in
+    reply <- Native.Call_callback registry (forward_request port (fun _ => (server,forward_peer))) ;;
+    match reply with
+    | Connected listener =>
+        _ <- changed notify generation set_generation listener ;;
+        inbound <- Native.New_callback (fun self (_ : unit) =>
+          pending <- Native.Invoke (fun _ => outside_reply (outside_read outside tt)) Native.Return ;;
+          Native.Promise_bind (fun _ => pending) (fun received => Native.Export (
+            view <- Native.Call_callback view_read_reply received ;;
+            match view with
+            | Native.Ok data =>
+                written <- Native.Call_callback (endpoint_write client) data ;;
+                Native.Promise_bind (fun _ => written) (fun result => Native.Export (
+                  match result with
+                  | Native.Ok _ => Native.Call_callback self tt
+                  | Native.Error _ =>
+                      _ <- Native.Call_callback (endpoint_close client) tt ;; Native.Promise_unit
+                  end))
+            | Native.Error (Native.Ok _) =>
+                _ <- Native.Call_callback (endpoint_shutdown client) tt ;; Native.Promise_unit
+            | Native.Error (Native.Error _) =>
+                _ <- Native.Call_callback (endpoint_close client) tt ;; Native.Promise_unit
+            end))) ;;
+        outbound <- Native.New_callback (fun self (_ : unit) =>
+          waiting <- Native.Call_callback (endpoint_read client) tt ;;
+          Native.Promise_bind (fun _ => waiting) (fun result => Native.Export (
+            match result with
+            | Native.Ok (Some data) =>
+                sent <- Native.Invoke (fun _ => outside_write outside data) Native.Return ;;
+                Native.Promise_bind (fun _ => sent) (fun ok => Native.Export (
+                  match ok with
+                  | Native.Ok _ => Native.Call_callback self tt
+                  | Native.Error _ =>
+                      _ <- Native.Call_callback (endpoint_close client) tt ;;
+                      Native.Invoke (fun _ => outside_close outside tt) Native.Return
+                  end))
+            | _ =>
+                _ <- Native.Call_callback (endpoint_close client) tt ;;
+                Native.Invoke (fun _ => outside_close outside tt) Native.Return
+            end))) ;;
+        _ <- Native.Invoke (fun _ => async inbound) Native.Return ;;
+        Native.Invoke (fun _ => async outbound) Native.Return
+    | _ =>
+        _ <- Native.Call_callback (endpoint_close server) tt ;;
+        closing <- Native.New_callback (fun _ (_ : unit) =>
+          Native.Invoke (fun _ => outside_close outside tt) Native.Return) ;;
+        Native.Invoke (fun _ => async closing) Native.Return
+    end) ;;
+  _ <- Native.Write_reference forward_slot (as_bridge bridge) ;;
   run <- Native.New_callback2 (fun _ thread number =>
     let next _ := Native.Invoke (fun _ => fallback thread number) Native.Return in
       let arg index := registers thread index in

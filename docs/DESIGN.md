@@ -156,6 +156,15 @@ An egress allow-list (`--allow IP[:PORT]`) is enforced at `connect` and
 `sendto` inside the unikernel, and again by `solo5-vmnet --allow` on the
 host.
 
+Guest-local TCP (127.0.0.1) never leaves the unikernel. `--forward=PORT`
+(repeatable) is the one way in: the stack listens on PORT of the guest's
+DHCP address, and the kernel connects each accepted flow to the guest's own
+listener on 127.0.0.1:PORT, as a local client would, then copies bytes both
+ways. The boot log names each forwarded port, and the guest's address is in
+its `Lease obtained! IP:` line. A port nothing listens on yet refuses the
+connection; the client retries. Replies go back to the host, so with an
+`--allow` list the host's `solo5-vmnet --allow` must admit them.
+
 ### Address spaces
 
 Running several programs in one guest address space works until two

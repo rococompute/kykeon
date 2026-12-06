@@ -34,6 +34,9 @@ Definition make_program stack :=
     body <- Native.New_callback4 (fun _ => deliver receive) ;;
     incoming <- call label_incoming body ;;
     call listen (socket,(port,incoming))) ;;
+  listen_tcp <- Native.New_callback3 (fun _ socket port accept =>
+    handler <- call label_accepted accept ;;
+    call tcp_listen (socket,(port,handler))) ;;
   get_ip <- call get_ip tt ;;
   ip <- Native.New_callback (fun _ _ => Native.Return (get_ip stack)) ;;
   prefixes <- call prefixes tt ;;
@@ -41,7 +44,7 @@ Definition make_program stack :=
   operations <- call build_operations
     (address,(address_text,(buffer_of_string,(string_of_buffer,(tcp,(connect,(read,(write,
      (close,(format_tcp error,(format_write write_error,(udp,(send,(listen,
-     (ip,(prefixes,prefix_address)))))))))))))))) ;;
+     (ip,(prefixes,(prefix_address,listen_tcp))))))))))))))))) ;;
   build <- call build_network tt ;;
   Native.Return (build operations).
 

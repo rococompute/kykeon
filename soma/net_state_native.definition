@@ -17,5 +17,6 @@ OCaml Native Algebraic net := [
   t := { connect : string -> word -> promise (Native.result flow string);
          udp_send : udp_sender;
          udp_listen : word -> (string -> word -> string -> unit) -> unit;
-         local_ip : unit -> string }
+         local_ip : unit -> string;
+         tcp_listen : (flow -> unit) -> word -> unit }
 ].

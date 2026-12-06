@@ -62,12 +62,16 @@ Definition dump path text := Native.Export (
     call print_dump (output,(path,size)))).
 Definition absent path := Native.Export (
   report report_absent (fun output => call print_absent (output,path))).
+Definition forwarding port := Native.Export (
+  report report_forward (fun output => call print_forward (output,port))).
+Definition bad_forward entry := Native.Export (
+  report report_bad_forward (fun output => call print_bad_forward (output,entry))).
 
-Definition main := (unknown,missing,failed,ready,summary,exec,exited,timeout,checkpoint,dump,absent).
+Definition main := (unknown,missing,failed,ready,summary,exec,exited,timeout,checkpoint,dump,absent,forwarding,bad_forward).
 
 From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With
- [Value "unknown" := unknown; Value "missing" := missing; Value "failed" := failed; Value "ready" := ready; Value "summary" := summary; Value "exec" := exec; Value "exited" := exited; Value "timeout" := timeout; Value "checkpoint" := checkpoint; Value "dump" := dump; Value "absent" := absent].
+ [Value "unknown" := unknown; Value "missing" := missing; Value "failed" := failed; Value "ready" := ready; Value "summary" := summary; Value "exec" := exec; Value "exited" := exited; Value "timeout" := timeout; Value "checkpoint" := checkpoint; Value "dump" := dump; Value "absent" := absent; Value "forwarding" := forwarding; Value "bad_forward" := bad_forward].
 OCaml Native Lexical Scope main Open ["Lx"].
 
 Verification Properties "reporter_invokes_only_the_wrapped_message"

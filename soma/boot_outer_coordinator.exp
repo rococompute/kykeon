@@ -1,3 +1,13 @@
 Theorem start_keeps_the_original_device_and_stack : forall device stack,
   start device stack = Native.Export (start_program device stack).
 Proof. reflexivity. Qed.
+Theorem forward_port_accepts_decimal_ports :
+  forward_port "9222" = Some 9222%uint63 /\ forward_port "1" = Some 1%uint63 /\
+  forward_port "65535" = Some 65535%uint63 /\ forward_port "08080" = Some 8080%uint63.
+Proof. repeat split; reflexivity. Qed.
+Theorem forward_port_rejects_zero_and_large :
+  forward_port "0" = None /\ forward_port "65536" = None /\ forward_port "99999999999999999999" = None.
+Proof. repeat split; reflexivity. Qed.
+Theorem forward_port_rejects_non_digits :
+  forward_port "" = None /\ forward_port "92a2" = None /\ forward_port "-1" = None /\ forward_port " 80" = None.
+Proof. repeat split; reflexivity. Qed.

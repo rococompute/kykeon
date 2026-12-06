@@ -1,17 +1,87 @@
 (** Connect the actual Mirage functors to the checked outer boot providers. *)
 From Soma Require Native.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Strings.String.
+From Stdlib Require Import List Strings.String Strings.Ascii Bool.
 Import boot_outer_publication boot_outer_coordinator_native.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 Local Notation "'call' f x" := (Native.Call_callback f x)
   (at level 8, f at level 0, x at level 0).
 
+(** A --forward entry is a decimal TCP port, 1 through 65535. *)
+Definition digit (c : Ascii.ascii) : option PrimInt63.int :=
+  if Ascii.eqb c "0"%char then Some 0%uint63 else if Ascii.eqb c "1"%char then Some 1%uint63
+  else if Ascii.eqb c "2"%char then Some 2%uint63 else if Ascii.eqb c "3"%char then Some 3%uint63
+  else if Ascii.eqb c "4"%char then Some 4%uint63 else if Ascii.eqb c "5"%char then Some 5%uint63
+  else if Ascii.eqb c "6"%char then Some 6%uint63 else if Ascii.eqb c "7"%char then Some 7%uint63
+  else if Ascii.eqb c "8"%char then Some 8%uint63 else if Ascii.eqb c "9"%char then Some 9%uint63
+  else None.
+
+(** Stops growing past 65535, so the value never overflows. *)
+Fixpoint port_digits (text : string) (value : PrimInt63.int) : option PrimInt63.int :=
+  match text with
+  | EmptyString => Some value
+  | String c rest =>
+      match digit c with
+      | None => None
+      | Some d =>
+          if PrimInt63.ltb 65535%uint63 value then None
+          else port_digits rest (PrimInt63.add (PrimInt63.mul value 10%uint63) d)
+      end
+  end.
+
+Definition forward_port (text : string) : option PrimInt63.int :=
+  match text with
+  | EmptyString => None
+  | _ =>
+      match port_digits text 0%uint63 with
+      | Some port => if PrimInt63.ltb 0%uint63 port && PrimInt63.leb port 65535%uint63 then Some port else None
+      | None => None
+      end
+  end.
+
+(** Listen on each valid port; an accepted flow goes to whatever bridge the
+    kernel has published in the forward slot when it arrives, with that port. *)
+Local Notation flow := net_state_native.flow.
+Fixpoint expose (slot : Handles.reference (flow -> PrimInt63.int -> unit))
+    (listen : (flow -> unit) -> PrimInt63.int -> unit)
+    (handler : Native.callback flow unit -> (flow -> unit))
+    (logged : string -> unit) (rejected : string -> unit) (entries : list string) : Native.program unit :=
+  match entries with
+  | nil => Native.Return tt
+  | entry :: rest =>
+      match forward_port entry with
+      | None =>
+          _ <- Native.Invoke (fun _ => rejected entry) Native.Return ;;
+          expose slot listen handler logged rejected rest
+      | Some port =>
+          deliver <- Native.New_callback (fun _ accepted =>
+            bridge <- Native.Read_reference slot ;;
+            Native.Invoke (fun _ => bridge accepted port) Native.Return) ;;
+          _ <- Native.Invoke (fun _ => listen (handler deliver) port) Native.Return ;;
+          _ <- Native.Invoke (fun _ => logged entry) Native.Return ;;
+          expose slot listen handler logged rejected rest
+      end
+  end.
+
 Definition start_program device stack :=
   config <- call arguments tt ;;
   network <- call build_network tt ;;
   allow <- call allow tt ;;
+  forward_entries <- call forward tt ;;
+  slot <- call forward_slot tt ;;
+  to_net <- call as_net tt ;;
+  listen_on <- call net_listen_tcp tt ;;
+  handler <- call as_handler tt ;;
+  to_network <- call as_network tt ;;
+  logged <- call log_forwarding tt ;;
+  rejected <- call log_bad_forward tt ;;
+  (* Setup builds the network once the arguments are parsed; the forwarded
+     ports are opened on that same network. *)
+  connected <- Native.New_callback (fun _ (_ : unit) =>
+    net <- Native.Invoke (fun _ => network stack) Native.Return ;;
+    _ <- expose slot (listen_on (to_net net)) handler logged rejected (forward_entries tt) ;;
+    Native.Return net) ;;
   egress <- call egress tt ;;
   trace <- call trace config ;;
   system <- call system tt ;;
@@ -19,7 +89,7 @@ Definition start_program device stack :=
   root <- call root config ;;
   token <- call token config ;;
   setup <- call setup tt ;;
-  Native.Invoke (fun _ => setup device (fun _ => network stack) allow egress
+  Native.Invoke (fun _ => setup device (to_network connected) allow egress
     trace system backend root token) (fun operations =>
   begin_setup <- call begin_setup tt ;;
   getenv <- call environment config ;;
@@ -47,7 +117,7 @@ Definition start_program device stack :=
     (run config words drive screen summary exec exit timeout checkpoint dump missing))).
 
 Definition start device stack := Native.Export (start_program device stack).
-Definition main := let _ := (boot_outer_publication.allow,boot_outer_publication.Modules.Net_of,
+Definition main := let _ := (boot_outer_publication.allow,boot_outer_publication.forward,boot_outer_publication.Modules.Net_of,
  boot_outer_publication.Egress.egress_policy) in start.
 From Soma Require Import OCaml.
 OCaml Native Static Assembly main As "Checked" With [Value "start" := start].
@@ -57,6 +127,6 @@ OCaml Native Lexical Environment main
  Modules [Module "N" := "Net_of" Apply ["S"]]
  Local [Module "Setup" := "Boot_outer_setup.Make" Apply ["B"]].
 
-Verification Properties "start_keeps_the_original_device_and_stack"
+Verification Properties "forward_port_accepts_decimal_ports; forward_port_rejects_zero_and_large; forward_port_rejects_non_digits; start_keeps_the_original_device_and_stack"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

@@ -359,8 +359,20 @@ Definition make_pair (_ : unit) :=
 Definition listener_probe := Native.Export (
   Native.New_reference (fun (_ : kernel_loopback_promises.flow) => (None : option bool))).
 
-Definition main := (is_loopback, bind_listener, @enqueue, @dequeue, @make_registry, make_pair, listener_probe).
+(** A flow accepted on forwarded port [port] becomes a connection to the
+    guest's own listener on 127.0.0.1:[port], never another address or port. *)
+Definition forward_peer := 0%uint63.
+Definition forward_request {S A} (port : word) (endpoint : unit -> A) : listener_request S A :=
+  Connect loopback_address port endpoint.
 
-Verification Properties "wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; ephemeral_scan_starts_at_cursor; ephemeral_scan_wraps; released_port_is_not_reused_next; cursor_ignores_explicit_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue; bound_socket_is_not_listening; listening_socket_is_identified"
+(** Boot hands each TCP flow accepted on a forwarded port to this slot with
+    the port. The kernel's loopback dispatcher replaces it at initialization,
+    before boot listens; the default leaves the flow alone. *)
+Definition no_forward (_ : kernel_loopback_promises.flow) (_ : word) : unit := tt.
+Definition forward_slot := Native.Export (Native.New_reference no_forward).
+
+Definition main := (is_loopback, bind_listener, @enqueue, @dequeue, @make_registry, make_pair, listener_probe, @forward_request, forward_slot).
+
+Verification Properties "forward_connects_to_the_same_loopback_port; wildcard_is_denied; nonlocal_is_denied; allow_list_denial_is_respected; explicit_port_is_reserved_once; ephemeral_skips_occupied_ports; ephemeral_scan_starts_at_cursor; ephemeral_scan_wraps; released_port_is_not_reused_next; cursor_ignores_explicit_ports; availability_requires_permission_and_a_free_port; pending_queue_respects_backlog; oldest_pending_connection_is_accepted_first; empty_listener_queue_has_no_connection; denied_connection_preserves_registry; unopened_port_refuses_connection; close_releases_the_port_and_queue; bound_socket_is_not_listening; listening_socket_is_identified"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
