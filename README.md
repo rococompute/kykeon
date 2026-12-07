@@ -116,6 +116,36 @@ workspace before boot, with nothing coming back (agora's CI runs a bid's
 tests this way). `--run-dir DIR` isolates concurrent rootfs staging;
 `--stdin-null` selects null initial stdin for noninteractive turns.
 
+## A browser for an agent
+
+On macOS, add `--browser` to an agent launch to give its shell a `browser`
+command. For example, run this from the Kykeon checkout:
+
+```sh
+scripts/agent.sh sh --browser --stdin-null -- -c 'browser'
+```
+
+The command prints a browser-level CDP WebSocket URI. Open it from a CDP
+client inside the same agent. Chromium boots on the first call. Repeated
+or concurrent calls return the same URI and preserve tabs. The launcher
+stops the browser VM when the agent exits. A new agent run gets a fresh
+browser. Browser networking permits replies to the owning guest and disables
+DNS. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits
+the browser to reach that preview and exposes `BROWSER_PREVIEW_URL` to
+the agent. Use `browser-qa open` and `browser-qa eval EXPRESSION` to
+navigate and interact. The launcher builds the QA client with Cargo and the Rust `aarch64-unknown-linux-musl` target.
+The paired browser requires a solo5-vmnet with `--tcp-owner`; set
+`KYKEON_VMNET` to its absolute path when using a locally built copy.
+
+Build the neighboring `unikernel-browser` checkout with CDP forwarding
+support first. The launcher uses its `_build/browser.hvt` and
+`_build/rootfs.tar`. Set `KYKEON_BROWSER_REPO` for a different checkout,
+or `BROWSER_IMAGE` and `BROWSER_ROOTFS` for alternate build artifacts.
+The launcher builds the small guest command with Zig on first use. Restricted
+agents gain access to one TCP port on the vmnet subnet for allocation and CDP.
+If the bridge uses a different subnet size, set `KYKEON_BROWSER_SUBNET`
+alongside `KYKEON_GATEWAY`.
+
 ## A Pantheon market from inside the VM
 
 `--pantheon-inbox IPv4:PORT --pantheon-token-file FILE` gives the agent its

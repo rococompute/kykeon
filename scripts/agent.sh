@@ -60,40 +60,53 @@
 # faster, twice-priced serving tier). Grok's own default, high, spent 10-15
 # minutes on a chess patch turn that low finished in about 4-5.
 set -eu
-here=$(cd "$(dirname "$0")/.." && pwd)
+here=$(cd "$(dirname "$0")/.." && pwd -P)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 pantheon_inbox="" pantheon_token_file=""
 project_rootfs="" loopback=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --keys) keys=$2; shift ;;
-    --timeout) timeout=$2; shift ;;
-    --console) console=$2; shift ;;
-    --logs) logs=$2; shift ;;
-    --open) open=1 ;;
-    --ipv6) KYKEON_IPV6=1 ;;
-    --no-ipv6) KYKEON_IPV6=0 ;;
-    --trace) trace=--trace ;;
-    --stubs) stubs=$2; shift ;;
-    --env) extra_envs="$extra_envs $2"; shift ;;
-    --dump) dumps="$dumps $2"; shift ;;
-    --run-dir) run_dir=$2; shift ;;
-    --workspace-backend) workspace_backend=$2; shift ;;
-    --workspace-token) workspace_token=$2; shift ;;
-    --workspace-root) workspace_root=$2; shift ;;
-    --workspace-dir) workspace_dir=$2; shift ;;
-    --rootfs-dir) project_rootfs=$2; shift ;;
-    --loopback) loopback=1 ;;
-    --pantheon-inbox) pantheon_inbox=$2; shift ;;
-    --pantheon-token-file) pantheon_token_file=$2; shift ;;
-    --stdin-null) stdin_null=--stdin-null ;;
-    --) shift; break ;;
-    *) break ;;
-  esac
-  shift
-done
+browser=0
+parse_options() {
+  initial_count=$#
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keys) keys=$2; shift ;;
+      --timeout) timeout=$2; shift ;;
+      --console) console=$2; shift ;;
+      --logs) logs=$2; shift ;;
+      --open) open=1 ;;
+      --ipv6) KYKEON_IPV6=1 ;;
+      --no-ipv6) KYKEON_IPV6=0 ;;
+      --trace) trace=--trace ;;
+      --stubs) stubs=$2; shift ;;
+      --env) extra_envs="$extra_envs $2"; shift ;;
+      --dump) dumps="$dumps $2"; shift ;;
+      --run-dir) run_dir=$2; shift ;;
+      --workspace-backend) workspace_backend=$2; shift ;;
+      --workspace-token) workspace_token=$2; shift ;;
+      --workspace-root) workspace_root=$2; shift ;;
+      --workspace-dir) workspace_dir=$2; shift ;;
+      --rootfs-dir) project_rootfs=$2; shift ;;
+      --browser) browser=1 ;;
+      --browser-log-dir) export KYKEON_BROWSER_LOG_DIR="${2:?expected host log directory}"; shift ;;
+      --browser-preview) browser=1; export KYKEON_BROWSER_PREVIEW="${2:?expected IPv4:PORT}"; shift ;;
+      --loopback) loopback=1 ;;
+      --pantheon-inbox) pantheon_inbox=$2; shift ;;
+      --pantheon-token-file) pantheon_token_file=$2; shift ;;
+      --stdin-null) stdin_null=--stdin-null ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+    shift
+  done
+  option_count=$((initial_count - $#))
+}
+parse_options "$@"
+if [ "$browser" = 1 ] && [ -z "${KYKEON_BROWSER_CONFIG:-}" ]; then
+  exec python3 "$here/scripts/browser/session.py" "$here/scripts/agent.sh" "$agent" "$@"
+fi
+shift "$option_count"
 . "$here/scripts/guest-network.sh"
 if [ -n "$project_rootfs" ]; then
   [ -d "$project_rootfs" ] || { echo 'agent.sh: --rootfs-dir requires an existing directory' >&2; exit 2; }
@@ -172,6 +185,9 @@ fi
 echo "$token $route" >>"$tokens"
 
 # 3. rootfs with the agent and its config
+if [ "$browser" = 1 ] && [ -z "$run_dir" ]; then
+  run_dir=$(dirname "$KYKEON_BROWSER_CONFIG")/run
+fi
 run_dir=${run_dir:-$build}
 mkdir -p "$run_dir"
 stage=$(mktemp -d "$run_dir/stage.XXXXXX")
@@ -400,6 +416,13 @@ EOF
 fi
 mkdir -p "$stage/home/agent/work"
 if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
+if [ "$browser" = 1 ]; then
+  files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
+  if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
+    extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
+    files="$files ${KYKEON_BROWSER_CLIENT%/*}/browser-qa=/usr/bin/browser-qa"
+  fi
+fi
 if [ -n "$pantheon_inbox" ]; then
   # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
   printf '%s' "$pantheon_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
@@ -445,6 +468,10 @@ fi
 if [ -n "$pantheon_inbox" ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=${pantheon_inbox%:*}/32:${pantheon_inbox##*:}"
   allow_uk="$allow_uk --allow=$pantheon_inbox"
+fi
+if [ "$browser" = 1 ] && [ "$open" = 0 ]; then
+  allow_vmnet="$allow_vmnet --allow=$KYKEON_BROWSER_SUBNET:$KYKEON_BROWSER_PORT"
+  allow_uk="$allow_uk --allow=$KYKEON_BROWSER_SUBNET:$KYKEON_BROWSER_PORT"
 fi
 if [ "$loopback" = 1 ]; then allow_uk="$allow_uk --allow=127.0.0.1/32"; fi
 . "$here/scripts/toolchain.sh"

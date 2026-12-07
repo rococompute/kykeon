@@ -31,5 +31,12 @@ fi
 # The unikernel declares a network device ("service"), which solo5-vmnet
 # attaches: here a host-only network with no NAT and no other guests, so the
 # guest reaches nothing (scripts/agent.sh lets it reach the broker).
+if [ -n "${KYKEON_VMNET_PEER:-}" ]; then
+  set -- "--serve-tcp=${KYKEON_CDP_PORT:?}" -- "${KYKEON_HVT:-solo5-hvt}" "$@"
+  if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
+    set -- "--connect-tcp=$KYKEON_BROWSER_PREVIEW" "$@"
+  fi
+  exec "${KYKEON_VMNET:-solo5-vmnet}" --no-dns "--tcp-owner=$KYKEON_VMNET_PEER:${KYKEON_CDP_PORT:?}" "$@"
+fi
 exec solo5-vmnet --mode=host --isolate -- \
   "${KYKEON_HVT:-solo5-hvt}" "$@"
