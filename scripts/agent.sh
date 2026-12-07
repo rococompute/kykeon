@@ -493,7 +493,13 @@ fi
 # own echo is off while the VM runs: with echo on, the answers a terminal
 # (tmux, say) gives to a TUI's queries are echoed over the agent's screen
 # as "^[[?1;2;4c" and the like, and never reach the guest anyway.
-set -- solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
+tender=${KYKEON_HVT:-solo5-hvt}
+if [ -d "/Library/Application Support/Solo5Compute" ]; then
+  tender="/Library/Application Support/Solo5Compute/solo5-hvt"
+fi
+guest_mib=${KYKEON_AGENT_MEMORY_MIB:-4096}
+if [ "$agent" = sh ]; then guest_mib=${KYKEON_BUILD_MEMORY_MIB:-$guest_mib}; fi
+set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:rootfs="$rootfs" -- \
   "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --ipv4-only="$ipv4_only" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \

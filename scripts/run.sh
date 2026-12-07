@@ -22,12 +22,15 @@ set -- -- "$image" "$@"
 if [ -n "${KYKEON_ROOTFS_SECTOR_SIZE:-}" ]; then
   set -- "--block-sector-size:rootfs=$KYKEON_ROOTFS_SECTOR_SIZE" "$@"
 fi
-set -- --mem=4096 "--block:rootfs=$rootfs" "$@"
+set -- "--mem=${KYKEON_GUEST_MEMORY_MIB:-4096}" "--block:rootfs=$rootfs" "$@"
 if [ "$(uname -s)" = Linux ]; then
   exec python3 "$here/scripts/run-hvt-offline.py" service "${KYKEON_HVT:-solo5-hvt}" \
     "$@"
 fi
 . "$here/scripts/toolchain.sh"
+if [ -d "/Library/Application Support/Solo5Compute" ]; then
+  KYKEON_HVT="/Library/Application Support/Solo5Compute/solo5-hvt"
+fi
 # The unikernel declares a network device ("service"), which solo5-vmnet
 # attaches: here a host-only network with no NAT and no other guests, so the
 # guest reaches nothing (scripts/agent.sh lets it reach the broker).
