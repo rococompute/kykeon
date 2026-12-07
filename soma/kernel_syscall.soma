@@ -65,7 +65,7 @@ Inductive syscall_kind :=
 | Sys_read
 | Sys_readlink_at
 | Sys_recvfrom
-| Sys_rename_at
+| Sys_rename_at (renameat2_flags : bool)
 | Sys_return (value : PrimInt63.int)
 | Sys_seek
 | Sys_sendto
@@ -121,7 +121,7 @@ Definition declared_entries : list (PrimInt63.int * syscall_entry) := [
   (35%uint63, Entry_kind (Sys_unlink_at));
   (36%uint63, Entry_kind (Sys_symlink_at));
   (37%uint63, Entry_kind (Sys_link_at));
-  (38%uint63, Entry_kind (Sys_rename_at));
+  (38%uint63, Entry_kind (Sys_rename_at false));
   (43%uint63, Entry_kind (Sys_statfs));
   (44%uint63, Entry_kind (Sys_statfs));
   (46%uint63, Entry_kind (Sys_truncate));
@@ -252,7 +252,7 @@ Definition declared_entries : list (PrimInt63.int * syscall_entry) := [
   (242%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)));
   (260%uint63, Entry_kind (Sys_wait4));
   (261%uint63, Entry_kind (Sys_getlimit false));
-  (276%uint63, Entry_kind (Sys_rename_at));
+  (276%uint63, Entry_kind (Sys_rename_at true));
   (278%uint63, Entry_kind (Sys_getrandom));
   (279%uint63, Entry_kind (Sys_memfd));
   (291%uint63, Entry_kind (Sys_stat_at false));
@@ -284,7 +284,7 @@ Definition table := (Dispatch_node 139%uint63 (Entry_kind (Sys_sigreturn))
           (Dispatch_node 29%uint63 (Entry_kind (Sys_ioctl))
             Dispatch_empty
             Dispatch_empty)))
-      (Dispatch_node 38%uint63 (Entry_kind (Sys_rename_at))
+      (Dispatch_node 38%uint63 (Entry_kind (Sys_rename_at false))
         (Dispatch_node 36%uint63 (Entry_kind (Sys_symlink_at))
           (Dispatch_node 35%uint63 (Entry_kind (Sys_unlink_at))
             (Dispatch_node 34%uint63 (Entry_kind (Sys_mkdir_at))
@@ -531,7 +531,7 @@ Definition table := (Dispatch_node 139%uint63 (Entry_kind (Sys_sigreturn))
           (Dispatch_node 226%uint63 (Entry_kind (Sys_sync_cache))
             Dispatch_empty
             Dispatch_empty))))
-    (Dispatch_node 276%uint63 (Entry_kind (Sys_rename_at))
+    (Dispatch_node 276%uint63 (Entry_kind (Sys_rename_at true))
       (Dispatch_node 232%uint63 (Entry_kind (Sys_return 0%uint63))
         (Dispatch_node 230%uint63 (Entry_kind (Sys_return 0%uint63))
           (Dispatch_node 229%uint63 (Entry_kind (Sys_return 0%uint63))

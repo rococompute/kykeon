@@ -166,6 +166,15 @@ Definition proc_file {A}native process path(continue:option string->filesystem_a
  else if String.eqb path "/proc/self/mountinfo"||String.eqb path "/proc/mounts"then continue(Some "")
  else if String.eqb path "/proc/sys/kernel/osrelease"then continue(Some("6.8.0-mirage"++nl))
  else if String.eqb path "/proc/loadavg"then continue(Some("0.00 0.00 0.00 1/1 1"++nl))else continue None.
+(** A path ending in "/", "/." or "/.." (or "." or "..") names a directory;
+    Linux answers ENOTDIR when it names any other kind of file. Normalizing
+    drops that suffix, so callers test the path as the guest passed it. *)
+Definition directory_suffix path:=let n:=String.length path in
+ let ends suffix:=let m:=String.length suffix in Nat.leb m n&&String.eqb(String.substring(n-m)m path)suffix in
+ ends "/"||ends "/."||ends "/.."||String.eqb path "."||String.eqb path "..".
+Definition directory_required {A}path node(continue:bool->filesystem_action A):=
+ if directory_suffix path then Fs_node node(fun kind=>match kind with Node_directory _=>continue true|_=>continue false end)
+ else continue true.
 Definition open_existing {A}node canon flags(continue:fs_result O->filesystem_action A):=
  if negb(eq(PrimInt63.land flags 64%uint63)zero)&&negb(eq(PrimInt63.land flags 128%uint63)zero)
  then continue(Fs_error(sub zero 17%uint63))else Fs_node node(fun kind=>
@@ -191,8 +200,10 @@ Definition open_path {A}native process base path flags mode(continue:fs_result O
  Fs_normalize base path(fun normalized=>let full:=rewrite_proc native normalized in proc_file native process full(fun contents=>match contents with
  |Some contents=>Fs_file None contents(fun node=>Fs_make flags full(Make_regular node)(fun object=>continue(Fs_ok object)))
  |None=>Fs_resolve(eq(PrimInt63.land flags 32768%uint63)zero)"/"full(fun found=>match found with
-  |Fs_ok(node,canon)=>open_existing node canon flags continue
-  |Fs_error error=>if eq error 2%uint63&&negb(eq(PrimInt63.land flags 64%uint63)zero)then create_missing process full flags mode continue
+  |Fs_ok(node,canon)=>directory_required path node(fun fits=>
+    if fits then open_existing node canon flags continue else continue(Fs_error(sub zero 20%uint63)))
+  |Fs_error error=>if eq error 2%uint63&&negb(eq(PrimInt63.land flags 64%uint63)zero)then
+    if directory_suffix path then continue(Fs_error(sub zero 21%uint63))else create_missing process full flags mode continue
     else continue(Fs_error(sub zero error))end)end)).
 Inductive filesystem_completion:=Fs_return(value:PrimInt63.int)|Fs_after_unit(node:option N)(size:PrimInt63.int)(continue:filesystem_action PrimInt63.int).
 Definition finish value:=Fs_done(Fs_return value).
@@ -211,13 +222,16 @@ Definition sys_stat_at native process (legacy:bool):=
  else Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
  |Fs_error error=>finish error|Fs_ok base=>Fs_normalize base path(fun full=>proc_file native process full(fun contents=>match contents with
  |Some text=>Fs_write_stat legacy out(constant_stat(time_zero native)33060%uint63 99%uint63(length native text)zero)(finish zero)
- |None=>Fs_resolve(eq(PrimInt63.land flags 256%uint63)zero)"/"full(fun found=>match found with
-  |Fs_error error=>finish(sub zero error)|Fs_ok(node,_)=>write_node native legacy out node end)end))end))))) .
+ |None=>Fs_resolve(eq(PrimInt63.land flags 256%uint63)zero||directory_suffix path)"/"full(fun found=>match found with
+  |Fs_error error=>finish(sub zero error)|Fs_ok(node,_)=>directory_required path node(fun fits=>
+   if fits then write_node native legacy out node else finish(sub zero 20%uint63))end)end))end))))) .
 Definition sys_stat native process:=Fs_arg 0(fun fd=>Fs_fd process fd(fun found=>match found with
  |None=>finish(sub zero 9%uint63)|Some object=>stat_object native object(fun value=>Fs_arg 1(fun out=>Fs_write_stat true out value(finish zero)))end)).
 Definition sys_access native process:=Fs_path 1(fun path=>Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
  |Fs_error error=>finish error|Fs_ok base=>Fs_normalize base path(fun full=>proc_file native process full(fun contents=>match contents with
- |Some _=>finish zero|None=>Fs_resolve true "/"full(fun found=>match found with Fs_ok _=>finish zero|Fs_error error=>finish(sub zero error)end)end))end))).
+ |Some _=>finish zero|None=>Fs_resolve true "/"full(fun found=>match found with
+  |Fs_ok(node,_)=>directory_required path node(fun fits=>if fits then finish zero else finish(sub zero 20%uint63))
+  |Fs_error error=>finish(sub zero error)end)end))end))).
 Definition readlink_reply (native:filesystem_intrinsics F) text:=Fs_arg 3(fun capacity=>let text:=substring native text zero(word_min(length native text)capacity)in
  Fs_arg 2(fun out=>Fs_poke out text(finish(length native text)))).
 Definition readlink_path native process path:=Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
@@ -250,17 +264,47 @@ Definition sys_unlink process:=Fs_path 1(fun path=>Fs_arg 0(fun fd=>dir_of proce
  |None=>finish(sub zero 2%uint63)|Some node=>Fs_node node(fun kind=>let remove:=Fs_remove table name(finish zero)in match kind with
  |Node_directory entries=>Fs_arg 2(fun flags=>if eq(PrimInt63.land flags 512%uint63)zero then finish(sub zero 21%uint63)
   else Fs_table_length entries(fun size=>if lt zero size then finish(sub zero 39%uint63)else remove))
- |_=>remove end)end))end)end))).
+ |_=>if directory_suffix path then finish(sub zero 20%uint63)else remove end)end))end)end))).
 (** The original compiled directory-check match evaluates old then new;
     the subsequent parent/resolve tuples evaluate new then old. *)
 Definition two_directories {A}process old_path new_path(continue:fs_result string->fs_result string->filesystem_action A):=
  Fs_arg 0(fun fd=>dir_of process fd old_path(fun old_base=>Fs_arg 2(fun fd=>dir_of process fd new_path(fun new_base=>continue old_base new_base)))).
-Definition sys_rename process:=Fs_path 1(fun old_path=>Fs_path 3(fun new_path=>two_directories process old_path new_path(fun old_base new_base=>match old_base,new_base with
+(** renameat2(2): RENAME_NOREPLACE is the only flag; renameat (38) has none.
+    GNU mv tries a no-replace rename first and moves into a directory only
+    after EEXIST, so the kind checks below are what keep `mv FILE DIR` from
+    replacing DIR. *)
+Definition rename_flags {A}(renameat2_flags:bool)(continue:PrimInt63.int->filesystem_action A):=
+ if renameat2_flags then Fs_arg 4 continue else continue zero.
+Definition rename_into_place old_table old_name new_dir new_name node:=
+ Fs_remove old_table old_name(Fs_add new_dir new_name node(finish zero)).
+Definition rename_over old_table old_name new_dir new_name node(moving_directory no_replace:bool)target:=
+ Fs_node_ino node(fun source_ino=>Fs_node_ino target(fun target_ino=>
+ if eq source_ino target_ino then finish zero
+ else if no_replace then finish(sub zero 17%uint63)
+ else Fs_node target(fun target_kind=>match moving_directory,target_kind with
+ |true,Node_directory entries=>Fs_table_length entries(fun size=>
+   if lt zero size then finish(sub zero 39%uint63)else rename_into_place old_table old_name new_dir new_name node)
+ |true,_=>finish(sub zero 20%uint63)
+ |false,Node_directory _=>finish(sub zero 21%uint63)
+ |false,_=>rename_into_place old_table old_name new_dir new_name node end))).
+Definition rename_node old_base old_path old_table old_name new_base new_path new_dir new_name node(no_replace:bool):=
+ Fs_node node(fun kind=>let moving_directory:=match kind with Node_directory _=>true|_=>false end in
+ if negb moving_directory&&(directory_suffix old_path||directory_suffix new_path)then finish(sub zero 20%uint63)
+ else Fs_normalize old_base old_path(fun old_full=>Fs_normalize new_base new_path(fun new_full=>
+ if moving_directory&&starts(old_full++"/")new_full then finish(sub zero 22%uint63)
+ else Fs_entries new_dir(fun new_table=>Fs_find new_table new_name(fun existing=>match existing with
+ |None=>rename_into_place old_table old_name new_dir new_name node
+ |Some target=>rename_over old_table old_name new_dir new_name node moving_directory no_replace target end))))).
+Definition sys_rename process(renameat2_flags:bool):=Fs_path 1(fun old_path=>Fs_path 3(fun new_path=>rename_flags renameat2_flags(fun flags=>let flags:=u32 flags in
+ if negb(eq(PrimInt63.land flags(complement one))zero)then finish(sub zero 22%uint63)else
+ let no_replace:=negb(eq(PrimInt63.land flags one)zero)in
+ two_directories process old_path new_path(fun old_base new_base=>match old_base,new_base with
  |Fs_error error,_|_,Fs_error error=>finish error
  |Fs_ok old_base,Fs_ok new_base=>Fs_parent new_base new_path(fun new_parent=>match new_parent with
  |Fs_error error=>finish(sub zero error)|Fs_ok(new_dir,new_name)=>Fs_parent old_base old_path(fun old_parent=>match old_parent with
- |Fs_error error=>finish(sub zero error)|Fs_ok(old_dir,old_name)=>Fs_entries old_dir(fun table=>Fs_find table old_name(fun found=>match found with
- |None=>finish(sub zero 2%uint63)|Some node=>Fs_entries old_dir(fun table=>Fs_remove table old_name(Fs_add new_dir new_name node(finish zero)))end))end)end)end))).
+ |Fs_error error=>finish(sub zero error)|Fs_ok(old_dir,old_name)=>Fs_entries old_dir(fun old_table=>Fs_find old_table old_name(fun found=>match found with
+ |None=>finish(sub zero 2%uint63)
+ |Some node=>rename_node old_base old_path old_table old_name new_base new_path new_dir new_name node no_replace end))end)end)end)))).
 Definition sys_symlink process:=Fs_path 0(fun target=>Fs_path 2(fun path=>Fs_arg 1(fun fd=>dir_of process fd path(fun base=>match base with
  |Fs_error error=>finish error|Fs_ok base=>Fs_parent base path(fun parent=>match parent with
  |Fs_error error=>finish(sub zero error)|Fs_ok(directory,name)=>Fs_symlink target 511%uint63(fun node=>Fs_add directory name node(finish zero))end)end)))).
@@ -466,6 +510,6 @@ Definition native_syscall (initial:@filesystem_action P T N O D H F (@filesystem
 End NativeExecution.
 Definition main:=(policy_main,@native_result,@native_perform,@native_syscall).
 
-Verification Properties "absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; slash_path_is_absolute; socket_open_returns_enxio; socket_path_descriptor_skips_mode; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
+Verification Properties "absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; plain_name_has_no_directory_suffix; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; rename_reads_old_then_new_path; renameat2_reads_flags_from_fifth_argument; renameat_has_no_flags_argument; slash_path_is_absolute; socket_open_returns_enxio; socket_path_descriptor_skips_mode; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; trailing_dot_requires_directory; trailing_slash_requires_directory; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
   Invariants ""
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

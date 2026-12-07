@@ -102,3 +102,18 @@ Theorem socket_path_descriptor_skips_mode :
     (fun object => next (Fs_ok object)).
 Proof. reflexivity. Qed.
 End OpenSocket.
+Theorem trailing_slash_requires_directory : directory_suffix "tmp/"=true.
+Proof. reflexivity. Qed.
+Theorem trailing_dot_requires_directory : directory_suffix "tmp/."=true /\ directory_suffix "."=true /\ directory_suffix "a/.."=true.
+Proof. repeat split; reflexivity. Qed.
+Theorem plain_name_has_no_directory_suffix : directory_suffix "tmp"=false /\ directory_suffix "a.b"=false /\ directory_suffix ""=false.
+Proof. repeat split; reflexivity. Qed.
+Theorem renameat_has_no_flags_argument : forall P T N O D H F A(next:PrimInt63.int->@filesystem_action P T N O D H F A),
+ rename_flags false next=next zero.
+Proof. reflexivity. Qed.
+Theorem renameat2_reads_flags_from_fifth_argument : forall P T N O D H F A(next:PrimInt63.int->@filesystem_action P T N O D H F A),
+ rename_flags true next=Fs_arg 4 next.
+Proof. reflexivity. Qed.
+Theorem rename_reads_old_then_new_path : forall P T N O D H F process flags,
+ exists next,@sys_rename P T N O D H F process flags=Fs_path 1 next.
+Proof. intros. eexists. reflexivity. Qed.

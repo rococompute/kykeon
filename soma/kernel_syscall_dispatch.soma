@@ -58,7 +58,7 @@ Record routes (P T R F I D E W C S Y N M MS : Type) := {
   plan_fchdir : P -> F;
   plan_mkdir_at : P -> F;
   plan_unlink_at : P -> F;
-  plan_rename_at : P -> F;
+  plan_rename_at : P -> bool -> F;
   plan_symlink_at : P -> F;
   plan_link_at : P -> F;
   plan_truncate : P -> F;
@@ -153,7 +153,7 @@ Definition dispatch_with {P T R F I D E W C S Y N M MS}
   | Sys_fchdir => file_run routes a path (plan_fchdir routes p)
   | Sys_mkdir_at => file_run routes a path (plan_mkdir_at routes p)
   | Sys_unlink_at => file_run routes a path (plan_unlink_at routes p)
-  | Sys_rename_at => file_run routes a path (plan_rename_at routes p)
+  | Sys_rename_at renameat2_flags => file_run routes a path (plan_rename_at routes p renameat2_flags)
   | Sys_symlink_at => file_run routes a path (plan_symlink_at routes p)
   | Sys_link_at => file_run routes a path (plan_link_at routes p)
   | Sys_truncate => file_run routes a path (plan_truncate routes p)
