@@ -26,6 +26,8 @@
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
+#   --browser         provide the browser command (one lazy Chromium VM per run)
+#   --browser-preview IPv4:PORT   pair a browser and permit QA of this HTTP guest
 #   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
 #   --loopback        permit guest-local IPv4 TCP; adds no host/network allowance
 #
