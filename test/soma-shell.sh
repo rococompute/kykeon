@@ -458,6 +458,32 @@ export > /tmp/soma-scope-export
 set > /tmp/soma-scope-set
 grep -qF 'scope_env=' /tmp/soma-scope-export
 grep -qF 'scope_env=' /tmp/soma-scope-set
+mkdir -p /tmp/transfer/into
+cd /tmp/transfer
+printf a > file
+mv file into/
+test "$(cat into/file)" = a
+printf b > plain
+set +e
+mv plain missing/ 2>/tmp/transfer-error
+missing_status=$?
+cp into/file plain/ 2>>/tmp/transfer-error
+onto_file_status=$?
+set -e
+test "$missing_status" -eq 1
+test "$onto_file_status" -eq 1
+test ! -e missing
+test "$(cat plain)" = b
+test "$(cat /tmp/transfer-error)" = "mv: cannot move 'plain' to 'missing/': Not a directory
+cp: cannot create regular file 'plain/': Not a directory"
+mkdir dir
+mv dir renamed/
+test -d renamed
+test ! -e dir
+mv into/file /tmp/
+test -d /tmp
+test "$(cat /tmp/file)" = a
+cd /
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

@@ -125,8 +125,13 @@ Definition overwrite_step{N H M}plan source node directory name target status ne
   |None=>install
   |Some existing=>Transfer_kind existing(fun target_kind=>
     if negb(can_overwrite source_kind target_kind)then Transfer_report(plan_name plan++": cannot overwrite directory '"++target++"' with non-directory"++bytes[10])one else install)end))).
+Definition trailing_slash path:=Nat.ltb 1(String.length path)&&
+ match String.get(String.length path-1)path with Some c=>Ascii.eqb c"/"%char|None=>false end.
 Definition node_step{N H M}plan source node source_absolute directory name target target_absolute status next kind:transfer_action N H M:=
- if is_directory kind&&String.eqb(plan_name plan)"cp"&&negb(plan_recursive plan)then Transfer_report("cp: -r not specified; omitting directory '"++source++"'"++bytes[10])one
+ if negb(is_directory kind)&&trailing_slash target then
+ Transfer_report((if String.eqb(plan_name plan)"cp"then"cp: cannot create regular file '"++target++"'"
+  else"mv: cannot move '"++source++"' to '"++target++"'")++": Not a directory"++bytes[10])one
+ else if is_directory kind&&String.eqb(plan_name plan)"cp"&&negb(plan_recursive plan)then Transfer_report("cp: -r not specified; omitting directory '"++source++"'"++bytes[10])one
  else if is_directory kind&&String.prefix(source_absolute++"/")(target_absolute++"/")then
  Transfer_report(plan_name plan++": cannot "++(if String.eqb(plan_name plan)"cp"then"copy"else"move")++" a directory, '"++source++"', into itself, '"++target++"'"++bytes[10])one
  else overwrite_step plan source node directory name target status next.
