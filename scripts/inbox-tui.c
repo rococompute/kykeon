@@ -50,8 +50,11 @@ int main(int argc, char **argv) {
     memcpy(command, argv + 1, (argc - 1) * sizeof(*command));
     char prompt[768], id[96], kind[16];
     command[argc - 1] = prompt;
+    int resume = 0;
+    unsigned retry_delay = 2;
     for (;;) {
-        int result = next(id, kind);
+        int result = resume ? 1 : next(id, kind);
+        resume = 0;
         if (result == 2) { puts("Market finished."); for (;;) pause(); }
         if (result != 1) { if (result < 0) sleep(3); continue; }
         const char *role = !strcmp(kind, "patch") ? "implementer" : "leader";
@@ -64,17 +67,18 @@ int main(int argc, char **argv) {
         struct termios saved;
         int terminal = tcgetattr(STDIN_FILENO, &saved) == 0;
         pid_t child = fork();
-        if (child < 0) return 1;
+        if (child < 0) perror("fork role session");
         if (child == 0) {
             execvp(command[0], command);
             perror("start role session");
             _exit(127);
         }
-        for (;;) {
+        int early_exit = child < 0;
+        while (!early_exit) {
             int status;
             pid_t ended = waitpid(child, &status, WNOHANG);
             if (ended == child) {
-                if (still_open(id) != 0) return 1; // worker recovers the claimed request
+                early_exit = 1;
                 break;
             }
             if (ended < 0 && errno != EINTR) return 1;
@@ -88,5 +92,18 @@ int main(int argc, char **argv) {
         if (terminal) tcsetattr(STDIN_FILENO, TCSANOW, &saved);
         fputs("\033[?1049l\033[?25h", stdout);
         fflush(stdout);
+        if (early_exit) {
+            int open;
+            while ((open = still_open(id)) < 0) sleep(2);
+            if (open) {
+                fprintf(stderr, "[Pantheon] role session ended while %s is open; rechecking in %us\n",
+                        id, retry_delay);
+                sleep(retry_delay);
+                while ((open = still_open(id)) < 0) sleep(2);
+                resume = open;
+                if (resume && retry_delay < 32) retry_delay *= 2;
+            }
+        }
+        if (!resume) retry_delay = 2;
     }
 }

@@ -27,6 +27,7 @@ esac
     cli.write_text("""#!/bin/sh
 n=$(cat round)
 echo "$$ $*" >> calls
+if [ "$n" = 2 ] && [ ! -f interrupted ]; then touch interrupted; exit 1; fi
 touch "done-$n"
 exec sleep 60
 """)
@@ -42,8 +43,8 @@ exec sleep 60
             assert proc.poll() is None
             time.sleep(.1)
         calls = (root / "calls").read_text().splitlines()
-        assert len(calls) == len({line.split()[0] for line in calls}) == 3, calls
-        for index, (role, line) in enumerate(zip(["leader", "implementer", "leader"], calls), 1):
+        assert len(calls) == len({line.split()[0] for line in calls}) == 4, calls
+        for index, role, line in zip([1, 2, 2, 3], ["leader", "implementer", "implementer", "leader"], calls):
             assert f"monopoly {role}." in line and f"request 123-{index}." in line, line
         assert (root / "round").read_text().strip() == "4"
     finally:
