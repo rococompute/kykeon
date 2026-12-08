@@ -5,6 +5,7 @@
 # by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
 # muse, pi, opencode or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
+#   --turn-tui        run a native Claude/Codex terminal until its completion hook
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
 #   --console MODE    raw (default: live TUI on this terminal), screen (print the final screen), quiet
@@ -69,6 +70,7 @@ run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/wo
 pantheon_inbox="" pantheon_token_file=""
 project_rootfs="" loopback=0
 browser=0
+turn_tui=0
 parse_options() {
   initial_count=$#
   while [ $# -gt 0 ]; do
@@ -96,6 +98,7 @@ parse_options() {
       --loopback) loopback=1 ;;
       --pantheon-inbox) pantheon_inbox=$2; shift ;;
       --pantheon-token-file) pantheon_token_file=$2; shift ;;
+      --turn-tui) turn_tui=1 ;;
       --stdin-null) stdin_null=--stdin-null ;;
       --) shift; break ;;
       *) break ;;
@@ -388,6 +391,25 @@ EOF
 esac
 [ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
+# Disposable native terminals end at the provider's turn-complete hook.
+if [ "$turn_tui" = 1 ]; then
+  [ "$logs" != info ] || logs=warning
+  logs="$logs,application:info"
+  case "$agent" in
+    codex)
+      set -- -c 'notify=["/usr/bin/turn-tui","done"]' "$@"
+      ;;
+    claude)
+      dumps="$dumps /tmp/kykeon-stop-failure.json"
+      set -- --settings '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/usr/bin/turn-tui done"}]}],"StopFailure":[{"hooks":[{"type":"command","command":"cat > /tmp/kykeon-stop-failure.json && /usr/bin/turn-tui failed"}]}]}}' "$@"
+      ;;
+    *) echo "--turn-tui requires codex or claude" >&2; exit 2 ;;
+  esac
+  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x400000 \
+    "$here/scripts/turn-tui.c" -o "$stage/turn-tui"
+  files="$files $stage/turn-tui=/usr/bin/turn-tui"
+  cmd="/usr/bin/turn-tui $cmd"
+fi
 # jj in every image (scripts/jj-payload.py fetch; KYKEON_JJ=0 leaves it out).
 # The dummy shell runs it as a guest program and answers `git` with "Use
 # `jj` not `git`"; --jj-init makes the workspace a jj repo at boot.
