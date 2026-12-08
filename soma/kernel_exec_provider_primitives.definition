@@ -46,7 +46,10 @@ OCaml Native External Value with_brk_lo : state -> word -> state := "Kernel_proc
 OCaml Native External Value with_brk : state -> word -> state := "Kernel_process.with_brk".
 OCaml Native External Value with_brk_hi : state -> word -> state := "Kernel_process.with_brk_hi".
 OCaml Native External Value brk_read : state -> word := "Kernel_process.read_brk_lo".
-OCaml Native External Value with_maps : state -> ranges -> state := "Kernel_process.with_maps".
+OCaml Native External Value dispositions : state -> Native.table word string :=
+  "Kernel_process.read_signal_actions".
+OCaml Native External Value filter_dispositions :
+  (word -> string -> option string) -> Native.table word string -> unit := "Hashtbl.filter_map_inplace".
 OCaml Native External Value with_file_maps : state -> ranges -> state := "Kernel_process.with_fmaps".
 OCaml Native Get AsFunction image_maps : image -> ranges := "maps".
 OCaml Native Get AsFunction image_fixed : image -> list segment := "fixed".

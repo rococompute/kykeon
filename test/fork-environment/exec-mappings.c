@@ -1,9 +1,12 @@
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static void on_child_exit(int number) { (void)number; }
 
 /* Keep a parent mapping live while the child replaces its image often enough
    to exhaust a 4 GiB guest if the old process allocations are forgotten. */
@@ -30,6 +33,16 @@ int main(int argc, char **argv) {
             }
             puts("PASS: exec reclaimed child mappings and preserved the parent");
             return 0;
+        }
+        if (signal(SIGCHLD, on_child_exit) == SIG_ERR ||
+            signal(SIGUSR1, SIG_IGN) == SIG_ERR) return 6;
+    } else if (step == 1) {
+        struct sigaction child_exit, ignored;
+        if (sigaction(SIGCHLD, NULL, &child_exit) ||
+            sigaction(SIGUSR1, NULL, &ignored)) return 7;
+        if (child_exit.sa_handler != SIG_DFL || ignored.sa_handler != SIG_IGN) {
+            fputs("exec inherited the wrong signal dispositions\n", stderr);
+            return 8;
         }
     }
     if (step == 256) return 0;

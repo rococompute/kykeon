@@ -32,6 +32,15 @@ Definition make :=
     with_sigreturn <- raw with_sigreturn ;; with_brk_lo <- raw with_brk_lo ;;
     with_brk <- raw with_brk ;; with_brk_hi <- raw with_brk_hi ;; brk <- raw brk_read ;;
     file_maps <- raw with_file_maps ;;
+    signals <- raw dispositions ;; filter <- raw filter_dispositions ;;
+    decode <- raw raw_u64 ;; narrow <- raw widen64 ;;
+    (* Caught handlers point into the old image. Explicitly ignored signals survive exec. *)
+    cleanup <- Native.New_callback (fun _ '(close, owner) =>
+      Native.Invoke (fun _ => close owner) (fun _ =>
+      Native.Invoke (fun _ => filter (fun _ action =>
+        if PrimInt63.eqb (narrow (decode action 0%uint63)) 1%uint63
+        then Some action else None) (signals (read owner))) Native.Return)) ;;
+    call_cleanup <- raw (install_callback ((proc -> unit) * proc) unit) ;;
     install_bad <- raw (install_callback exception_value (option string)) ;;
     install_fs <- raw (install_callback exception_value (option word)) ;;
     make_bad <- raw (install_callback string exception_value) ;; classify <- raw classify ;;
@@ -44,7 +53,7 @@ Definition make :=
       leave_fixed drop_space without_translation load add_map stack allocate poke sync register warn release_maps =>
       let image view := project (img_maps view) (ranges collect (img_fixed view)) (img_brk view) (img_entry view) in
       build search sp pc pstate tls parent builtin (fun p => threads (read p)) same alive
-        (patch read write with_threads) close (fun p _ value => patch read write with_exe p value)
+        (patch read write with_threads) (fun p => call_cleanup cleanup (close,p)) (fun p _ value => patch read write with_exe p value)
         (select_texts (patch read write with_cmdline) (patch read write with_env))
         (select_word (patch read write with_sigreturn) (patch read write with_brk_lo)
           (patch read write with_brk) (patch read write with_brk_hi))
