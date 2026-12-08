@@ -148,8 +148,11 @@ class Browser:
                     raise RuntimeError('browser belongs to a different guest')
                 if self.child.poll() is not None:
                     raise RuntimeError('the browser for this run has exited')
+                if self.uri is None:
+                    raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
                 return self.uri
             env = dict(os.environ, KYKEON=str(HERE), KYKEON_VMNET_PEER=peer, KYKEON_CDP_PORT=str(port))
+            env.pop("AGORA_PLACEMENT_FILE", None)  # a browser has its own lifetime and placement
             log_file = None
             if directory := os.environ.get('KYKEON_BROWSER_LOG_DIR'):
                 Path(directory).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -192,17 +195,23 @@ class Browser:
                             address[:] = [endpoint[1]]
                         if devtools:
                             path[:] = [devtools[1]]
-                        if address and path:
+                        if address and path and not ready.is_set():
+                            if ipaddress.ip_address(address[0]) in self.network:
+                                self.uri = f'ws://{address[0]}:{port}{path[0]}'
+                                telemetry(log_file, 'Chromium ready for agent QA')
                             ready.set()
                 ready.set()
                 if viewer:
                     viewer.close()
 
             threading.Thread(target=read_console, daemon=True).start()
-            if ready.wait(35) and address and path and ipaddress.ip_address(address[0]) in self.network:
-                self.uri = f'ws://{address[0]}:{port}{path[0]}'
-                telemetry(log_file, 'Chromium ready for agent QA')
-                return self.uri
+            if ready.wait(35):
+                if self.uri:
+                    return self.uri
+            elif env.get('AGORA_COMPUTE_HVT') and child.poll() is None:
+                # A pool can queue or stage a guest longer than one CDP request.
+                # Keep this allocation; the same caller can reconnect when ready.
+                raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
             telemetry(log_file, 'Chromium startup failed')
             print('browser startup:', *list(log), sep='\n', file=sys.stderr)
             child.stdin.close()

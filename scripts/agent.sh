@@ -519,6 +519,7 @@ tender=${KYKEON_HVT:-solo5-hvt}
 if [ -d "/Library/Application Support/Solo5Compute" ]; then
   tender="/Library/Application Support/Solo5Compute/solo5-hvt"
 fi
+tender=${AGORA_COMPUTE_HVT:-$tender}
 guest_mib=${KYKEON_AGENT_MEMORY_MIB:-4096}
 if [ "$agent" = sh ]; then guest_mib=${KYKEON_BUILD_MEMORY_MIB:-$guest_mib}; fi
 set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:rootfs="$rootfs" -- \
