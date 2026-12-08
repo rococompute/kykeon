@@ -46,6 +46,7 @@ Local Definition head_type : Type := ltac:(let typ := eval unfold exec_signature
 OCaml Native External Value head_value : head_type := "Elf.head".
 Local Definition leave_type : Type := ltac:(let typ := eval unfold exec_signature in exec_signature in argument_type typ 10).
 OCaml Native External Value leave_value : leave_type := "leave_fixed".
+OCaml Native External Value release_maps_value : leave_type := "release_all".
 Local Definition drop_type : Type := ltac:(let typ := eval unfold exec_signature in exec_signature in argument_type typ 11).
 OCaml Native External Value drop_value : drop_type := "drop_space".
 Local Definition map_type : Type := ltac:(let typ := eval unfold exec_signature in exec_signature in argument_type typ 14).

@@ -40,6 +40,7 @@ module Build ()=struct
  let close_cloexec _=()
  let release_vfork _=()
  let run_builtin _ _ _ _=()
+ let release_all _=()
  let leave_fixed _=()
  let drop_space _=()
  let add_map _ _ _=()
@@ -92,7 +93,7 @@ module Build ()=struct
  let expected_19=set_reg
  module Kernel_exec_provider=struct
   include Native_exec_provider
-  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20=
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21=
    record "exec-effects";
    require "exec input 0 borrowed"(a0==expected_0);
    require "exec input 5 borrowed"(a5==expected_5);
@@ -109,9 +110,10 @@ module Build ()=struct
    require "exec register constants"(a1=Guest.r_sp&&a2=Guest.r_pc&&a3=Guest.r_pstate&&a4=Guest.r_tpidr);
    require "ELF providers borrowed"(match !elf_seen with Some(load,stack)->load==a13&&stack==a15|None->false);
    require "prepared warning callback borrowed"(match !warn_seen with Some warn->warn==a20|None->false);
+   require "exec releases owned maps"(a21==release_all);
    allocate_seen:=Some a16;
    scope_seen:=Some a12;
-   let value=Native_exec_provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 in exec_seen:=Some value;value
+   let value=Native_exec_provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 in exec_seen:=Some value;value
  end
  module Exec_runtime=struct
   include Native_exec

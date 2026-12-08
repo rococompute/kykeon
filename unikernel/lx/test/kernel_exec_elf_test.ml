@@ -15,7 +15,7 @@ let through_provider make () =
   let unused _ = failwith "unexpected exec primitive" in
   let search = Kernel_exec_provider.search_effects (fun _ _ -> None) O.Actual_vfs.normalize in
   let effects = Kernel_exec_provider.make search 0 0 0 0 unused unused unused unused
-    unused unused unused unused load unused stack unused unused unused unused unused in
+    unused unused unused unused load unused stack unused unused unused unused unused unused in
   Kernel_exec.NativeBindings.(effects.load,effects.stack)
 
 let[@inline never] complete_partial_stack stack full =

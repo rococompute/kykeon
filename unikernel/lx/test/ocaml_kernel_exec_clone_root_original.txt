@@ -5,7 +5,7 @@ let exec_effects =
     (fun body -> Guest.with_space None body)
     load_elf add_map stack_elf
     Mem.alloc Guest.poke Guest.sync_icache set_reg
-    (Kernel_runtime_logging.log_exec Log.warn)
+    (Kernel_runtime_logging.log_exec Log.warn) release_all
 let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env
 
 (* ---------------- clone ---------------- *)

@@ -31,7 +31,7 @@ Definition make :=
     with_exe <- raw with_exe ;; with_cmdline <- raw with_cmdline ;; with_env <- raw with_env ;;
     with_sigreturn <- raw with_sigreturn ;; with_brk_lo <- raw with_brk_lo ;;
     with_brk <- raw with_brk ;; with_brk_hi <- raw with_brk_hi ;; brk <- raw brk_read ;;
-    maps <- raw with_maps ;; file_maps <- raw with_file_maps ;;
+    file_maps <- raw with_file_maps ;;
     install_bad <- raw (install_callback exception_value (option string)) ;;
     install_fs <- raw (install_callback exception_value (option word)) ;;
     make_bad <- raw (install_callback string exception_value) ;; classify <- raw classify ;;
@@ -41,7 +41,7 @@ Definition make :=
     project <- raw project_image ;; collect <- raw collect ;; ranges <- raw fixed_ranges ;;
     select_texts <- raw select_texts ;; select_word <- raw select_word ;; build <- raw build ;;
     Native.Return (fun search sp pc pstate tls builtin close release run_builtin head
-      leave_fixed drop_space without_translation load add_map stack allocate poke sync register warn =>
+      leave_fixed drop_space without_translation load add_map stack allocate poke sync register warn release_maps =>
       let image view := project (img_maps view) (ranges collect (img_fixed view)) (img_brk view) (img_entry view) in
       build search sp pc pstate tls parent builtin (fun p => threads (read p)) same alive
         (patch read write with_threads) close (fun p _ value => patch read write with_exe p value)
@@ -50,7 +50,7 @@ Definition make :=
           (patch read write with_brk) (patch read write with_brk_hi))
         (fun p => brk (read p)) release run_builtin
         (classify (install_bad bad_elf) (install_fs bad_vfs)) head
-        (fun p => patch read write maps p nil) leave_fixed drop_space
+        release_maps leave_fixed drop_space
         (encode_callback without_translation) load image add_map (patch read write file_maps)
         stack allocate (make_bad elf_error) poke sync register warn)).
 

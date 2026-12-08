@@ -19,6 +19,7 @@ Definition body := Native.Export (
  release_value <- raw release_value ;;
  run_builtin_value <- raw run_builtin_value ;;
  head_value <- raw head_value ;;
+ release_maps <- raw release_maps_value ;;
  leave_value <- raw leave_value ;;
  drop_value <- raw drop_value ;;
  map_value <- raw map_value ;;
@@ -53,7 +54,7 @@ Definition body := Native.Export (
  let warn := warn_entry logger_value in
  let effects := exec_entry search_value sp_value pc_value pstate_value tls_value builtin_value
    close_value release_value run_builtin_value head_value leave_value drop_value
-   (fun body => scope_value None body) load map_value stack (fun amount => invoke_allocate allocate_value None amount) poke_value sync_value register_value warn in
+   (fun body => scope_value None body) load map_value stack (fun amount => invoke_allocate allocate_value None amount) poke_value sync_value register_value warn release_maps in
  let execute thread path argv env := execute_entry effects thread path argv env in
  let clone := clone_entry copy_context_value set_context_value
    (fun process identifier context => invoke_thread thread_value identifier process context) spawn_value

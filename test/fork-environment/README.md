@@ -63,3 +63,10 @@ copy of the window and read-only views of the rest of guest memory. Stage
 both programs in `/home/agent/work` with the ARM64 loader and libc, then
 run `scripts/run.sh ROOTFS --cwd=/home/agent/work --cmd=./resident-launcher`.
 A fixed image prints two `PASS: parent heap preserved` lines and exits 0.
+
+## Memory reclamation across exec
+
+Compile `exec-mappings.c` as a static Linux ARM64 binary and stage it at
+`/bin/check`. Run `/bin/check` in a 4 GiB guest. The child replaces its
+executable 256 times with a live 16 MiB allocation on each pass. The parent
+then checks every byte of its original mapping. Both processes must exit 0.
