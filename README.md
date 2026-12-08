@@ -132,8 +132,8 @@ stops the browser VM when the agent exits. A new agent run gets a fresh
 browser. Browser networking permits replies to the owning guest and disables
 DNS. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits
 the browser to reach that preview and exposes `BROWSER_PREVIEW_URL` to
-the agent. Use `browser-qa open` and `browser-qa eval EXPRESSION` to
-navigate and interact. The launcher builds the QA client with Cargo and the Rust `aarch64-unknown-linux-musl` target.
+the agent. Connect a CDP client to the WebSocket URI printed by `browser` and navigate
+to `$BROWSER_PREVIEW_URL`. For a live viewer the launcher builds the screenshot client with Cargo and the Rust `aarch64-unknown-linux-musl` target.
 The paired browser requires a solo5-vmnet with `--tcp-owner`; set
 `KYKEON_VMNET` to its absolute path when using a locally built copy.
 

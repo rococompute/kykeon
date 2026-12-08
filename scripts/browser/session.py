@@ -37,28 +37,22 @@ def guest_client():
             subprocess.run(['zig', 'cc', '-target', 'aarch64-linux-musl', '-Os', '-static',
                             '-s', '-Wl,--image-base=0x400000', source, '-o', staged], check=True)
             staged.replace(client)
-        if not os.environ.get('KYKEON_BROWSER_PREVIEW'):
+        if not (os.environ.get('KYKEON_BROWSER_PREVIEW') and os.environ.get('KYKEON_BROWSER_LOG_DIR')):
             return client
-        source_dir = source.parent / 'qa'
-        programs = {'browser-qa': source_dir / 'src/main.rs'}
-        if os.environ.get('KYKEON_BROWSER_LOG_DIR'):
-            programs['browser-watch'] = source_dir / 'src/bin/browser-watch.rs'
-        common = [Path(__file__), source_dir / 'Cargo.toml', source_dir / 'Cargo.lock']
-        rebuild = [name for name, src in programs.items() if not (cache / name).exists() or
-                   max(p.stat().st_mtime_ns for p in [*common, src]) > (cache / name).stat().st_mtime_ns]
-        if rebuild:
+        source_dir = source.parent / 'watch'
+        watcher = cache / 'browser-watch'
+        inputs = [Path(__file__), source_dir / 'Cargo.toml', source_dir / 'Cargo.lock', source_dir / 'src/main.rs']
+        if not watcher.exists() or any(p.stat().st_mtime_ns > watcher.stat().st_mtime_ns for p in inputs):
             target = 'aarch64-unknown-linux-musl'
             artifacts = cache / 'cargo'
             env = dict(os.environ, CARGO_TARGET_DIR=str(artifacts),
                        CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER='rust-lld',
                        RUSTFLAGS='-C linker-flavor=ld.lld -C relocation-model=static -C link-arg=--image-base=0x400000')
-            binaries = [arg for name in rebuild for arg in ['--bin', name]]
-            subprocess.run(['cargo', 'build', '--locked', '--release', '--target', target, *binaries],
+            subprocess.run(['cargo', 'build', '--locked', '--release', '--target', target],
                            cwd=source_dir, env=env, check=True)
-            for name in rebuild:
-                staged = cache / (name + '.tmp')
-                shutil.copy2(artifacts / target / 'release' / name, staged)
-                staged.replace(cache / name)
+            staged = watcher.with_suffix('.tmp')
+            shutil.copy2(artifacts / target / 'release' / watcher.name, staged)
+            staged.replace(watcher)
     return client
 
 
@@ -276,7 +270,7 @@ def main(argv):
         server.daemon_threads = True
         port = server.server_address[1]
         config = Path(directory) / 'browser'
-        config.write_text(f'{gateway} {port} {token}\n' + (f'http://{preview}/\n' if preview else ''))
+        config.write_text(f'{gateway} {port} {token}\n')
         env = dict(os.environ, KYKEON_BROWSER_CONFIG=str(config), KYKEON_BROWSER_CLIENT=str(client),
                    KYKEON_BROWSER_PORT=str(port), KYKEON_BROWSER_SUBNET=str(network))
         threading.Thread(target=server.serve_forever, daemon=True).start()

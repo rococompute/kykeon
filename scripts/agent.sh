@@ -454,7 +454,6 @@ if [ "$browser" = 1 ]; then
   files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
   if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
     extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
-    files="$files ${KYKEON_BROWSER_CLIENT%/*}/browser-qa=/usr/bin/browser-qa"
   fi
 fi
 if [ -n "$pantheon_inbox" ]; then
