@@ -198,6 +198,24 @@ let snapshot_sharing_contract () =
   assert_contract "cache releases retired snapshots" (not (Weak.check weak 0));
   ignore (Sys.opaque_identity read)
 
+let snapshot_collision_contract () =
+  let seen = Stdlib.Hashtbl.create 256 in
+  let block tag =
+    let bytes = Bytes.make 4096 'c' in
+    Bytes.set_int32_le bytes 0 (Int32.of_int tag);
+    Bytes.unsafe_to_string bytes in
+  let rec collision tag =
+    let content = block tag in
+    let slot = Stdlib.Hashtbl.hash content land 16383 in
+    match Stdlib.Hashtbl.find_opt seen slot with
+    | Some earlier -> earlier, tag
+    | None -> Stdlib.Hashtbl.add seen slot tag; collision (tag + 1) in
+  let first, second = collision 0 in
+  let read = Kernel_clone_provider.snapshot_reader (fun address _ -> block address) () in
+  let a = read first 4096 and b = read second 4096 in
+  assert_contract "hash collisions preserve both fork images"
+    (String.equal a (block first) && String.equal b (block second) && a <> b)
+
 let window_snapshot_contract () =
   let size = 3 * C.snapshot_chunk + 17 in
   let memory = Bytes.init size (fun i -> Char.chr ((i lxor (i lsr 9)) land 255)) in
@@ -244,6 +262,7 @@ let private_window_contract () =
       name="write-child32" && args=[100;base.ctid;100]) events)
 let ()=
  snapshot_sharing_contract ();
+ snapshot_collision_contract ();
  window_snapshot_contract ();
  private_window_contract ();
  reference_contracts();
