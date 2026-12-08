@@ -3,6 +3,7 @@
 from collections import deque
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import hmac
 import ipaddress
 import os
@@ -16,7 +17,10 @@ import socketserver
 import subprocess
 import sys
 import tempfile
+import tarfile
 import threading
+
+from viewer import Viewer
 
 HERE = Path(__file__).resolve().parents[2]
 
@@ -35,21 +39,48 @@ def guest_client():
             staged.replace(client)
         if not os.environ.get('KYKEON_BROWSER_PREVIEW'):
             return client
-        qa = cache / 'browser-qa'
         source_dir = source.parent / 'qa'
-        inputs = [Path(__file__), source_dir / 'Cargo.toml', source_dir / 'Cargo.lock', source_dir / 'src/main.rs']
-        if not qa.exists() or any(p.stat().st_mtime_ns > qa.stat().st_mtime_ns for p in inputs):
+        programs = {'browser-qa': source_dir / 'src/main.rs'}
+        if os.environ.get('KYKEON_BROWSER_LOG_DIR'):
+            programs['browser-watch'] = source_dir / 'src/bin/browser-watch.rs'
+        common = [Path(__file__), source_dir / 'Cargo.toml', source_dir / 'Cargo.lock']
+        rebuild = [name for name, src in programs.items() if not (cache / name).exists() or
+                   max(p.stat().st_mtime_ns for p in [*common, src]) > (cache / name).stat().st_mtime_ns]
+        if rebuild:
             target = 'aarch64-unknown-linux-musl'
             artifacts = cache / 'cargo'
             env = dict(os.environ, CARGO_TARGET_DIR=str(artifacts),
                        CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER='rust-lld',
                        RUSTFLAGS='-C linker-flavor=ld.lld -C relocation-model=static -C link-arg=--image-base=0x400000')
-            subprocess.run(['cargo', 'build', '--locked', '--release', '--target', target], cwd=source_dir,
-                           env=env, check=True)
-            staged = cache / 'browser-qa.tmp'
-            shutil.copy2(artifacts / target / 'release/browser-qa', staged)
-            staged.replace(qa)
+            binaries = [arg for name in rebuild for arg in ['--bin', name]]
+            subprocess.run(['cargo', 'build', '--locked', '--release', '--target', target, *binaries],
+                           cwd=source_dir, env=env, check=True)
+            for name in rebuild:
+                staged = cache / (name + '.tmp')
+                shutil.copy2(artifacts / target / 'release' / name, staged)
+                staged.replace(cache / name)
     return client
+
+
+def watch_disk(rootfs, watcher):
+    # Keep the original tar offsets for the tender's read-only ELF mappings.
+    # APFS clones share the payload and only the extra executable takes space.
+    key = hashlib.sha256(str(rootfs.resolve()).encode()).hexdigest()[:16]
+    output = watcher.parent / ('watch-' + key + '.tar')
+    with (watcher.parent / 'build.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if output.exists() and output.stat().st_mtime_ns >= max(
+                rootfs.stat().st_mtime_ns, watcher.stat().st_mtime_ns):
+            return output
+        staged = output.with_suffix('.tmp')
+        subprocess.run(['/bin/cp', '-c', rootfs, staged], check=True)
+        staged.chmod(0o600)
+        with tarfile.open(staged, 'a') as archive:
+            archive.add(watcher, arcname='./browser-watch', recursive=False)
+        with staged.open('ab') as disk:
+            disk.write(bytes(-disk.tell() % 32768))
+        staged.replace(output)
+    return output
 
 
 def stop_browser(child):
@@ -98,6 +129,7 @@ class Browser:
         self.network = network
         self.lock = threading.Lock()
         self.child = None
+        self.viewer = None
         self.owner = None
         self.uri = None
         self.closed = False
@@ -123,6 +155,11 @@ class Browser:
                 Path(directory).mkdir(mode=0o700, parents=True, exist_ok=True)
                 log_file = Path(directory) / (secrets.token_hex(16) + '.log')
                 env['KYKEON_BROWSER_LOG'] = str(log_file)
+            if log_file and os.environ.get('KYKEON_BROWSER_PREVIEW'):
+                rootfs = Path(env.get('BROWSER_ROOTFS', self.repository / '_build/rootfs.tar'))
+                env['BROWSER_ROOTFS'] = str(watch_disk(rootfs, HERE / 'build/browser/browser-watch'))
+                self.viewer = Viewer(log_file)
+                env['KYKEON_BROWSER_WATCH'] = '1'
             self.owner = peer
             self.child = subprocess.Popen([sys.executable, __file__, '--watch-browser',
                                            self.repository / 'scripts/run', 'cdp', str(port)],
@@ -135,9 +172,18 @@ class Browser:
             log = deque(maxlen=8)
             child = self.child
 
+            viewer = self.viewer
+
             def read_console():
                 with child.stdout as stream:
                     for line in stream:
+                        if line.startswith('AGORA_FRAME '):
+                            try:
+                                if viewer:
+                                    viewer.publish(line[12:].strip().encode('ascii'))
+                            except (ValueError, UnicodeError):
+                                pass
+                            continue
                         log.append(line.strip())
                         endpoint = re.fullmatch(r'CDP endpoint: http://([0-9.]+):' + str(port), line.strip())
                         devtools = re.fullmatch(r'DevTools listening on ws://127\.0\.0\.1:' + str(port)
@@ -149,6 +195,8 @@ class Browser:
                         if address and path:
                             ready.set()
                 ready.set()
+                if viewer:
+                    viewer.close()
 
             threading.Thread(target=read_console, daemon=True).start()
             if ready.wait(35) and address and path and ipaddress.ip_address(address[0]) in self.network:
@@ -166,6 +214,9 @@ class Browser:
     def close(self):
         with self.lock:
             self.closed = True
+            if self.viewer:
+                self.viewer.close()
+                self.viewer = None
             if self.child is not None:
                 self.child.stdin.close()
                 self.child.wait()

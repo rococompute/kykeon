@@ -64,7 +64,19 @@ fn run() -> Result<()> {
         .and_then(|s| s.split_once('/'))
         .ok_or_else(|| format!("browser allocation failed: {uri}"))?
         .0;
-    let (mut ws, _) = tungstenite::client(uri, connect(address)?)?;
+    // The guest announces its loopback listener before vmnet's forwarding
+    // path necessarily accepts the first connection from the participant.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let (mut ws, _) = loop {
+        let handshake = connect(address).and_then(|socket| Ok(tungstenite::client(uri, socket)?));
+        match handshake {
+            Ok(browser) => break browser,
+            Err(_) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) => return Err(error),
+        }
+    };
     let file = "/tmp/browser-qa-target";
     let target = if expression.is_none() {
         let tab = call(

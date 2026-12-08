@@ -1,5 +1,7 @@
 """Check the per-agent allocation budget with a stand-in for scripts/run."""
 from concurrent.futures import ThreadPoolExecutor
+import base64
+import http.client
 import ipaddress
 import os
 import subprocess
@@ -10,9 +12,38 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts/browser'))
 from session import Browser
+from viewer import Viewer
 
 
 class BrowserBudget(unittest.TestCase):
+    def test_observer_serves_only_frames_and_expires(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / ('a' * 32 + '.log')
+            viewer = Viewer(log)
+            try:
+                connection = http.client.HTTPConnection('127.0.0.1', viewer.server.server_port, timeout=2)
+                self.addCleanup(connection.close)
+                connection.request('GET', '/json/list')
+                self.assertEqual(connection.getresponse().status, 404)
+                connection.request('POST', '/' + log.stem)
+                self.assertEqual(connection.getresponse().status, 501)
+                with self.assertRaises(ValueError):
+                    viewer.publish(b'not a frame')
+                connection.request('GET', '/' + log.stem)
+                with connection.getresponse() as stream:
+                    self.assertEqual(stream.status, 200)
+                    for suffix in (b'one', b'two'):
+                        frame = b'\xff\xd8\xff' + suffix + b'\xff\xd9'
+                        viewer.publish(base64.b64encode(frame))
+                        self.assertEqual(stream.readline(), b'--frame\r\n')
+                        self.assertEqual(stream.readline(), b'Content-Type: image/jpeg\r\n')
+                        self.assertEqual(stream.readline(), f'Content-Length: {len(frame)}\r\n'.encode())
+                        self.assertEqual(stream.readline(), b'\r\n')
+                        self.assertEqual(stream.read(len(frame) + 2), frame + b'\r\n')
+            finally:
+                viewer.close()
+            self.assertIn('Browser session ended', viewer.page.read_text())
+
     def test_release_after_allocator_exit(self):
         watcher = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1] /
                                     'scripts/browser/session.py'), '--watch-browser', 'sh', '-c',
