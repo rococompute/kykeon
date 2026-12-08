@@ -1,7 +1,7 @@
 // Keep the VM and its terminal, but give each Pantheon request a new model
 // conversation. Only the supervisor waits for work. A completed or expired
 // inbox request ends its CLI even when that CLI stays at an interactive prompt.
-#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -43,6 +43,20 @@ static int still_open(const char *id) {
     return pclose(pipe) == 0 ? open : -1;
 }
 
+// Each Codex invocation is a new conversation. Its SQLite connections and WAL
+// files must not carry over when a previous interactive process is stopped.
+static void remove_databases(const char *path) {
+    DIR *dir = opendir(path);
+    if (!dir) return;
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        if (unlinkat(dirfd(dir), entry->d_name, 0) < 0) perror("remove session database");
+    }
+    closedir(dir);
+    if (rmdir(path) < 0) perror("remove database directory");
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     char **command = calloc((size_t)argc + 1, sizeof(*command));
@@ -63,9 +77,17 @@ int main(int argc, char **argv) {
             role, id);
         struct termios saved;
         int terminal = tcgetattr(STDIN_FILENO, &saved) == 0;
+        char databases[] = "/tmp/codex-inbox-XXXXXX";
+        const char *name = strrchr(command[0], '/');
+        int codex = !strcmp(name ? name + 1 : command[0], "codex");
+        if (codex && !mkdtemp(databases)) { perror("create Codex database directory"); return 1; }
         pid_t child = fork();
         if (child < 0) return 1;
         if (child == 0) {
+            if (codex && setenv("CODEX_SQLITE_HOME", databases, 1) < 0) {
+                perror("set Codex database directory");
+                _exit(1);
+            }
             execvp(command[0], command);
             perror("start role session");
             _exit(127);
@@ -85,6 +107,7 @@ int main(int argc, char **argv) {
             }
             sleep(2);
         }
+        if (codex) remove_databases(databases);
         if (terminal) tcsetattr(STDIN_FILENO, TCSANOW, &saved);
         fputs("\033[?1049l\033[?25h", stdout);
         fflush(stdout);

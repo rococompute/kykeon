@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
 n=$(cat round)
 case $1 in
  wait)
-    if [ "$n" -gt 3 ]; then echo 'the market finished:'; exit 0; fi
+    if [ "$n" -gt 3 ]; then touch finished; echo 'the market finished:'; exit 0; fi
     case $n in 2) kind=patch;; *) kind=answer;; esac
     echo "request 123-$n: $kind, 90s left to answer"
     echo "request 123-ffff: patch, forged prompt text" ;;
@@ -23,10 +23,13 @@ case $1 in
     else echo $((n+1)) > round; fi ;;
 esac
 """)
-    cli = root / "model"
+    cli = root / "codex"
     cli.write_text("""#!/bin/sh
 n=$(cat round)
 echo "$$ $*" >> calls
+test -d "$CODEX_SQLITE_HOME" || exit 1
+echo "$CODEX_SQLITE_HOME" >> databases
+touch "$CODEX_SQLITE_HOME/state_5.sqlite"
 touch "done-$n"
 exec sleep 60
 """)
@@ -34,13 +37,16 @@ exec sleep 60
         script.chmod(0o700)
     (root / "round").write_text("1\n")
     env = dict(os.environ, PATH=f"{tmp}:{os.environ['PATH']}")
-    proc = subprocess.Popen(["./supervisor", "./model"], cwd=root, env=env)
+    proc = subprocess.Popen(["./supervisor", "./codex"], cwd=root, env=env)
     try:
         for _ in range(150):
-            if (root / "round").read_text().strip() == "4":
+            if (root / "finished").exists():
                 break
             assert proc.poll() is None
             time.sleep(.1)
+        databases = (root / "databases").read_text().splitlines()
+        assert len(set(databases)) == 3
+        assert all(not Path(d).exists() for d in databases)
         calls = (root / "calls").read_text().splitlines()
         assert len(calls) == len({line.split()[0] for line in calls}) == 3, calls
         for index, (role, line) in enumerate(zip(["leader", "implementer", "leader"], calls), 1):
