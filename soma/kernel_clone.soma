@@ -120,11 +120,28 @@ Definition save_stack sp_register original parent process thread flags cow :=
   else finish None.
 Definition restore_saved A (saved : option (PrimInt63.int * string)) (next : clone_action A) :=
   match saved with None => next | Some (address,data) => Clone_poke address data next end.
+(** A fixed-address image can span hundreds of MiB. Capture it in bounded
+    pieces so neither guest translation nor restoration needs a second
+    image-sized buffer. The depth bound covers every unsigned 63-bit span. *)
+Definition snapshot_chunk := 262144%uint63.
+Fixpoint capture_window {A} (depth : nat) address length
+    (finish : (clone_action A -> clone_action A) -> clone_action A) : clone_action A :=
+  let leaf := fun _ : unit => Clone_peek address length (fun data =>
+    finish (fun next => Clone_poke address data next)) in
+  match depth with
+  | O => leaf tt
+  | S rest => if le length snapshot_chunk then leaf tt else
+      let half := PrimInt63.lsr length one in
+      capture_window rest address half (fun left =>
+        capture_window rest (add address half) (sub length half) (fun right =>
+          finish (fun next => left (right next))))
+  end.
 Definition save_fork_stack sp_register original parent process thread flags window tid :=
   let finish image := capture_stack sp_register original parent _ (fun stack =>
     let launch saved_tid := wait_with_restore process thread flags
       (match image, stack, saved_tid with None, None, None => false | _, _, _ => true end)
-      (fun result => restore_saved _ stack (restore_saved _ image (restore_saved _ saved_tid result))) in
+      (fun result => let next := restore_saved _ saved_tid result in
+        restore_saved _ stack (match image with None => next | Some restore => restore next end)) in
     match tid with
     | None => launch None
     | Some address => Clone_peek address 4%uint63 (fun data =>
@@ -132,7 +149,7 @@ Definition save_fork_stack sp_register original parent process thread flags wind
     end) in
   match window with
   | None => finish None
-  | Some (low,high) => Clone_peek low (sub high low) (fun data => finish (Some (low,data)))
+  | Some (low,high) => capture_window 63 low (sub high low) (fun restore => finish (Some restore))
   end.
 Definition select_cow sp_register original parent process thread flags ctid :=
   Clone_cow_state parent (fun view =>

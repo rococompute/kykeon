@@ -181,6 +181,30 @@ let reference_contracts()=
  assert_contract "thread path returns without process, descriptors, altstack or waiter"(before=`Return 100&&not(has "process.new" events)&&not(has "fd.copy" events)&&not(has "altstack" events)&&not(has "wait.create" events));
  let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13} `Original in
  assert_contract "delayed result reads PID after release"(before=`Sleep&&after=`Return 133&&has "poke" events)
+let window_snapshot_contract () =
+  let size = 3 * C.snapshot_chunk + 17 in
+  let memory = Bytes.init size (fun i -> Char.chr ((i lxor (i lsr 9)) land 255)) in
+  let original = Bytes.copy memory in
+  let restore = ref None in
+  let guest = {effects with
+    peek = (fun address length ->
+      assert (length > 0 && length <= C.snapshot_chunk);
+      Bytes.sub_string memory address length);
+    poke = (fun address data -> Bytes.blit_string data 0 memory address (String.length data))} in
+  let capture () =
+    let request = C.capture_window 63 0 size (fun write_back ->
+      restore := Some write_back; C.Clone_done ()) in
+    ignore (Lwt_main.run (C.perform guest request));
+    Option.get !restore in
+  let outer = capture () in
+  Bytes.fill memory 0 size 'x';
+  let inner = capture () in
+  Bytes.fill memory 0 size 'y';
+  ignore (Lwt_main.run (C.perform guest (inner (C.Clone_done ()))));
+  assert_contract "nested child restores every parent byte" (Bytes.for_all ((=) 'x') memory);
+  ignore (Lwt_main.run (C.perform guest (outer (C.Clone_done ()))));
+  assert_contract "outer child restores the unaligned complete window" (Bytes.equal original memory)
+
 let private_window_contract () =
  (* A remapped parent forks copy-on-write: no stack or window snapshot, no
     wait; the child owns a copy of the window (see kernel_high_init_test). *)
@@ -202,6 +226,7 @@ let private_window_contract () =
     && List.exists (fun (name,args,_,_) ->
       name="write-child32" && args=[100;base.ctid;100]) events)
 let ()=
+ window_snapshot_contract ();
  private_window_contract ();
  reference_contracts();
  for bits=0 to 255 do
