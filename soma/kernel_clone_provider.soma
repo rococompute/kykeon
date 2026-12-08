@@ -9,11 +9,18 @@ Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
     blocks after comparing their bytes; a weak slot cannot keep a retired
     snapshot alive. A collision merely replaces the slot. *)
 Definition snapshot_reader (read : PrimInt63.int -> PrimInt63.int -> String.string) :=
+  collect <- raw snapshot_collect ;;
   create <- raw snapshot_cache_create ;; get <- raw snapshot_cache_get ;;
   set <- raw snapshot_cache_set ;; hash <- raw snapshot_hash ;; equal <- raw snapshot_equal ;;
   cache <- Native.Invoke (fun _ => create 16384%uint63) Native.Return ;;
   Native.New_callback2 (fun _ address length =>
-    data <- Native.Invoke (fun _ => read address length) Native.Return ;;
+    (* A freestanding heap can run out of allocation space before the next
+       major collection reclaims discarded copies. This read has no side
+       effects and can be retried once after collecting. *)
+    let copy := Native.Invoke (fun _ => read address length) Native.Return in
+    data <- Native.Protect copy (fun error =>
+      exhausted <- Native.Call_callback snapshot_out_of_memory error ;;
+      if exhausted then Native.Invoke collect (fun _ => copy) else Native.Throw error) ;;
     if PrimInt63.ltb length 4096%uint63 then Native.Return data else
     let slot := PrimInt63.land (hash data) 16383%uint63 in
     let replace := fun _ : unit =>

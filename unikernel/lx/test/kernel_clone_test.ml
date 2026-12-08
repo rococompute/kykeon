@@ -198,6 +198,24 @@ let snapshot_sharing_contract () =
   assert_contract "cache releases retired snapshots" (not (Weak.check weak 0));
   ignore (Sys.opaque_identity read)
 
+let snapshot_allocation_contract () =
+  let attempts = ref 0 in
+  let read_with error times =
+    attempts := 0;
+    let read _ _ =
+      incr attempts;
+      if !attempts <= times then raise error else "saved" in
+    Kernel_clone_provider.snapshot_reader read () in
+  let recover = read_with Out_of_memory 1 in
+  assert_contract "snapshot read recovers after one allocation failure"
+    (recover 0 5 = "saved" && !attempts = 2);
+  let exhausted = read_with Out_of_memory 2 in
+  assert_contract "persistent allocation failure stops after one retry"
+    (try ignore (exhausted 0 5); false with Out_of_memory -> !attempts = 2);
+  let invalid = read_with Not_found 1 in
+  assert_contract "unrelated guest faults propagate immediately"
+    (try ignore (invalid 0 5); false with Not_found -> !attempts = 1)
+
 let snapshot_collision_contract () =
   let seen = Stdlib.Hashtbl.create 256 in
   let block tag =
@@ -263,6 +281,7 @@ let private_window_contract () =
 let ()=
  snapshot_sharing_contract ();
  snapshot_collision_contract ();
+ snapshot_allocation_contract ();
  window_snapshot_contract ();
  private_window_contract ();
  reference_contracts();
