@@ -241,3 +241,18 @@ let () =
   init_pid := 122;
   assert (effects.init_pid () = 122 && effects.translate 5 = 14);
   Printf.printf "PASS: actual lifecycle fields borrow live process, wait queue, fd and signal storage.\n"
+
+(* An indefinitely blocked futex must release its wait when its process exits.
+   Otherwise the next owner of the address can wake the dead thread instead. *)
+let () =
+  let process = make_proc 8 0 None in
+  let thread = make_thread process 12 true 0 0 [] false in
+  let interruptions = ref 0 in
+  thread.interrupt <- Some (fun () ->
+    assert (not thread.alive);
+    incr interruptions);
+  process.process_state <- P.with_threads process.process_state [thread];
+  A.perform effects (L.thread_exit (==) thread (L.Lifecycle_done ()));
+  A.perform effects (L.thread_exit (==) thread (L.Lifecycle_done ()));
+  assert (!interruptions = 1);
+  assert (process.process_state.P.proc_threads = [])

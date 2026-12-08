@@ -111,6 +111,11 @@ Definition thread_exit {A} (same : T -> T -> bool) thread (continue : lifecycle_
       let finish := Lifecycle_thread thread (fun view =>
         let owner := lifecycle_owner view in Lifecycle_threads owner (fun threads =>
           Lifecycle_set_threads owner (filter (fun candidate => negb (same candidate thread)) threads) continue)) in
+      (* Release the syscall wait before the thread's addresses can be reused.
+         A pending futex would otherwise consume a later thread's wake. *)
+      let finish := match lifecycle_interrupt view with
+                    | Some callback => Lifecycle_interrupt callback finish
+                    | None => finish end in
       if eq (lifecycle_clear_tid view) zero then finish else
         Lifecycle_write32 (lifecycle_clear_tid view) zero (Lifecycle_thread thread (fun view =>
           futex_wake (lifecycle_clear_tid view) signed_max (fun _ => finish))))) else continue).
