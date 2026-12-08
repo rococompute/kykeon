@@ -127,7 +127,8 @@ scripts/agent.sh sh --browser --stdin-null -- -c 'browser'
 
 The command prints a browser-level CDP WebSocket URI. Open it from a CDP
 client inside the same agent. Chromium boots on the first call. Repeated
-or concurrent calls return the same URI and preserve tabs. The launcher
+or concurrent calls return the same URI and preserve tabs while Chromium is running.
+If Chromium exits, the next call provisions a fresh browser with a new URI. The launcher
 stops the browser VM when the agent exits. A new agent run gets a fresh
 browser. Browser networking permits replies to the owning guest and disables
 DNS. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits

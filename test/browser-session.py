@@ -85,6 +85,15 @@ exec sleep 60
             self.assertEqual(calls.read_text().splitlines(), ['boot'])
             with self.assertRaisesRegex(RuntimeError, 'different guest'):
                 browser.allocate('192.168.105.9', 9090)
+            browser.child.terminate()
+            browser.child.wait(8)
+            with self.assertRaisesRegex(RuntimeError, 'different guest'):
+                browser.allocate('192.168.105.9', 9090)
+            launcher.write_text(launcher.read_text().replace('/browser/abc', '/browser/def'))
+            with ThreadPoolExecutor(4) as pool:
+                replacements = list(pool.map(lambda _: browser.allocate('192.168.105.8', 9090), range(4)))
+            self.assertEqual(replacements, ['ws://192.168.105.7:9090/devtools/browser/def'] * 4)
+            self.assertEqual(calls.read_text().splitlines(), ['boot', 'boot'])
             browser.close()
             self.assertIsNotNone(browser.child.poll())
             with self.assertRaisesRegex(RuntimeError, 'stopping'):

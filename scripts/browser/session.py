@@ -127,24 +127,24 @@ class Browser:
         self.owner = None
         self.uri = None
         self.closed = False
-        self.failure = None
+        self.console = None
 
     def allocate(self, peer, port):
         with self.lock:
             if self.closed:
                 raise RuntimeError('agent is stopping')
-            if self.failure:
-                raise RuntimeError(self.failure)
             if ipaddress.IPv4Address(peer) not in self.network:
                 raise RuntimeError('agent address is outside the configured subnet')
+            if self.owner is not None and peer != self.owner:
+                raise RuntimeError('browser belongs to a different guest')
             if self.child is not None:
-                if peer != self.owner:
-                    raise RuntimeError('browser belongs to a different guest')
-                if self.child.poll() is not None:
-                    raise RuntimeError('the browser for this run has exited')
-                if self.uri is None:
-                    raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
-                return self.uri
+                if self.child.poll() is None:
+                    if self.uri is None:
+                        raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
+                    return self.uri
+                self.child.stdin.close()
+                self.console.join()
+                self.child = self.viewer = self.uri = None
             env = dict(os.environ, KYKEON=str(HERE), KYKEON_VMNET_PEER=peer, KYKEON_CDP_PORT=str(port))
             env.pop("AGORA_PLACEMENT_FILE", None)  # a browser has its own lifetime and placement
             log_file = None
@@ -198,7 +198,8 @@ class Browser:
                 if viewer:
                     viewer.close()
 
-            threading.Thread(target=read_console, daemon=True).start()
+            self.console = threading.Thread(target=read_console, daemon=True)
+            self.console.start()
             if ready.wait(35):
                 if self.uri:
                     return self.uri
@@ -210,9 +211,9 @@ class Browser:
             print('browser startup:', *list(log), sep='\n', file=sys.stderr)
             child.stdin.close()
             child.wait()
-            self.child = None
-            self.failure = 'Chromium did not publish a CDP endpoint on the agent subnet; check the browser image and launcher log'
-            raise RuntimeError(self.failure)
+            self.console.join()
+            self.child = self.viewer = self.uri = None
+            raise RuntimeError('Chromium did not publish a CDP endpoint on the agent subnet; check the browser image and launcher log')
 
     def close(self):
         with self.lock:
