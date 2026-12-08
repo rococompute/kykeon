@@ -1,5 +1,6 @@
 """A loopback-only, latest-frame MJPEG feed for one Agora browser."""
 import base64
+import fcntl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 
@@ -19,7 +20,23 @@ class Viewer:
                 pass
 
             def do_GET(self):
-                if self.path != path or self.headers.get('Host') != self.server.server_name_port:
+                if self.headers.get('Host') != self.server.server_name_port:
+                    self.send_error(404)
+                    return
+                if self.path.partition('?')[0] == path + '/frame.jpg':
+                    with viewer.condition:
+                        frame = viewer.frame
+                    if frame is None:
+                        self.send_error(503)
+                        return
+                    self.send_response(200)
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Type', 'image/jpeg')
+                    self.send_header('Content-Length', str(len(frame)))
+                    self.end_headers()
+                    self.wfile.write(frame)
+                    return
+                if self.path != path:
                     self.send_error(404)
                     return
                 self.send_response(200)
@@ -55,7 +72,26 @@ class Viewer:
 <meta name=referrer content=no-referrer>
 <style>html,body{{margin:0;height:100%;background:#151515;color:white;font:16px system-ui}}
 body{{display:grid;place-items:center}}img{{max-width:100%;max-height:100vh}}</style>
-<img src="{source}" alt="Waiting for the participant’s browser">""")
+<span id="display">Waiting for the participant’s browser</span>
+<script>
+function refresh() {{
+  const image = new Image();
+  image.onload = () => {{
+    document.getElementById('display').replaceChildren(image);
+    setTimeout(refresh, 250);
+  }};
+  image.onerror = () => setTimeout(refresh, 750);
+  image.src = '{source}/frame.jpg?' + Date.now();
+}}
+refresh();
+</script>""")
+        # Publish the lease only after taking the POSIX lock. Process death
+        # releases it even if the launcher never gets to record an exit.
+        lease_path = log.with_suffix('.viewer-lease')
+        pending = log.with_suffix('.lease-tmp')
+        self.lease = pending.open('xb')
+        fcntl.lockf(self.lease, fcntl.LOCK_EX)
+        pending.replace(lease_path)
         staged.replace(self.page)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -83,5 +119,6 @@ body{{display:grid;place-items:center}}img{{max-width:100%;max-height:100vh}}</s
             staged.replace(self.page)
         except FileNotFoundError:
             pass  # The operator can tear down the market while a guest is exiting.
+        self.lease.close()
         self.server.shutdown()
         self.server.server_close()

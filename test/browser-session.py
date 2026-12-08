@@ -40,6 +40,13 @@ class BrowserBudget(unittest.TestCase):
                         self.assertEqual(stream.readline(), f'Content-Length: {len(frame)}\r\n'.encode())
                         self.assertEqual(stream.readline(), b'\r\n')
                         self.assertEqual(stream.read(len(frame) + 2), frame + b'\r\n')
+                still = http.client.HTTPConnection('127.0.0.1', viewer.server.server_port, timeout=2)
+                self.addCleanup(still.close)
+                still.request('GET', '/' + log.stem + '/frame.jpg?1')
+                with still.getresponse() as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.getheader('Content-Type'), 'image/jpeg')
+                    self.assertEqual(response.read(), frame)
             finally:
                 viewer.close()
             self.assertIn('Browser session ended', viewer.page.read_text())
