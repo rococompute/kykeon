@@ -5,6 +5,7 @@
 # by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
 # muse, pi, opencode or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
+#   --inbox-tui       start a fresh interactive CLI for each Pantheon inbox request
 #   --turn-tui        run a native Claude/Codex terminal until its completion hook
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
@@ -71,6 +72,7 @@ pantheon_inbox="" pantheon_token_file=""
 project_rootfs="" loopback=0
 browser=0
 turn_tui=0
+inbox_tui=0
 parse_options() {
   initial_count=$#
   while [ $# -gt 0 ]; do
@@ -98,6 +100,7 @@ parse_options() {
       --loopback) loopback=1 ;;
       --pantheon-inbox) pantheon_inbox=$2; shift ;;
       --pantheon-token-file) pantheon_token_file=$2; shift ;;
+      --inbox-tui) inbox_tui=1 ;;
       --turn-tui) turn_tui=1 ;;
       --stdin-null) stdin_null=--stdin-null ;;
       --) shift; break ;;
@@ -391,6 +394,13 @@ EOF
 esac
 [ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
+if [ "$inbox_tui" = 1 ]; then
+  [ -n "$pantheon_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Pantheon inbox and its own terminal" >&2; exit 2; }
+  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x400000 \
+    "$here/scripts/inbox-tui.c" -o "$stage/inbox-tui"
+  files="$files $stage/inbox-tui=/usr/bin/inbox-tui"
+  cmd="/usr/bin/inbox-tui $cmd"
+fi
 # Disposable native terminals end at the provider's turn-complete hook.
 if [ "$turn_tui" = 1 ]; then
   [ "$logs" != info ] || logs=warning
