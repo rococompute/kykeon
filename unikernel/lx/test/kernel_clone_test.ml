@@ -181,6 +181,23 @@ let reference_contracts()=
  assert_contract "thread path returns without process, descriptors, altstack or waiter"(before=`Return 100&&not(has "process.new" events)&&not(has "fd.copy" events)&&not(has "altstack" events)&&not(has "wait.create" events));
  let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13} `Original in
  assert_contract "delayed result reads PID after release"(before=`Sleep&&after=`Return 133&&has "poke" events)
+let snapshot_sharing_contract () =
+  let source = Bytes.make 4096 'a' in
+  let read = Kernel_clone_provider.snapshot_reader (fun _ size -> Bytes.sub_string source 0 size) () in
+  let weak = Weak.create 1 in
+  let exercise () =
+    let first = read 0 4096 in
+    assert_contract "identical live blocks share storage" (first == read 4096 4096);
+    Bytes.set source 17 'b';
+    let changed = read 4096 4096 in
+    assert_contract "modified blocks keep independent bytes" (first.[17] = 'a' && changed.[17] = 'b');
+    Weak.set weak 0 (Some changed)
+  in
+  exercise ();
+  Gc.full_major ();
+  assert_contract "cache releases retired snapshots" (not (Weak.check weak 0));
+  ignore (Sys.opaque_identity read)
+
 let window_snapshot_contract () =
   let size = 3 * C.snapshot_chunk + 17 in
   let memory = Bytes.init size (fun i -> Char.chr ((i lxor (i lsr 9)) land 255)) in
@@ -226,6 +243,7 @@ let private_window_contract () =
     && List.exists (fun (name,args,_,_) ->
       name="write-child32" && args=[100;base.ctid;100]) events)
 let ()=
+ snapshot_sharing_contract ();
  window_snapshot_contract ();
  private_window_contract ();
  reference_contracts();

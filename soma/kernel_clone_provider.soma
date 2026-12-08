@@ -5,6 +5,24 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
 
+(** Live fork snapshots may cover the same executable window. Share immutable
+    blocks after comparing their bytes; a weak slot cannot keep a retired
+    snapshot alive. A collision merely replaces the slot. *)
+Definition snapshot_reader (read : PrimInt63.int -> PrimInt63.int -> String.string) :=
+  create <- raw snapshot_cache_create ;; get <- raw snapshot_cache_get ;;
+  set <- raw snapshot_cache_set ;; hash <- raw snapshot_hash ;; equal <- raw snapshot_equal ;;
+  cache <- Native.Invoke (fun _ => create 16384%uint63) Native.Return ;;
+  Native.New_callback2 (fun _ address length =>
+    data <- Native.Invoke (fun _ => read address length) Native.Return ;;
+    if PrimInt63.ltb length 4096%uint63 then Native.Return data else
+    let slot := PrimInt63.land (hash data) 16383%uint63 in
+    let replace := fun _ : unit =>
+      Native.Invoke (fun _ => set cache slot (Some data)) (fun _ => Native.Return data) in
+    match get cache slot with
+    | Some saved => if equal saved data then Native.Return saved else replace tt
+    | None => replace tt
+    end).
+
 Definition make :=
   Native.Export (
     read <- raw state_read ;; write <- raw state_write ;; high_read <- raw high_read ;;
@@ -22,6 +40,7 @@ Definition make :=
     inherit_state <- raw inherit_state ;; cow <- raw current_cow ;;
     walk <- raw walk_fds ;; wait <- raw wait ;; spawn <- raw force_spawn ;;
     write32 <- raw write32 ;; scope <- raw scope ;; peek <- raw peek ;; poke <- raw poke ;; build <- raw build ;;
+    read_snapshot <- snapshot_reader peek ;;
     Native.Return (fun copy_context register new_thread spawn_ref new_process copy_descriptor
       make_cow register_get =>
       build owner (fun thread => copy_context (context thread)) register new_thread
@@ -36,7 +55,7 @@ Definition make :=
           high_read range (fun memory => match parent_pages memory with None => false | Some _ => true end)
           (fun g => low (window g)) (fun g => high (window g)))
         make_cow (fun thread => register_get (context thread)) (fun p => maps (read p))
-        peek wait (fun p waiter => write p (with_waiter (read p) (Some waiter)))
+        read_snapshot wait (fun p waiter => write p (with_waiter (read p) (Some waiter)))
         (fun promise => promise) poke)).
 
 Definition main := make.

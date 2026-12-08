@@ -131,7 +131,8 @@ Fixpoint capture_window {A} (depth : nat) address length
   match depth with
   | O => leaf tt
   | S rest => if le length snapshot_chunk then leaf tt else
-      let half := PrimInt63.lsr length one in
+      let blocks := PrimInt63.div (PrimInt63.lsr length one) snapshot_chunk in
+      let half := PrimInt63.mul (word_max one blocks) snapshot_chunk in
       capture_window rest address half (fun left =>
         capture_window rest (add address half) (sub length half) (fun right =>
           finish (fun next => left (right next))))

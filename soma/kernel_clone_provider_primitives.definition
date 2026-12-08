@@ -74,6 +74,12 @@ OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
 OCaml Native External Value scope : option guest_space -> (unit -> unit) -> unit := "Guest.with_space".
 OCaml Native External Value peek : word -> word -> string := "Guest.peek".
 OCaml Native External Value poke : word -> string -> unit := "Guest.poke".
+OCaml Native External Type weak_array (A : Type) := "Weak.t".
+OCaml Native External Value snapshot_cache_create : word -> weak_array string := "Weak.create".
+OCaml Native External Value snapshot_cache_get : weak_array string -> word -> option string := "Weak.get".
+OCaml Native External Value snapshot_cache_set : weak_array string -> word -> option string -> unit := "Weak.set".
+OCaml Native External Value snapshot_hash : string -> word := "Hashtbl.hash".
+OCaml Native External Value snapshot_equal : string -> string -> bool := "String.equal".
 OCaml Native External Value build :
   (thread -> proc) -> (thread -> guest_context) -> (guest_context -> nat -> word -> unit) ->
   (proc -> option word -> guest_context -> thread) -> (thread -> thread -> unit) ->
@@ -81,6 +87,6 @@ OCaml Native External Value build :
   (word -> word -> unit) -> (proc -> word -> word -> unit) -> (thread -> word -> unit) -> (thread -> unit) -> (proc -> proc) ->
   (proc -> proc -> inherited_field -> unit) -> (proc -> proc -> unit) -> (proc -> cow_view) ->
   (proc -> proc -> bool) -> (thread -> nat -> word) -> (proc -> maps) ->
-  (word -> word -> string) -> (unit -> promise unit * waiter) -> (proc -> waiter -> unit) ->
+  (Native.callback word (Native.callback word string)) -> (unit -> promise unit * waiter) -> (proc -> waiter -> unit) ->
   (promise unit -> promise unit) -> (word -> string -> unit) -> clone_ops :=
   "Kernel_clone.build_effects".
