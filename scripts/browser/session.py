@@ -194,6 +194,12 @@ class Browser:
                             except (ValueError, UnicodeError):
                                 pass
                             continue
+                        if line.strip() == 'AGORA_HTTP 403':
+                            telemetry(log_file, 'Page access refused (HTTP 403)')
+                            continue
+                        if line.strip() == 'AGORA_HTTP 429':
+                            telemetry(log_file, 'Page rate limited (HTTP 429)')
+                            continue
                         log.append(line.strip())
                         endpoint = re.fullmatch(r'CDP endpoint: http://([0-9.]+):' + str(port), line.strip())
                         devtools = re.fullmatch(r'DevTools listening on ws://127\.0\.0\.1:' + str(port)

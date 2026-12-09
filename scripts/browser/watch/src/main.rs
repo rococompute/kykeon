@@ -1,4 +1,4 @@
-// Runs alongside Chromium inside its VM and emits only the visible page's pixels.
+// Runs alongside Chromium inside its VM and emits the visible page's pixels and access-denial status codes.
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -66,11 +66,32 @@ fn subscribe(url: &str, port: u16) -> Result<WebSocket<TcpStream>> {
         })
         .to_string(),
     ))?;
+    ws.send(Message::text(
+        json!({"id": 3, "method": "Page.getFrameTree"}).to_string(),
+    ))?;
+    ws.send(Message::text(
+        json!({"id": 4, "method": "Network.enable"}).to_string(),
+    ))?;
     ws.get_mut().set_nonblocking(true)?;
     Ok(ws)
 }
 
-fn receive_frame(ws: &mut WebSocket<TcpStream>) -> Result<()> {
+fn denied_navigation(event: &Value, main_frame: Option<&str>) -> Option<u16> {
+    let params = &event["params"];
+    if event["method"] != "Network.responseReceived"
+        || params["type"] != "Document"
+        || params["frameId"].as_str()? != main_frame?
+    {
+        return None;
+    }
+    match params["response"]["status"].as_f64()? {
+        403.0 => Some(403),
+        429.0 => Some(429),
+        _ => None,
+    }
+}
+
+fn receive_frame(ws: &mut WebSocket<TcpStream>, main_frame: &mut Option<String>) -> Result<()> {
     loop {
         let message = match ws.read() {
             Err(tungstenite::Error::Io(err)) if err.kind() == ErrorKind::WouldBlock => {
@@ -80,7 +101,15 @@ fn receive_frame(ws: &mut WebSocket<TcpStream>) -> Result<()> {
         };
         if let Message::Text(text) = message {
             let event: Value = serde_json::from_str(&text)?;
-            if event.get("error").is_some() {
+            if event["id"] == 3 {
+                *main_frame = event["result"]["frameTree"]["frame"]["id"]
+                    .as_str()
+                    .map(str::to_owned);
+            }
+            if let Some(status) = denied_navigation(&event, main_frame.as_deref()) {
+                println!("AGORA_HTTP {status}");
+            }
+            if event.get("error").is_some() && (event["id"] == 1 || event["id"] == 2) {
                 return Err("DevTools screencast error".into());
             }
             if event["method"] == "Page.screencastFrame" {
@@ -116,17 +145,39 @@ fn main() -> Result<()> {
         }
         if Instant::now() >= discover {
             if let Ok(url) = front_page(port) {
-                if current.as_ref().map(|(u, _)| u) != Some(&url) {
-                    current = subscribe(&url, port).ok().map(|ws| (url, ws));
+                if current.as_ref().map(|(u, _, _)| u) != Some(&url) {
+                    current = subscribe(&url, port).ok().map(|ws| (url, ws, None));
                 }
             }
             discover = Instant::now() + Duration::from_secs(1);
         }
-        if let Some((_, ws)) = &mut current {
-            if receive_frame(ws).is_err() {
+        if let Some((_, ws, main_frame)) = &mut current {
+            if receive_frame(ws, main_frame).is_err() {
                 current = None;
             }
         }
         sleep(Duration::from_millis(350));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_only_access_denials_for_the_observed_main_document() {
+        for (frame, resource_type, status, expected) in [
+            ("main", "Document", 403, Some(403)),
+            ("main", "Document", 429, Some(429)),
+            ("main", "Document", 200, None),
+            ("iframe", "Document", 403, None),
+            ("main", "Image", 429, None),
+        ] {
+            let event = json!({"method": "Network.responseReceived", "params": {
+                "type": resource_type, "frameId": frame, "response": {"status": status}
+            }});
+            assert_eq!(denied_navigation(&event, Some("main")), expected);
+            assert_eq!(denied_navigation(&event, None), None);
+        }
     }
 }
