@@ -1,11 +1,11 @@
 // Runs alongside Chromium inside its VM and emits only the visible page's pixels.
 use serde_json::{json, Value};
 use std::error::Error;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::process::Command;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -58,23 +58,46 @@ fn front_page(port: u16) -> Result<String> {
         .to_owned())
 }
 
-fn capture(ws: &mut WebSocket<TcpStream>) -> Result<()> {
+fn subscribe(url: &str, port: u16) -> Result<WebSocket<TcpStream>> {
+    let (mut ws, _) = tungstenite::client(url, socket(port)?)?;
     ws.send(Message::text(
-        json!({"id":1,"method":"Page.captureScreenshot",
-        "params":{"format":"jpeg","quality":65}})
+        json!({
+            "id": 1, "method": "Page.startScreencast", "params": {"format": "jpeg", "quality": 65}
+        })
         .to_string(),
     ))?;
+    ws.get_mut().set_nonblocking(true)?;
+    Ok(ws)
+}
+
+fn receive_frame(ws: &mut WebSocket<TcpStream>) -> Result<()> {
     loop {
-        if let Message::Text(text) = ws.read()? {
-            let reply: Value = serde_json::from_str(&text)?;
-            if reply["id"] != 1 {
-                continue;
+        let message = match ws.read() {
+            Err(tungstenite::Error::Io(err)) if err.kind() == ErrorKind::WouldBlock => {
+                return Ok(())
             }
-            let frame = reply["result"]["data"].as_str().ok_or("capture failed")?;
-            if frame.len() <= 2 * 1024 * 1024 {
-                println!("AGORA_FRAME {frame}");
+            result => result?,
+        };
+        if let Message::Text(text) = message {
+            let event: Value = serde_json::from_str(&text)?;
+            if event.get("error").is_some() {
+                return Err("DevTools screencast error".into());
             }
-            return Ok(());
+            if event["method"] == "Page.screencastFrame" {
+                let params = &event["params"];
+                let frame = params["data"].as_str().ok_or("missing frame")?;
+                if frame.len() <= 2 * 1024 * 1024 {
+                    println!("AGORA_FRAME {frame}");
+                }
+                ws.send(Message::text(
+                    json!({
+                        "id": 2, "method": "Page.screencastFrameAck",
+                        "params": {"sessionId": params["sessionId"]}
+                    })
+                    .to_string(),
+                ))?;
+                return Ok(());
+            }
         }
     }
 }
@@ -86,21 +109,22 @@ fn main() -> Result<()> {
         .args(args)
         .spawn()?;
     let mut current = None;
+    let mut discover = Instant::now();
     loop {
         if let Some(status) = chrome.try_wait()? {
             std::process::exit(status.code().unwrap_or(1));
         }
-        if let Ok(url) = front_page(port) {
-            if current.as_ref().map(|(u, _)| u) != Some(&url) {
-                current = socket(port)
-                    .and_then(|s| Ok(tungstenite::client(url.as_str(), s)?.0))
-                    .ok()
-                    .map(|ws| (url, ws));
-            }
-            if let Some((_, ws)) = &mut current {
-                if capture(ws).is_err() {
-                    current = None;
+        if Instant::now() >= discover {
+            if let Ok(url) = front_page(port) {
+                if current.as_ref().map(|(u, _)| u) != Some(&url) {
+                    current = subscribe(&url, port).ok().map(|ws| (url, ws));
                 }
+            }
+            discover = Instant::now() + Duration::from_secs(1);
+        }
+        if let Some((_, ws)) = &mut current {
+            if receive_frame(ws).is_err() {
+                current = None;
             }
         }
         sleep(Duration::from_millis(350));
