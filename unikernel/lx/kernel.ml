@@ -17332,6 +17332,9 @@ let (syscall_routes, syscall) =
     type flow1 =
       Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.flow
 
+    type t =
+      Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.t
+
     type 'f socket_view = 'f Kernel_network.socket_view
 
     val make_socket : (sock, okind) Soma_effect.callback
@@ -17557,6 +17560,23 @@ let (syscall_routes, syscall) =
       (unit, route_type -> (Uint63.t -> (int -> Uint63.t) -> Uint63.t -> kind) ->
       Uint63.t -> Uint63.t -> thread -> Uint63.t -> Uint63.t
       Soma_handles.promise) Soma_effect.callback
+
+    type udp_effects = Kernel_transport.effects
+
+    val udp_stack : (unit, t option Soma_handles.reference) Soma_effect.callback
+
+    val udp_transport :
+      (unit, sock -> t option -> udp_effects) Soma_effect.callback
+
+    type 'a udp_action = 'a Kernel_transport.transport_action
+
+    val udp_done : (unit, unit udp_action) Soma_effect.callback
+
+    val udp_listener :
+      (Uint63.t * unit udp_action, unit udp_action) Soma_effect.callback
+
+    val udp_perform :
+      (unit, udp_effects -> unit udp_action -> unit) Soma_effect.callback
 
     val loopback_equal : (unit, sock -> sock -> bool) Soma_effect.callback
 
@@ -18411,6 +18431,10 @@ let (syscall_routes, syscall) =
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617070696e675f636f6e666967 : (unit) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc -> (Vfs.node) Kernel_mapping.effects) =
         fun a0 -> mapping_effects
 
+      (* native kernel_routing_root_primitives.udp_stack *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f737461636b : (unit) -> (Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.t option Soma_handles.reference) =
+        fun a0 -> Net.stack
+
       (* native kernel_routing_root_primitives.maps *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6d617073 : (unit) -> ((Uint63.t, (Uint63.t * Uint63.t * Uint63.t) list) Soma_effect.table) =
         fun a0 -> shared_maps
@@ -18446,6 +18470,10 @@ let (syscall_routes, syscall) =
       (* native kernel_routing_root_primitives.file_config *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f636f6e666967 : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_nat.nat -> string) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float) Kernel_filesystem.NativeBindings.effects) =
         fun a0 -> filesystem_configure
+
+      (* native kernel_routing_root_primitives.udp_done *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f646f6e65 : (unit) -> ((unit) Kernel_transport.transport_action) =
+        fun a0 -> Kernel_transport.Transport_done a0
 
       (* native kernel_routing_root_primitives.loopback_generation *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6c6f6f706261636b5f67656e65726174696f6e : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> Uint63.t) =
@@ -18527,6 +18555,10 @@ let (syscall_routes, syscall) =
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6c6f6f706261636b5f73746f72616765 : (unit) -> (Uint63.t -> (Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.flow) Kernel_network.socket_view -> Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock) =
         fun a0 -> Kernel_network_storage.socket
 
+      (* native kernel_routing_root_primitives.udp_listener *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f6c697374656e6572 : ((Uint63.t) * ((unit) Kernel_transport.transport_action)) -> ((unit) Kernel_transport.transport_action) =
+        fun (a0, a1) -> Kernel_transport.Transport_listen (a0, a1)
+
       (* native kernel_routing_root_primitives.tracing *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_74726163696e67 : (unit) -> (bool Soma_handles.reference) =
         fun a0 -> trace
@@ -18559,9 +18591,17 @@ let (syscall_routes, syscall) =
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6c6f6f706261636b5f726561645f61646472657373 : (unit) -> (Uint63.t -> (string * Uint63.t) option) =
         fun a0 -> read_sockaddr
 
+      (* native kernel_routing_root_primitives.udp_perform *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f706572666f726d : (unit) -> (Kernel_transport.effects -> (unit) Kernel_transport.transport_action -> unit) =
+        fun a0 -> Kernel_transport.perform
+
       (* native kernel_routing_root_primitives.signal_config *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7369676e616c5f636f6e666967 : (unit) -> ((Soma_nat.nat -> Uint63.t) -> (Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, unit -> unit) Kernel_signal_calls.effects) =
         fun a0 -> signal_call_effects
+
+      (* native kernel_routing_root_primitives.udp_transport *)
+      let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f7472616e73706f7274 : (unit) -> (Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.sock -> Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.t option -> Kernel_transport.effects) =
+        fun a0 -> transport_effects
 
       (* native kernel_routing_root_primitives.file_perform *)
       let soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_66696c655f706572666f726d : (unit) -> ((Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.proc, Soma_algebraic_6e3fdc22a431df248e9885b6bb438174b0c44d811f63ce0ad28200187a9210eb.thread, Vfs.node, Soma_algebraic_fc32c35380214c3f78f7b4fe3a3e321f7de42a60f7cf3d9b682684a0d2af371e.obj, (string, Vfs.node) Soma_effect.table, Tty.t, float, string) Kernel_filesystem.filesystem_action -> string) =
@@ -20676,6 +20716,9 @@ let (syscall_routes, syscall) =
     type flow1 =
       Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.flow
 
+    type t =
+      Soma_algebraic_87999d82b553a903a47cc06ad08bbea7c3f58491a24443649ec6469e50dbbc1c.t
+
     type 'f socket_view = 'f Kernel_network.socket_view
 
     (** val make_socket : (sock, okind) Soma_effect.callback **)
@@ -20977,6 +21020,34 @@ let (syscall_routes, syscall) =
         Soma_handles.promise) Soma_effect.callback **)
 
     let dispatch = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_6469737061746368
+
+    type udp_effects = Kernel_transport.effects
+
+    (** val udp_stack :
+        (unit, t option Soma_handles.reference) Soma_effect.callback **)
+
+    let udp_stack = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f737461636b
+
+    (** val udp_transport :
+        (unit, sock -> t option -> udp_effects) Soma_effect.callback **)
+
+    let udp_transport = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f7472616e73706f7274
+
+    type 'a udp_action = 'a Kernel_transport.transport_action
+
+    (** val udp_done : (unit, unit udp_action) Soma_effect.callback **)
+
+    let udp_done = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f646f6e65
+
+    (** val udp_listener :
+        (Uint63.t * unit udp_action, unit udp_action) Soma_effect.callback **)
+
+    let udp_listener = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f6c697374656e6572
+
+    (** val udp_perform :
+        (unit, udp_effects -> unit udp_action -> unit) Soma_effect.callback **)
+
+    let udp_perform = Kernel_routing_root_bindings.soma_native_6b65726e656c5f726f7574696e675f726f6f745f7072696d697469766573_7564705f706572666f726d
 
     (** val loopback_equal : (unit, sock -> sock -> bool) Soma_effect.callback **)
 
@@ -21574,6 +21645,9 @@ let (syscall_routes, syscall) =
         let owner = (Obj.magic loopback_owner) (Obj.magic ()) in
         let object0 = (Obj.magic loopback_object) (Obj.magic ()) in
         let kind0 = (Obj.magic loopback_kind) (Obj.magic ()) in
+        let udp_stack0 = (Obj.magic udp_stack) (Obj.magic ()) in
+        let transport = (Obj.magic udp_transport) (Obj.magic ()) in
+        let perform_udp = (Obj.magic udp_perform) (Obj.magic ()) in
         let domain = (Obj.magic loopback_domain) (Obj.magic ()) in
         let typ = (Obj.magic loopback_type) (Obj.magic ()) in
         let active = (Obj.magic loopback_flow) (Obj.magic ()) in
@@ -22223,80 +22297,97 @@ let (syscall_routes, syscall) =
                       | None -> Soma_effect.return (Obj.magic None)) ()) in
                     ((match Obj.magic found with
                       | Some sock0 ->
-                        if (&&) (eq (Obj.magic domain sock0) (Uint63.of_int (2)))
-                             (eq (Obj.magic typ sock0) (Uint63.of_int (1)))
-                        then if eq (Obj.magic number) (Uint63.of_int (200))
-                             then (match Obj.magic active sock0 with
-                                   | Some _ ->
-                                     Soma_effect.promise_return
-                                       (Obj.magic syscall_error
-                                         (Uint63.of_int (22)))
-                                   | None ->
-                                     let pointer = arg 1 in
-                                     if eq pointer (Uint63.of_int (0))
-                                     then Soma_effect.promise_return
+                        if (&&) (eq (Obj.magic number) (Uint63.of_int (200)))
+                             (eq (Obj.magic typ sock0) (Uint63.of_int (2)))
+                        then let native_before = next () in fun () -> let result0 = native_before () in 
+                               ((Soma_effect.promise_bind ((fun _ ->
+                                 Obj.magic result0), (fun status ->
+                                 let port = Obj.magic local_port sock0 in
+                                 ((if (&&)
+                                        (eq (Obj.magic status)
+                                          (Uint63.of_int (0)))
+                                        (negb (eq port (Uint63.of_int (0))))
+                                   then let native_before = Soma_effect.read_reference
+                                          (Obj.magic udp_stack0) in fun () -> let network0 = native_before () in 
+                                          ((match Obj.magic network0 with
+                                            | Some _ ->
+                                              fun () -> let done_udp = (Obj.magic
+                                                                        udp_done)
+                                                (Obj.magic ()) in
+                                                let plan = (Obj.magic
+                                                             udp_listener)
+                                                (Obj.magic (port, done_udp)) in
+                                                let _ = ((Soma_effect.invoke
+                                                          ((fun _ ->
+                                                          Obj.magic perform_udp
+                                                            (Obj.magic transport
+                                                              sock0 network0)
+                                                            plan),
+                                                          (fun x ->
+                                                          Soma_effect.return x)))
+                                                          ()) in
+                                                ((Soma_effect.promise_return
+                                                  status) ())
+                                            | None ->
+                                              Soma_effect.promise_return status)
+                                            ())
+                                   else Soma_effect.promise_return status) ()))))
+                                 ())
+                        else if (&&)
+                                  (eq (Obj.magic domain sock0)
+                                    (Uint63.of_int (2)))
+                                  (eq (Obj.magic typ sock0) (Uint63.of_int (1)))
+                             then if eq (Obj.magic number) (Uint63.of_int (200))
+                                  then (match Obj.magic active sock0 with
+                                        | Some _ ->
+                                          Soma_effect.promise_return
                                             (Obj.magic syscall_error
-                                              (Uint63.of_int (14)))
-                                     else if ltsb (arg 2) (Uint63.of_int (16))
+                                              (Uint63.of_int (22)))
+                                        | None ->
+                                          let pointer = arg 1 in
+                                          if eq pointer (Uint63.of_int (0))
                                           then Soma_effect.promise_return
                                                  (Obj.magic syscall_error
-                                                   (Uint63.of_int (22)))
-                                          else if negb
-                                                    (eq
-                                                      (land0
-                                                        (Obj.magic read32 pointer)
-                                                        (Uint63.of_int (65535)))
-                                                      (Uint63.of_int (2)))
+                                                   (Uint63.of_int (14)))
+                                          else if ltsb (arg 2)
+                                                    (Uint63.of_int (16))
                                                then Soma_effect.promise_return
                                                       (Obj.magic syscall_error
-                                                        (Uint63.of_int (97)))
-                                               else let native_before = Soma_effect.invoke
-                                                      ((fun _ ->
-                                                      Obj.magic read_address
-                                                        pointer),
-                                                      (fun x ->
-                                                      Soma_effect.return
-                                                      x)) in fun () -> let address = native_before () in 
-                                                      ((match Obj.magic address with
-                                                        | Some p ->
-                                                          let (ip, port) = p in
-                                                          let native_before = Soma_effect.call_callback
-                                                          ((Obj.magic registry),
-                                                          (Obj.magic
-                                                            (Bind_listener
-                                                            (sock0, ip, port)))) in fun () -> let reply = native_before () in let x = 
-                                                          Obj.magic reply in
-                                                          ((if
-                                                              Gradual_rt.is_exc_value
-                                                                x
-                                                            then
-                                                              Obj.magic
-                                                                Gradual_rt.propagate
-                                                                (Gradual_rt.branded_ind
-                                                                  "Soma.Native.program#program"
-                                                                  __soma_brand_program
-                                                                  "17c4084fe180f126ec0da1b440d87da5a588abb01a7e197b0181882149f8e080"
-                                                                  false
-                                                                  (Gradual_rt.acons
-                                                                    (Gradual_rt.ty_arg
-                                                                      (Gradual_rt.branded_ind
-                                                                        "Soma.Handles.promise"
-                                                                        __soma_brand_promise
-                                                                        "902087d8d0f7f234a5ee5b424b7c6a888f619977005cf6545153d0a4b6e036c3"
-                                                                        false
-                                                                        (Gradual_rt.acons
-                                                                        (Gradual_rt.ty_arg
-                                                                        (Gradual_rt.prim
-                                                                        "int"))
-                                                                        Gradual_rt.anil)))
-                                                                    Gradual_rt.anil))
-                                                                x
-                                                            else
-                                                              match x with
-                                                              | Bind_reply result0 ->
-                                                                (if
+                                                        (Uint63.of_int (22)))
+                                               else if negb
+                                                         (eq
+                                                           (land0
+                                                             (Obj.magic read32
+                                                               pointer)
+                                                             (Uint63.of_int (65535)))
+                                                           (Uint63.of_int (2)))
+                                                    then Soma_effect.promise_return
+                                                           (Obj.magic
+                                                             syscall_error
+                                                             (Uint63.of_int (97)))
+                                                    else let native_before = Soma_effect.invoke
+                                                           ((fun _ ->
+                                                           Obj.magic read_address
+                                                             pointer),
+                                                           (fun x ->
+                                                           Soma_effect.return
+                                                           x)) in fun () -> let address = native_before () in 
+                                                           ((match Obj.magic
+                                                                     address with
+                                                             | Some p ->
+                                                               let (ip, port) = p
+                                                               in
+                                                               let native_before = Soma_effect.call_callback
+                                                               ((Obj.magic
+                                                                  registry),
+                                                               (Obj.magic
+                                                                 (Bind_listener
+                                                                 (sock0, ip,
+                                                                 port)))) in fun () -> let reply = native_before () in let x = 
+                                                               Obj.magic reply in
+                                                               ((if
                                                                    Gradual_rt.is_exc_value
-                                                                     result0
+                                                                     x
                                                                  then
                                                                    Obj.magic
                                                                      Gradual_rt.propagate
@@ -22318,20 +22409,48 @@ let (syscall_routes, syscall) =
                                                                         "int"))
                                                                         Gradual_rt.anil)))
                                                                         Gradual_rt.anil))
-                                                                     result0
+                                                                     x
                                                                  else
-                                                                   match result0 with
-                                                                   | Bound selected ->
-                                                                     let native_before = Soma_effect.new_callback
-                                                                       (fun _ _ ->
-                                                                       let native_before = 
-                                                                       Obj.magic
+                                                                   match x with
+                                                                   | Bind_reply result0 ->
+                                                                     (if
+                                                                        Gradual_rt.is_exc_value
+                                                                        result0
+                                                                      then
+                                                                        Obj.magic
+                                                                        Gradual_rt.propagate
+                                                                        (Gradual_rt.branded_ind
+                                                                        "Soma.Native.program#program"
+                                                                        __soma_brand_program
+                                                                        "17c4084fe180f126ec0da1b440d87da5a588abb01a7e197b0181882149f8e080"
+                                                                        false
+                                                                        (Gradual_rt.acons
+                                                                        (Gradual_rt.ty_arg
+                                                                        (Gradual_rt.branded_ind
+                                                                        "Soma.Handles.promise"
+                                                                        __soma_brand_promise
+                                                                        "902087d8d0f7f234a5ee5b424b7c6a888f619977005cf6545153d0a4b6e036c3"
+                                                                        false
+                                                                        (Gradual_rt.acons
+                                                                        (Gradual_rt.ty_arg
+                                                                        (Gradual_rt.prim
+                                                                        "int"))
+                                                                        Gradual_rt.anil)))
+                                                                        Gradual_rt.anil))
+                                                                        result0
+                                                                      else
+                                                                        match result0 with
+                                                                        | Bound selected ->
+                                                                        let native_before = Soma_effect.new_callback
+                                                                        (fun _ _ ->
+                                                                        let native_before = 
+                                                                        Obj.magic
                                                                         release
                                                                         sock0 in fun () -> let _ = native_before () in 
-                                                                       ((Soma_effect.promise_return
+                                                                        ((Soma_effect.promise_return
                                                                         (Obj.magic
                                                                         ())) ())) in fun () -> let on_close = native_before () in let on_read = 
-                                                                       ((Soma_effect.new_callback
+                                                                        ((Soma_effect.new_callback
                                                                         (fun _ _ ->
                                                                         fun () -> let eof = 
                                                                         (Obj.magic
@@ -22341,28 +22460,28 @@ let (syscall_routes, syscall) =
                                                                         ((Soma_effect.promise_return
                                                                         eof) ())))
                                                                         ()) in
-                                                                       let on_write = 
-                                                                       ((Soma_effect.new_callback
+                                                                        let on_write = 
+                                                                        ((Soma_effect.new_callback
                                                                         (fun _ _ ->
                                                                         Soma_effect.promise_return
                                                                         (Obj.magic
                                                                         (Stdlib.Error
                                                                         "listener is not a stream"))))
                                                                         ()) in
-                                                                       let cleanup = 
-                                                                       (Obj.magic
+                                                                        let cleanup = 
+                                                                        (Obj.magic
                                                                         make_flow)
-                                                                       (Obj.magic
+                                                                        (Obj.magic
                                                                         (on_read,
                                                                         (on_write,
                                                                         on_close))) in
-                                                                       let live = 
-                                                                       ((Soma_effect.read_reference
+                                                                        let live = 
+                                                                        ((Soma_effect.read_reference
                                                                         (Obj.magic
                                                                         listeners))
                                                                         ()) in
-                                                                       let _ = 
-                                                                       ((Soma_effect.write_reference
+                                                                        let _ = 
+                                                                        ((Soma_effect.write_reference
                                                                         ((Obj.magic
                                                                         listeners),
                                                                         (Obj.magic
@@ -22373,8 +22492,8 @@ let (syscall_routes, syscall) =
                                                                         (Obj.magic
                                                                         live)))))
                                                                         ()) in
-                                                                       let _ = 
-                                                                       ((Soma_effect.invoke
+                                                                        let _ = 
+                                                                        ((Soma_effect.invoke
                                                                         ((fun _ ->
                                                                         Obj.magic
                                                                         store_port
@@ -22383,8 +22502,8 @@ let (syscall_routes, syscall) =
                                                                         (fun x0 ->
                                                                         Soma_effect.return
                                                                         x0))) ()) in
-                                                                       let _ = 
-                                                                       ((Soma_effect.invoke
+                                                                        let _ = 
+                                                                        ((Soma_effect.invoke
                                                                         ((fun _ ->
                                                                         Obj.magic
                                                                         store_flow
@@ -22396,115 +22515,125 @@ let (syscall_routes, syscall) =
                                                                         (fun x0 ->
                                                                         Soma_effect.return
                                                                         x0))) ()) in
-                                                                       ((Soma_effect.promise_return
+                                                                        ((Soma_effect.promise_return
                                                                         (Uint63.of_int (0)))
                                                                         ())
+                                                                        | _ ->
+                                                                        Soma_effect.promise_return
+                                                                        (Obj.magic
+                                                                        bind_return
+                                                                        reply))
                                                                    | _ ->
                                                                      Soma_effect.promise_return
                                                                        (Obj.magic
                                                                         bind_return
                                                                         reply))
-                                                              | _ ->
-                                                                Soma_effect.promise_return
-                                                                  (Obj.magic
-                                                                    bind_return
-                                                                    reply))
-                                                            ())
-                                                        | None ->
-                                                          Soma_effect.promise_return
-                                                            (Obj.magic
-                                                              syscall_error
-                                                              (Uint63.of_int (99))))
-                                                        ()))
-                             else if eq (Obj.magic number) (Uint63.of_int (201))
-                                  then let backlog =
-                                         land0 (arg 1)
-                                           (Uint63.of_int (4294967295))
-                                       in
-                                       let limit =
-                                         if ltsb (Uint63.of_int (2147483647))
-                                              backlog
-                                         then 0
-                                         else if ltsb (Uint63.of_int (4096))
-                                                   backlog
-                                              then 4096
-                                              else Obj.magic to_nat backlog
-                                       in
-                                       let native_before = Soma_effect.call_callback
-                                       ((Obj.magic registry),
-                                       (Obj.magic (Listen (sock0, limit)))) in fun () -> let reply = native_before () in 
-                                       ((Soma_effect.promise_return
-                                         (let x = Obj.magic reply in
-                                          if Gradual_rt.is_exc_value x
-                                          then
-                                            Obj.magic Gradual_rt.propagate
-                                              (Gradual_rt.prim "int") x
-                                          else
-                                            match x with
-                                            | Listening -> (Uint63.of_int (0))
-                                            | Connection_denied ->
-                                              Obj.magic syscall_error
-                                                (Uint63.of_int (13))
-                                            | _ ->
-                                              Obj.magic syscall_error
-                                                (Uint63.of_int (22))))
-                                         ())
+                                                                 ())
+                                                             | None ->
+                                                               Soma_effect.promise_return
+                                                                 (Obj.magic
+                                                                   syscall_error
+                                                                   (Uint63.of_int (99))))
+                                                             ()))
                                   else if eq (Obj.magic number)
-                                            (Uint63.of_int (203))
-                                       then let pointer = arg 1 in
-                                            if (||)
-                                                 (eq pointer (Uint63.of_int (0)))
-                                                 (ltsb (arg 2)
-                                                   (Uint63.of_int (16)))
-                                            then next ()
-                                            else let native_before = Soma_effect.invoke
-                                                   ((fun _ ->
-                                                   Obj.magic read_address pointer),
-                                                   (fun x -> Soma_effect.return
-                                                   x)) in fun () -> let destination = native_before () in 
-                                                   ((match Obj.magic destination with
-                                                     | Some p ->
-                                                       let (ip, port) = p in
-                                                       if negb (is_loopback ip)
-                                                       then next ()
-                                                       else if negb
-                                                                 (eq
-                                                                   (land0
-                                                                     (Obj.magic
-                                                                       read32
-                                                                       pointer)
-                                                                     (Uint63.of_int (65535)))
-                                                                   (Uint63.of_int (2)))
-                                                            then Soma_effect.promise_return
-                                                                   (Obj.magic
-                                                                     syscall_error
-                                                                     (Uint63.of_int (97)))
-                                                            else let native_before = Soma_effect.call_callback
-                                                                   ((Obj.magic
-                                                                      registry),
-                                                                   (Obj.magic
-                                                                     (Bound_port
-                                                                     sock0))) in fun () -> let bound = native_before () in let listening = 
-                                                                   (Obj.magic
-                                                                     registry)
-                                                                   (Obj.magic
-                                                                     (Listening_state
-                                                                     sock0)) in
-                                                                   let connected = 
-                                                                   ((Soma_effect.read_reference
-                                                                     (Obj.magic
-                                                                       endpoints))
-                                                                     ()) in
-                                                                   let reserved = 
-                                                                   let x =
-                                                                     Obj.magic
-                                                                       bound
-                                                                   in
-                                                                   (if
-                                                                      Gradual_rt.is_exc_value
+                                            (Uint63.of_int (201))
+                                       then let backlog =
+                                              land0 (arg 1)
+                                                (Uint63.of_int (4294967295))
+                                            in
+                                            let limit =
+                                              if ltsb
+                                                   (Uint63.of_int (2147483647))
+                                                   backlog
+                                              then 0
+                                              else if ltsb (Uint63.of_int (4096))
+                                                        backlog
+                                                   then 4096
+                                                   else Obj.magic to_nat backlog
+                                            in
+                                            let native_before = Soma_effect.call_callback
+                                            ((Obj.magic registry),
+                                            (Obj.magic (Listen (sock0, limit)))) in fun () -> let reply = native_before () in 
+                                            ((Soma_effect.promise_return
+                                              (let x = Obj.magic reply in
+                                               if Gradual_rt.is_exc_value x
+                                               then
+                                                 Obj.magic Gradual_rt.propagate
+                                                   (Gradual_rt.prim "int") x
+                                               else
+                                                 match x with
+                                                 | Listening ->
+                                                   (Uint63.of_int (0))
+                                                 | Connection_denied ->
+                                                   Obj.magic syscall_error
+                                                     (Uint63.of_int (13))
+                                                 | _ ->
+                                                   Obj.magic syscall_error
+                                                     (Uint63.of_int (22))))
+                                              ())
+                                       else if eq (Obj.magic number)
+                                                 (Uint63.of_int (203))
+                                            then let pointer = arg 1 in
+                                                 if (||)
+                                                      (eq pointer
+                                                        (Uint63.of_int (0)))
+                                                      (ltsb (arg 2)
+                                                        (Uint63.of_int (16)))
+                                                 then next ()
+                                                 else let native_before = Soma_effect.invoke
+                                                        ((fun _ ->
+                                                        Obj.magic read_address
+                                                          pointer),
+                                                        (fun x ->
+                                                        Soma_effect.return
+                                                        x)) in fun () -> let destination = native_before () in 
+                                                        ((match Obj.magic
+                                                                  destination with
+                                                          | Some p ->
+                                                            let (ip, port) = p in
+                                                            if negb
+                                                                 (is_loopback ip)
+                                                            then next ()
+                                                            else if negb
+                                                                      (eq
+                                                                        (land0
+                                                                        (Obj.magic
+                                                                        read32
+                                                                        pointer)
+                                                                        (Uint63.of_int (65535)))
+                                                                        (Uint63.of_int (2)))
+                                                                 then Soma_effect.promise_return
+                                                                        (Obj.magic
+                                                                        syscall_error
+                                                                        (Uint63.of_int (97)))
+                                                                 else let native_before = Soma_effect.call_callback
+                                                                        (
+                                                                        (Obj.magic
+                                                                        registry),
+                                                                        (Obj.magic
+                                                                        (Bound_port
+                                                                        sock0))) in fun () -> let bound = native_before () in let listening = 
+                                                                        (Obj.magic
+                                                                        registry)
+                                                                        (Obj.magic
+                                                                        (Listening_state
+                                                                        sock0)) in
+                                                                        let connected = 
+                                                                        ((Soma_effect.read_reference
+                                                                        (Obj.magic
+                                                                        endpoints))
+                                                                        ()) in
+                                                                        let reserved = 
+                                                                        let x =
+                                                                        Obj.magic
+                                                                        bound
+                                                                        in
+                                                                        (
+                                                                        if
+                                                                        Gradual_rt.is_exc_value
                                                                         x
-                                                                    then
-                                                                      Obj.magic
+                                                                        then
+                                                                        Obj.magic
                                                                         Gradual_rt.propagate
                                                                         (Gradual_rt.branded_ind
                                                                         "Corelib.Init.Datatypes.bool"
@@ -22513,25 +22642,27 @@ let (syscall_routes, syscall) =
                                                                         false
                                                                         Gradual_rt.anil)
                                                                         x
-                                                                    else
-                                                                      match x with
-                                                                      | Local_port port0 ->
+                                                                        else
+                                                                        match x with
+                                                                        | Local_port port0 ->
                                                                         (match port0 with
                                                                         | Some _ ->
                                                                         true
                                                                         | None ->
                                                                         false)
-                                                                      | _ -> false) in
-                                                                   let is_listener = 
-                                                                   let x =
-                                                                     Obj.magic
-                                                                       listening
-                                                                   in
-                                                                   (if
-                                                                      Gradual_rt.is_exc_value
+                                                                        | _ ->
+                                                                        false) in
+                                                                        let is_listener = 
+                                                                        let x =
+                                                                        Obj.magic
+                                                                        listening
+                                                                        in
+                                                                        (
+                                                                        if
+                                                                        Gradual_rt.is_exc_value
                                                                         x
-                                                                    then
-                                                                      Obj.magic
+                                                                        then
+                                                                        Obj.magic
                                                                         Gradual_rt.propagate
                                                                         (Gradual_rt.branded_ind
                                                                         "Corelib.Init.Datatypes.bool"
@@ -22540,39 +22671,45 @@ let (syscall_routes, syscall) =
                                                                         false
                                                                         Gradual_rt.anil)
                                                                         x
-                                                                    else
-                                                                      match x with
-                                                                      | Is_listening enabled ->
+                                                                        else
+                                                                        match x with
+                                                                        | Is_listening enabled ->
                                                                         enabled
-                                                                      | _ -> false) in
-                                                                   let established = 
-                                                                   existsb
-                                                                     (fun entry1 ->
-                                                                     Obj.magic
-                                                                       same sock0
-                                                                       (fst
+                                                                        | _ ->
+                                                                        false) in
+                                                                        let established = 
+                                                                        existsb
+                                                                        (fun entry1 ->
+                                                                        Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
                                                                         entry1))
-                                                                     (Obj.magic
-                                                                       connected) in
-                                                                   let foreign_flow = 
-                                                                   match 
-                                                                   Obj.magic
-                                                                     active sock0 with
-                                                                   | Some _ ->
-                                                                     negb reserved
-                                                                   | None -> false in
-                                                                   ((if (||)
+                                                                        (Obj.magic
+                                                                        connected) in
+                                                                        let foreign_flow = 
+                                                                        match 
+                                                                        Obj.magic
+                                                                        active
+                                                                        sock0 with
+                                                                        | Some _ ->
+                                                                        negb
+                                                                        reserved
+                                                                        | None ->
+                                                                        false in
+                                                                        ((if 
+                                                                        (||)
                                                                         ((||)
                                                                         is_listener
                                                                         established)
                                                                         foreign_flow
-                                                                     then 
-                                                                       Soma_effect.promise_return
+                                                                        then 
+                                                                        Soma_effect.promise_return
                                                                         (Obj.magic
                                                                         syscall_error
                                                                         (Uint63.of_int (106)))
-                                                                     else 
-                                                                       let native_before = 
+                                                                        else 
+                                                                        let native_before = 
                                                                         Obj.magic
                                                                         make_pair
                                                                         () in fun () -> let pair = native_before () in 
@@ -22680,62 +22817,66 @@ let (syscall_routes, syscall) =
                                                                         syscall_error
                                                                         (Uint63.of_int (111))))
                                                                         ())) ()))
-                                                                     ())
-                                                     | None -> next ()) ())
-                                       else if (||)
-                                                 (eq (Obj.magic number)
-                                                   (Uint63.of_int (202)))
-                                                 (eq (Obj.magic number)
-                                                   (Uint63.of_int (242)))
-                                            then let address = arg 1 in
-                                                 let length0 = arg 2 in
-                                                 let flags =
-                                                   if eq (Obj.magic number)
-                                                        (Uint63.of_int (242))
-                                                   then arg 3
-                                                   else (Uint63.of_int (0))
-                                                 in
-                                                 if negb
-                                                      (eq
-                                                        (land0 flags
-                                                          (Uint63.of_int (526336)))
-                                                        flags)
-                                                 then Soma_effect.promise_return
-                                                        (Obj.magic syscall_error
-                                                          (Uint63.of_int (22)))
-                                                 else if (&&)
-                                                           (negb
-                                                             (eq address
-                                                               (Uint63.of_int (0))))
-                                                           ((||)
-                                                             (eq length0
-                                                               (Uint63.of_int (0)))
-                                                             (ltsb
-                                                               (Obj.magic read32
-                                                                 length0)
-                                                               (Uint63.of_int (16))))
+                                                                        ())
+                                                          | None -> next ()) ())
+                                            else if (||)
+                                                      (eq (Obj.magic number)
+                                                        (Uint63.of_int (202)))
+                                                      (eq (Obj.magic number)
+                                                        (Uint63.of_int (242)))
+                                                 then let address = arg 1 in
+                                                      let length0 = arg 2 in
+                                                      let flags =
+                                                        if eq (Obj.magic number)
+                                                             (Uint63.of_int (242))
+                                                        then arg 3
+                                                        else (Uint63.of_int (0))
+                                                      in
+                                                      if negb
+                                                           (eq
+                                                             (land0 flags
+                                                               (Uint63.of_int (526336)))
+                                                             flags)
                                                       then Soma_effect.promise_return
                                                              (Obj.magic
                                                                syscall_error
                                                                (Uint63.of_int (22)))
-                                                      else let native_before = Soma_effect.call_callback
-                                                             ((Obj.magic registry),
-                                                             (Obj.magic (Accept
-                                                               sock0))) in fun () -> let reply = native_before () in let x = 
-                                                             Obj.magic reply in
-                                                             ((if
-                                                                 Gradual_rt.is_exc_value
-                                                                   x
-                                                               then
-                                                                 Obj.magic
-                                                                   Gradual_rt.propagate
-                                                                   (Gradual_rt.branded_ind
-                                                                     "Soma.Native.program#program"
-                                                                     __soma_brand_program
-                                                                     "17c4084fe180f126ec0da1b440d87da5a588abb01a7e197b0181882149f8e080"
-                                                                     false
-                                                                     (Gradual_rt.acons
-                                                                       (Gradual_rt.ty_arg
+                                                      else if (&&)
+                                                                (negb
+                                                                  (eq address
+                                                                    (Uint63.of_int (0))))
+                                                                ((||)
+                                                                  (eq length0
+                                                                    (Uint63.of_int (0)))
+                                                                  (ltsb
+                                                                    (Obj.magic
+                                                                      read32
+                                                                      length0)
+                                                                    (Uint63.of_int (16))))
+                                                           then Soma_effect.promise_return
+                                                                  (Obj.magic
+                                                                    syscall_error
+                                                                    (Uint63.of_int (22)))
+                                                           else let native_before = Soma_effect.call_callback
+                                                                  ((Obj.magic
+                                                                     registry),
+                                                                  (Obj.magic
+                                                                    (Accept
+                                                                    sock0))) in fun () -> let reply = native_before () in let x = 
+                                                                  Obj.magic reply in
+                                                                  ((if
+                                                                      Gradual_rt.is_exc_value
+                                                                        x
+                                                                    then
+                                                                      Obj.magic
+                                                                        Gradual_rt.propagate
+                                                                        (Gradual_rt.branded_ind
+                                                                        "Soma.Native.program#program"
+                                                                        __soma_brand_program
+                                                                        "17c4084fe180f126ec0da1b440d87da5a588abb01a7e197b0181882149f8e080"
+                                                                        false
+                                                                        (Gradual_rt.acons
+                                                                        (Gradual_rt.ty_arg
                                                                         (Gradual_rt.branded_ind
                                                                         "Soma.Handles.promise"
                                                                         __soma_brand_promise
@@ -22746,54 +22887,55 @@ let (syscall_routes, syscall) =
                                                                         (Gradual_rt.prim
                                                                         "int"))
                                                                         Gradual_rt.anil)))
-                                                                       Gradual_rt.anil))
-                                                                   x
-                                                               else
-                                                                 match x with
-                                                                 | Accepted endpoint0 ->
-                                                                   let (endpoint1,
+                                                                        Gradual_rt.anil))
+                                                                        x
+                                                                    else
+                                                                      match x with
+                                                                      | Accepted endpoint0 ->
+                                                                        let (
+                                                                        endpoint1,
                                                                         peer) =
-                                                                     endpoint0
-                                                                   in
-                                                                   let native_before = Soma_effect.invoke
-                                                                   ((fun _ ->
-                                                                   Obj.magic
-                                                                     storage
-                                                                     (Uint63.of_int (4096))
-                                                                     (Obj.magic
-                                                                       initial
-                                                                       (Uint63.of_int (2))
-                                                                       (Uint63.of_int (1)))),
-                                                                   (fun x0 ->
-                                                                   Soma_effect.return
-                                                                   x0)) in fun () -> let accepted = native_before () in let _ = 
-                                                                   ((Obj.magic
-                                                                       attach
-                                                                       accepted
-                                                                       (Obj.magic
+                                                                        endpoint0
+                                                                        in
+                                                                        let native_before = Soma_effect.invoke
+                                                                        ((fun _ ->
+                                                                        Obj.magic
+                                                                        storage
+                                                                        (Uint63.of_int (4096))
+                                                                        (Obj.magic
+                                                                        initial
+                                                                        (Uint63.of_int (2))
+                                                                        (Uint63.of_int (1)))),
+                                                                        (fun x0 ->
+                                                                        Soma_effect.return
+                                                                        x0)) in fun () -> let accepted = native_before () in let _ = 
+                                                                        ((Obj.magic
+                                                                        attach
+                                                                        accepted
+                                                                        (Obj.magic
                                                                         local_port
                                                                         sock0)
-                                                                       peer
-                                                                       endpoint1)
-                                                                     ()) in
-                                                                   let _ = 
-                                                                   ((Obj.magic
-                                                                       changed
-                                                                       notify
-                                                                       generation
-                                                                       set_generation
-                                                                       sock0)
-                                                                     ()) in
-                                                                   let _ = 
-                                                                   ((if eq
+                                                                        peer
+                                                                        endpoint1)
+                                                                        ()) in
+                                                                        let _ = 
+                                                                        ((Obj.magic
+                                                                        changed
+                                                                        notify
+                                                                        generation
+                                                                        set_generation
+                                                                        sock0) ()) in
+                                                                        let _ = 
+                                                                        ((if 
+                                                                        eq
                                                                         address
                                                                         (Uint63.of_int (0))
-                                                                     then 
-                                                                       Soma_effect.return
+                                                                        then 
+                                                                        Soma_effect.return
                                                                         (Obj.magic
                                                                         ())
-                                                                     else 
-                                                                       Soma_effect.invoke
+                                                                        else 
+                                                                        Soma_effect.invoke
                                                                         ((fun _ ->
                                                                         Obj.magic
                                                                         write_address
@@ -22804,78 +22946,83 @@ let (syscall_routes, syscall) =
                                                                         peer),
                                                                         (fun x0 ->
                                                                         Soma_effect.return
-                                                                        x0)))
-                                                                     ()) in
-                                                                   let kind1 = 
-                                                                   (Obj.magic
-                                                                     make_socket)
-                                                                   accepted in
-                                                                   let object1 = 
-                                                                   (Obj.magic
-                                                                     make_object)
-                                                                   (Obj.magic
-                                                                     (make_object_at,
-                                                                     ((Some
-                                                                     (lor0
-                                                                       (Uint63.of_int (2))
-                                                                       (land0
+                                                                        x0))) ()) in
+                                                                        let kind1 = 
+                                                                        (Obj.magic
+                                                                        make_socket)
+                                                                        accepted in
+                                                                        let object1 = 
+                                                                        (Obj.magic
+                                                                        make_object)
+                                                                        (Obj.magic
+                                                                        (make_object_at,
+                                                                        ((Some
+                                                                        (lor0
+                                                                        (Uint63.of_int (2))
+                                                                        (land0
                                                                         flags
                                                                         (Uint63.of_int (2048))))),
-                                                                     (None,
-                                                                     kind1)))) in
-                                                                   let result0 = 
-                                                                   (Obj.magic
-                                                                     install_object)
-                                                                   (Obj.magic
-                                                                     (install,
-                                                                     ((Some
-                                                                     (negb
-                                                                       (eq
+                                                                        (None,
+                                                                        kind1)))) in
+                                                                        let result0 = 
+                                                                        (Obj.magic
+                                                                        install_object)
+                                                                        (Obj.magic
+                                                                        (install,
+                                                                        ((Some
+                                                                        (negb
+                                                                        (eq
                                                                         (land0
                                                                         flags
                                                                         (Uint63.of_int (524288)))
                                                                         (Uint63.of_int (0))))),
-                                                                     (None,
-                                                                     ((Obj.magic
+                                                                        (None,
+                                                                        ((Obj.magic
                                                                         owner
                                                                         thread0),
-                                                                     object1))))) in
-                                                                   ((Soma_effect.promise_return
-                                                                     result0) ())
-                                                                 | Would_block ->
-                                                                   Soma_effect.promise_return
-                                                                     (Obj.magic
-                                                                       syscall_error
-                                                                       (Uint63.of_int (11)))
-                                                                 | _ ->
-                                                                   Soma_effect.promise_return
-                                                                     (Obj.magic
-                                                                       syscall_error
-                                                                       (Uint63.of_int (22))))
-                                                               ())
-                                            else if eq (Obj.magic number)
-                                                      (Uint63.of_int (210))
-                                                 then let native_before = Soma_effect.read_reference
-                                                        (Obj.magic endpoints) in fun () -> let current = native_before () in 
-                                                        ((match find
-                                                                  (fun entry1 ->
-                                                                  Obj.magic same
-                                                                    sock0
-                                                                    (fst entry1))
-                                                                  (Obj.magic
-                                                                    current) with
-                                                          | Some p ->
-                                                            let (_, endpoint0) = p
-                                                            in
-                                                            let how = arg 1 in
-                                                            if eq how
-                                                                 (Uint63.of_int (1))
-                                                            then let native_before = Soma_effect.call_callback
-                                                                   ((Obj.magic
-                                                                      (if
+                                                                        object1))))) in
+                                                                        ((Soma_effect.promise_return
+                                                                        result0)
+                                                                        ())
+                                                                      | Would_block ->
+                                                                        Soma_effect.promise_return
+                                                                        (Obj.magic
+                                                                        syscall_error
+                                                                        (Uint63.of_int (11)))
+                                                                      | _ ->
+                                                                        Soma_effect.promise_return
+                                                                        (Obj.magic
+                                                                        syscall_error
+                                                                        (Uint63.of_int (22))))
+                                                                    ())
+                                                 else if eq (Obj.magic number)
+                                                           (Uint63.of_int (210))
+                                                      then let native_before = Soma_effect.read_reference
+                                                             (Obj.magic endpoints) in fun () -> let current = native_before () in 
+                                                             ((match find
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        current) with
+                                                               | Some p ->
+                                                                 let (_, endpoint0) =
+                                                                   p
+                                                                 in
+                                                                 let how = arg 1
+                                                                 in
+                                                                 if eq how
+                                                                      (Uint63.of_int (1))
+                                                                 then let native_before = Soma_effect.call_callback
+                                                                        (
+                                                                        (Obj.magic
+                                                                        (if
                                                                         Gradual_rt.is_exc_value
                                                                         endpoint0
-                                                                       then
+                                                                        then
                                                                         Obj.magic
                                                                         Gradual_rt.propagate
                                                                         (Gradual_rt.branded_ind
@@ -22901,17 +23048,19 @@ let (syscall_routes, syscall) =
                                                                         Gradual_rt.anil))
                                                                         Gradual_rt.anil)))
                                                                         endpoint0
-                                                                       else
+                                                                        else
                                                                         endpoint0.endpoint_shutdown)),
-                                                                   (Obj.magic ())) in fun () -> let _ = native_before () in 
-                                                                   ((Soma_effect.promise_return
-                                                                     (Uint63.of_int (0)))
-                                                                     ())
-                                                            else if eq how
-                                                                      (Uint63.of_int (2))
-                                                                 then let native_before = Soma_effect.call_callback
-                                                                        (
                                                                         (Obj.magic
+                                                                        ())) in fun () -> let _ = native_before () in 
+                                                                        ((Soma_effect.promise_return
+                                                                        (Uint63.of_int (0)))
+                                                                        ())
+                                                                 else if 
+                                                                        eq how
+                                                                        (Uint63.of_int (2))
+                                                                      then 
+                                                                        let native_before = Soma_effect.call_callback
+                                                                        ((Obj.magic
                                                                         (if
                                                                         Gradual_rt.is_exc_value
                                                                         endpoint0
@@ -22948,44 +23097,155 @@ let (syscall_routes, syscall) =
                                                                         ((Soma_effect.promise_return
                                                                         (Uint63.of_int (0)))
                                                                         ())
-                                                                 else Soma_effect.promise_return
+                                                                      else 
+                                                                        Soma_effect.promise_return
                                                                         (Obj.magic
                                                                         syscall_error
                                                                         (Uint63.of_int (22)))
-                                                          | None -> next ()) ())
-                                                 else let native_before = Soma_effect.call_callback
-                                                        ((Obj.magic registry),
-                                                        (Obj.magic (Bound_port
-                                                          sock0))) in fun () -> let reply = native_before () in let connected = 
-                                                        ((Soma_effect.read_reference
-                                                          (Obj.magic endpoints))
-                                                          ()) in
-                                                        let local = let x =
-                                                                      Obj.magic
-                                                                        reply
-                                                                    in
-                                                                    (if
-                                                                       Gradual_rt.is_exc_value
-                                                                        x
-                                                                     then
-                                                                       Obj.magic
-                                                                        Gradual_rt.propagate
-                                                                        (Gradual_rt.branded_ind
-                                                                        "Corelib.Init.Datatypes.option"
-                                                                        __soma_brand_option
-                                                                        "3fc4eb56f5d7df701087c444456c8538437a23b2a44f8d3fcb1d009eb087bce7"
-                                                                        false
-                                                                        (Gradual_rt.acons
-                                                                        (Gradual_rt.ty_arg
+                                                               | None -> next ())
+                                                               ())
+                                                      else let native_before = Soma_effect.call_callback
+                                                             ((Obj.magic registry),
+                                                             (Obj.magic
+                                                               (Bound_port sock0))) in fun () -> let reply = native_before () in let connected = 
+                                                             ((Soma_effect.read_reference
+                                                               (Obj.magic
+                                                                 endpoints))
+                                                               ()) in
+                                                             let local = 
+                                                             let x =
+                                                               Obj.magic reply
+                                                             in
+                                                             (if
+                                                                Gradual_rt.is_exc_value
+                                                                  x
+                                                              then
+                                                                Obj.magic
+                                                                  Gradual_rt.propagate
+                                                                  (Gradual_rt.branded_ind
+                                                                    "Corelib.Init.Datatypes.option"
+                                                                    __soma_brand_option
+                                                                    "3fc4eb56f5d7df701087c444456c8538437a23b2a44f8d3fcb1d009eb087bce7"
+                                                                    false
+                                                                    (Gradual_rt.acons
+                                                                      (Gradual_rt.ty_arg
                                                                         (Gradual_rt.prim
                                                                         "int"))
-                                                                        Gradual_rt.anil))
-                                                                        x
-                                                                     else
-                                                                       match x with
-                                                                       | Bind_reply _ ->
-                                                                        if 
-                                                                        existsb
+                                                                      Gradual_rt.anil))
+                                                                  x
+                                                              else
+                                                                match x with
+                                                                | Bind_reply _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Listening ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Connected _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Accepted _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Closed _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Is_readable _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Is_listening _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
+                                                                        same
+                                                                        sock0
+                                                                        (fst
+                                                                        entry1))
+                                                                       (Obj.magic
+                                                                        connected)
+                                                                  then Some
+                                                                        (Obj.magic
+                                                                        local_port
+                                                                        sock0)
+                                                                  else None
+                                                                | Local_port port0 ->
+                                                                  (match port0 with
+                                                                   | Some port ->
+                                                                     Some port
+                                                                   | None ->
+                                                                     if existsb
                                                                         (fun entry1 ->
                                                                         Obj.magic
                                                                         same
@@ -22994,175 +23254,57 @@ let (syscall_routes, syscall) =
                                                                         entry1))
                                                                         (Obj.magic
                                                                         connected)
-                                                                        then 
-                                                                        Some
+                                                                     then 
+                                                                       Some
                                                                         (Obj.magic
                                                                         local_port
                                                                         sock0)
-                                                                        else None
-                                                                       | Listening ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
+                                                                     else None)
+                                                                | _ ->
+                                                                  if existsb
+                                                                       (fun entry1 ->
+                                                                       Obj.magic
                                                                         same
                                                                         sock0
                                                                         (fst
                                                                         entry1))
-                                                                        (Obj.magic
+                                                                       (Obj.magic
                                                                         connected)
-                                                                        then 
-                                                                        Some
+                                                                  then Some
                                                                         (Obj.magic
                                                                         local_port
                                                                         sock0)
-                                                                        else None
-                                                                       | Connected _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None
-                                                                       | Accepted _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None
-                                                                       | Closed _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None
-                                                                       | Is_readable _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None
-                                                                       | Is_listening _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None
-                                                                       | Local_port port0 ->
-                                                                        (match port0 with
-                                                                        | Some port ->
-                                                                        Some port
-                                                                        | None ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None)
-                                                                       | _ ->
-                                                                        if 
-                                                                        existsb
-                                                                        (fun entry1 ->
-                                                                        Obj.magic
-                                                                        same
-                                                                        sock0
-                                                                        (fst
-                                                                        entry1))
-                                                                        (Obj.magic
-                                                                        connected)
-                                                                        then 
-                                                                        Some
-                                                                        (Obj.magic
-                                                                        local_port
-                                                                        sock0)
-                                                                        else None) in
-                                                        ((match local with
-                                                          | Some port ->
-                                                            let address = arg 1 in
-                                                            let length0 = arg 2 in
-                                                            if (||)
-                                                                 (eq address
-                                                                   (Uint63.of_int (0)))
-                                                                 (eq length0
-                                                                   (Uint63.of_int (0)))
-                                                            then Soma_effect.promise_return
-                                                                   (Obj.magic
-                                                                     syscall_error
-                                                                     (Uint63.of_int (14)))
-                                                            else if ltsb
-                                                                      (Obj.magic
-                                                                        read32
-                                                                        length0)
-                                                                      (Uint63.of_int (16))
+                                                                  else None) in
+                                                             ((match local with
+                                                               | Some port ->
+                                                                 let address =
+                                                                   arg 1
+                                                                 in
+                                                                 let length0 =
+                                                                   arg 2
+                                                                 in
+                                                                 if (||)
+                                                                      (eq address
+                                                                        (Uint63.of_int (0)))
+                                                                      (eq length0
+                                                                        (Uint63.of_int (0)))
                                                                  then Soma_effect.promise_return
                                                                         (Obj.magic
                                                                         syscall_error
+                                                                        (Uint63.of_int (14)))
+                                                                 else if 
+                                                                        ltsb
+                                                                        (Obj.magic
+                                                                        read32
+                                                                        length0)
+                                                                        (Uint63.of_int (16))
+                                                                      then 
+                                                                        Soma_effect.promise_return
+                                                                        (Obj.magic
+                                                                        syscall_error
                                                                         (Uint63.of_int (22)))
-                                                                 else let native_before = Soma_effect.invoke
+                                                                      else 
+                                                                        let native_before = Soma_effect.invoke
                                                                         ((fun _ ->
                                                                         Obj.magic
                                                                         write_address
@@ -23177,8 +23319,9 @@ let (syscall_routes, syscall) =
                                                                         ((Soma_effect.promise_return
                                                                         (Uint63.of_int (0)))
                                                                         ())
-                                                          | None -> next ()) ())
-                        else next ()
+                                                               | None -> next ())
+                                                               ())
+                             else next ()
                       | None -> next ()) ())))
                     ()) in
         let callable = (Obj.magic loopback_callable) (Obj.magic ()) in
