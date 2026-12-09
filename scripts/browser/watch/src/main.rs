@@ -131,12 +131,49 @@ fn receive_frame(ws: &mut WebSocket<TcpStream>, main_frame: &mut Option<String>)
     }
 }
 
+// Keep one authenticated connection waiting at the allocator. Each local
+// debugger connection consumes one and gets its own Chromium TCP stream.
+fn relay_connections(endpoint: String, token: String, port: u16) {
+    loop {
+        let serve = || -> std::io::Result<()> {
+            let mut remote = TcpStream::connect(endpoint.as_str())?;
+            writeln!(remote, "{token}")?;
+            let mut start = [0u8];
+            remote.read_exact(&mut start)?;
+            if start != [1] {
+                return Ok(());
+            }
+            let local = TcpStream::connect(("127.0.0.1", port))?;
+            let mut request = remote.try_clone()?;
+            let mut output = local.try_clone()?;
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut request, &mut output);
+                let _ = output.shutdown(std::net::Shutdown::Write);
+            });
+            std::thread::spawn(move || {
+                let mut local = local;
+                let _ = std::io::copy(&mut local, &mut remote);
+                let _ = remote.shutdown(std::net::Shutdown::Both);
+            });
+            Ok(())
+        };
+        if serve().is_err() {
+            sleep(Duration::from_millis(300));
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let port = args.next().ok_or("missing port")?.parse()?;
     let mut chrome = Command::new(args.next().ok_or("missing Chromium")?)
+        .env_remove("CDP_TOKEN")
+        .env_remove("CDP_RELAY")
         .args(args)
         .spawn()?;
+    if let (Ok(endpoint), Ok(token)) = (std::env::var("CDP_RELAY"), std::env::var("CDP_TOKEN")) {
+        std::thread::spawn(move || relay_connections(endpoint, token, port));
+    }
     let mut current = None;
     let mut discover = Instant::now();
     loop {

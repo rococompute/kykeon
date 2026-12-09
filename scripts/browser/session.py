@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import hmac
 import ipaddress
+import json
 import os
 from pathlib import Path
 import re
@@ -20,24 +21,34 @@ import tempfile
 import tarfile
 import threading
 
+from relay import Relay
 from viewer import Viewer
 
 HERE = Path(__file__).resolve().parents[2]
 
 
-def guest_client():
+def access_mode():
+    # Existing C12 launches explicitly request a preview and its viewer log.
+    legacy_view = os.environ.get('KYKEON_BROWSER_PREVIEW') and os.environ.get('KYKEON_BROWSER_LOG_DIR')
+    mode = os.environ.get('BROWSER_HOST_ACCESS', 'viewer' if legacy_view else 'agent')
+    if mode not in ('agent', 'viewer', 'devtools'):
+        raise ValueError('BROWSER_HOST_ACCESS must be agent, viewer or devtools')
+    return mode
+
+
+def prepare_tools(*, client_required=True):
     source = HERE / 'scripts/browser/client.c'
     cache = HERE / 'build/browser'
     cache.mkdir(parents=True, exist_ok=True)
     client = cache / 'client'
     with (cache / 'build.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not client.exists() or source.stat().st_mtime_ns > client.stat().st_mtime_ns:
+        if client_required and (not client.exists() or source.stat().st_mtime_ns > client.stat().st_mtime_ns):
             staged = cache / 'client.tmp'
             subprocess.run(['zig', 'cc', '-target', 'aarch64-linux-musl', '-Os', '-static',
                             '-s', '-Wl,--image-base=0x400000', source, '-o', staged], check=True)
             staged.replace(client)
-        if not (os.environ.get('KYKEON_BROWSER_PREVIEW') and os.environ.get('KYKEON_BROWSER_LOG_DIR')):
+        if access_mode() == 'agent':
             return client
         source_dir = source.parent / 'watch'
         watcher = cache / 'browser-watch'
@@ -52,6 +63,7 @@ def guest_client():
                            cwd=source_dir, env=env, check=True)
             staged = watcher.with_suffix('.tmp')
             shutil.copy2(artifacts / target / 'release' / watcher.name, staged)
+            staged.touch()
             staged.replace(watcher)
     return client
 
@@ -131,7 +143,8 @@ def watch_browser(argv):
 
 
 class Browser:
-    def __init__(self, repository, network):
+    def __init__(self, repository, network, *, standalone=False):
+        self.standalone = standalone
         self.repository = repository
         self.network = network
         self.lock = threading.Lock()
@@ -142,7 +155,7 @@ class Browser:
         self.closed = False
         self.console = None
 
-    def allocate(self, peer, port):
+    def allocate(self, peer, port, guest_args=()):
         with self.lock:
             if self.closed:
                 raise RuntimeError('agent is stopping')
@@ -159,23 +172,50 @@ class Browser:
                 self.console.join()
                 self.child = self.viewer = self.uri = None
             env = dict(os.environ, KYKEON=str(HERE), KYKEON_VMNET_PEER=peer, KYKEON_CDP_PORT=str(port))
+            if self.standalone:
+                env["KYKEON_STANDALONE_ACCESS"] = "1"
             env.pop("AGORA_PLACEMENT_FILE", None)  # a browser has its own lifetime and placement
             log_file = None
             if directory := os.environ.get('KYKEON_BROWSER_LOG_DIR'):
                 Path(directory).mkdir(mode=0o700, parents=True, exist_ok=True)
                 log_file = Path(directory) / (secrets.token_hex(16) + '.log')
                 env['KYKEON_BROWSER_LOG'] = str(log_file)
-            if log_file and os.environ.get('KYKEON_BROWSER_PREVIEW'):
+            mode = access_mode()
+            relay = None
+            info = None
+            scratch = None
+            if mode != 'agent':
+                if log_file is None:
+                    scratch = tempfile.TemporaryDirectory(prefix='browser-access-')
+                    log_file = Path(scratch.name) / (secrets.token_hex(16) + '.log')
                 rootfs = Path(env.get('BROWSER_ROOTFS', self.repository / '_build/rootfs.tar'))
                 env['BROWSER_ROOTFS'] = str(watch_disk(rootfs, HERE / 'build/browser/browser-watch'))
                 self.viewer = Viewer(log_file)
                 env['KYKEON_BROWSER_WATCH'] = '1'
+
+            def close_access():
+                if info:
+                    info.unlink(missing_ok=True)
+                if relay:
+                    relay.close()
+                if self.viewer:
+                    self.viewer.close()
+                if scratch:
+                    scratch.cleanup()
+
             self.owner = peer
-            self.child = subprocess.Popen([sys.executable, __file__, '--watch-browser',
-                                           self.repository / 'scripts/run', 'cdp', str(port)],
-                                          stdin=subprocess.PIPE,
-                                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                          start_new_session=True, text=True, errors='replace')
+            try:
+                if mode == 'devtools':
+                    relay = Relay(env.get('KYKEON_GATEWAY', '192.168.105.1'))
+                    env.update(KYKEON_CDP_RELAY=relay.endpoint, KYKEON_CDP_TOKEN=relay.token)
+                self.child = subprocess.Popen([sys.executable, __file__, '--watch-browser',
+                                               self.repository / 'scripts/run', 'cdp', str(port), *guest_args],
+                                              stdin=subprocess.PIPE,
+                                              env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                              start_new_session=True, text=True, errors='replace')
+            except BaseException:
+                close_access()
+                raise
             ready = threading.Event()
             address = []
             path = []
@@ -184,7 +224,31 @@ class Browser:
 
             viewer = self.viewer
 
+            def publish_access():
+                nonlocal info
+                if viewer:
+                    endpoints = {'mode': mode, 'viewerURL': viewer.url}
+                    if relay:
+                        endpoints['devtoolsURL'] = relay.url
+                        if self.standalone:
+                            print(f'CDP endpoint: {relay.url}', flush=True)
+                    info = log_file.with_suffix('.access.json')
+                    staged = info.with_suffix('.tmp-json')
+                    staged.write_text(json.dumps(endpoints))
+                    staged.replace(info)
+                    for key, value in endpoints.items():
+                        if key.endswith('URL'):
+                            telemetry(log_file, f'{key} {value}')
+                            print(f'Browser {key} {value}', file=sys.stderr, flush=True)
+
             def read_console():
+                try:
+                    consume_console()
+                finally:
+                    ready.set()
+                    close_access()
+
+            def consume_console():
                 with child.stdout as stream:
                     for line in stream:
                         if line.startswith('AGORA_FRAME '):
@@ -210,12 +274,10 @@ class Browser:
                             path[:] = [devtools[1]]
                         if address and path and not ready.is_set():
                             if ipaddress.ip_address(address[0]) in self.network:
+                                publish_access()
                                 self.uri = f'ws://{address[0]}:{port}{path[0]}'
                                 telemetry(log_file, 'Chromium ready for agent QA')
                             ready.set()
-                ready.set()
-                if viewer:
-                    viewer.close()
 
             self.console = threading.Thread(target=read_console, daemon=True)
             self.console.start()
@@ -237,12 +299,32 @@ class Browser:
     def close(self):
         with self.lock:
             self.closed = True
-            if self.viewer:
-                self.viewer.close()
-                self.viewer = None
             if self.child is not None:
                 self.child.stdin.close()
                 self.child.wait()
+                if self.console:
+                    self.console.join()
+
+
+def standalone(repository, args):
+    gateway = os.environ.get('KYKEON_GATEWAY', '192.168.105.1')
+    network = ipaddress.IPv4Network(os.environ.get('KYKEON_BROWSER_SUBNET', gateway + '/24'), strict=False)
+    port = int(args.pop(0)) if args and args[0].isdigit() else 9222
+    if not 1 <= port <= 65535:
+        sys.exit('browser: CDP port must be between 1 and 65535')
+    if sys.platform != 'darwin':
+        sys.exit('standalone host access requires macOS vmnet')
+    prepare_tools(client_required=False)
+    browser = Browser(Path(repository), network, standalone=True)
+    def stop(signum, frame):
+        raise SystemExit(128 + signum)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, stop)
+    try:
+        browser.allocate(gateway, port, args)
+        return browser.child.wait()
+    finally:
+        browser.close()
 
 
 def main(argv):
@@ -268,7 +350,7 @@ def main(argv):
                                                   ipaddress.IPv4Address(gateway))
                 or not re.fullmatch('[1-9][0-9]{0,4}', port) or int(port) > 65535):
             sys.exit('browser: preview must be a guest IPv4:PORT on the vmnet subnet')
-    client = guest_client()
+    client = prepare_tools()
     browser = Browser(repository, network)
     token = secrets.token_hex(32)
 
@@ -309,4 +391,10 @@ def main(argv):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--watch-browser']:
         sys.exit(watch_browser(sys.argv[2:]))
+    try:
+        access_mode()
+    except ValueError as error:
+        sys.exit(str(error))
+    if sys.argv[1:2] == ['--standalone']:
+        sys.exit(standalone(sys.argv[2], sys.argv[3:]))
     sys.exit(main(sys.argv[1:]))

@@ -31,6 +31,7 @@
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
 #   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
 #   --browser         provide the browser command (one lazy Chromium VM per run)
+#   --browser-host-access agent|viewer|devtools  select local browser access
 #   --browser-preview IPv4:PORT   pair a browser and permit QA of this HTTP guest
 #   --loopback        permit guest-local IPv4 TCP; adds no host/network allowance
 #
@@ -98,6 +99,7 @@ parse_options() {
       --workspace-dir) workspace_dir=$2; shift ;;
       --rootfs-dir) project_rootfs=$2; shift ;;
       --browser) browser=1 ;;
+      --browser-host-access) browser=1; export BROWSER_HOST_ACCESS="${2:?expected access mode}"; shift ;;
       --browser-log-dir) export KYKEON_BROWSER_LOG_DIR="${2:?expected host log directory}"; shift ;;
       --browser-preview) browser=1; export KYKEON_BROWSER_PREVIEW="${2:?expected IPv4:PORT}"; shift ;;
       --loopback) loopback=1 ;;

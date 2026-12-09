@@ -48,6 +48,9 @@ if [ "${KYKEON_BROWSER_WEB:-0}" = 1 ] || [ -n "${KYKEON_VMNET_PEER:-}" ]; then
     : "${KYKEON_CDP_PORT:?a paired browser requires a CDP port}"
     set -- "--tcp-owner=$peer:$KYKEON_CDP_PORT" "--serve-tcp=$KYKEON_CDP_PORT" "$@"
   fi
+  if [ -n "${KYKEON_CDP_RELAY:-}" ]; then
+    set -- "--connect-tcp=$KYKEON_CDP_RELAY" "$@"
+  fi
   if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
     set -- "--connect-tcp=$KYKEON_BROWSER_PREVIEW" "$@"
   fi

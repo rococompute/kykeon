@@ -4,6 +4,7 @@ import base64
 import http.client
 import ipaddress
 import os
+import socket
 import subprocess
 from pathlib import Path
 import sys
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts/browser'))
+from relay import Relay
 from session import Browser
 from viewer import Viewer
 
@@ -50,6 +52,39 @@ class BrowserBudget(unittest.TestCase):
             finally:
                 viewer.close()
             self.assertIn('Browser session ended', viewer.page.read_text())
+
+    def test_debugger_uses_authenticated_return_channel_and_checks_origin(self):
+        relay = Relay('127.0.0.1')
+        self.addCleanup(relay.close)
+        connection = http.client.HTTPConnection('127.0.0.1', relay.front.server_port, timeout=3)
+        self.addCleanup(connection.close)
+        for headers in ({'Host': 'other.invalid'}, {'Origin': 'https://other.invalid'},
+                        {'Sec-Fetch-Site': 'cross-site'}):
+            connection.request('GET', '/json/version', headers=headers)
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 403)
+                response.read()
+
+        with socket.create_connection(relay.back.server_address, timeout=2) as bad:
+            bad.sendall(b'wrong-token\n')
+            self.assertEqual(bad.recv(1), b'')
+        with socket.create_connection(relay.back.server_address, timeout=3) as peer:
+            peer.sendall((relay.token + '\n').encode())
+            def discovery():
+                connection.request('GET', '/json/version')
+                with connection.getresponse() as response:
+                    return response.status, response.read()
+            with ThreadPoolExecutor(1) as pool:
+                reply = pool.submit(discovery)
+                request = b''
+                while b'\r\n\r\n' not in request:
+                    data = peer.recv(1024)
+                    self.assertTrue(data)
+                    request += data
+                self.assertTrue(request.startswith(b'\x01GET /json/version HTTP/1.1\r\n'))
+                self.assertIn(f'Host: 127.0.0.1:{relay.front.server_port}\r\n'.encode(), request)
+                peer.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}')
+                self.assertEqual(reply.result(), (200, b'{}'))
 
     def test_release_after_allocator_exit(self):
         watcher = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1] /

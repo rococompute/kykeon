@@ -149,6 +149,20 @@ HTTP 403 (access refused) and 429 (rate limited) for observed top-level
 page responses. Iframe and asset responses are excluded. A DNS or connection
 failure happens before an HTTP response and generates neither entry.
 
+For host access, use `--browser-host-access viewer` (live pixels) or
+`--browser-host-access devtools` (live pixels and local CDP). An ordinary
+`--browser` allocation defaults to `agent`. The existing combination of a
+preview and a browser log directory requests the C12 viewer. An explicit mode
+overrides that selection. The agent keeps its own CDP endpoint in each mode.
+
+The allocator prints `viewerURL` and, in DevTools mode, `devtoolsURL` when
+Chromium is ready. Open the viewer URL in a browser. For DevTools, add the
+printed loopback address and port in Chrome’s **Inspect devices → Configure**,
+or use the returned `/json/version` and `/json/list` WebSocket URLs. The
+browser guest connects back to the allocator over the runner's guest network.
+A remote runner needs a route to the allocator's configured vmnet gateway.
+The host URLs expire when the session exits.
+
 The paired browser requires a solo5-vmnet with `--public-web` and `--tcp-owner`; set
 `KYKEON_VMNET` to its absolute path when using a locally built copy.
 

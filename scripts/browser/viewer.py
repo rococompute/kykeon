@@ -64,7 +64,7 @@ class Viewer:
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.server_name_port = '127.0.0.1:' + str(self.server.server_port)
-        source = 'http://' + self.server.server_name_port + path
+        self.url = source = 'http://' + self.server.server_name_port + path
         # Stable file URL for C12 session restore. Only the host writes HTML.
         self.page = log.with_suffix('.html')
         staged = self.page.with_suffix('.tmp')
