@@ -547,8 +547,7 @@ type spawn0 = spawn
 (** val make_io : io_factory Soma_effect.entry **)
 
 let make_io =
-  Soma_effect.export (Soma_effect.call_callback
-    ((Obj.magic borrowed_factory), (Obj.magic ())))
+  (Obj.magic borrowed_factory) (Obj.magic ())
 
 (** val soma_main :
     unit -> (spawn0 -> spawn0) * io_factory Soma_effect.entry **)
@@ -1491,96 +1490,65 @@ let (channel_effects, (channel_setter, ((channel, (read_fd, (write_fd, set_chann
         Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic channel_value), (Obj.magic ()))), (fun channel_effects ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic setter_entry),
-        (Obj.magic ()))), (fun setter_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic remove), (Obj.magic ()))),
-        (fun remove0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic endpoint_entry), (Obj.magic ()))), (fun endpoint_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic closed_entry),
-        (Obj.magic ()))), (fun closed_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic returned), (Obj.magic ()))),
-        (fun returned0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic returned_unit), (Obj.magic ()))), (fun returned_unit0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic starts),
-        (Obj.magic ()))), (fun starts0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic drop), (Obj.magic ()))),
-        (fun drop0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic is_name), (Obj.magic ()))), (fun is_name0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assign_entry), (Obj.magic ()))),
-        (fun assign_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic parts), (Obj.magic ()))), (fun parts0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic is_assign), (Obj.magic ()))),
-        (fun is_assign0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic checked_index), (Obj.magic ()))), (fun checked_index0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic invalid_index),
-        (Obj.magic ()))), (fun invalid_index0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic api_entry), (Obj.magic ()))),
-        (fun api_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic classify), (Obj.magic ()))), (fun classify0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic found),
-        (Obj.magic ()))), (fun found0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic message), (Obj.magic ()))),
-        (fun message0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic absent_found), (Obj.magic ()))), (fun absent_found0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic absent_message),
-        (Obj.magic ()))), (fun absent_message0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic reader_entry), (Obj.magic ()))),
-        (fun reader_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic decode), (Obj.magic ()))), (fun decode0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic parse), (Obj.magic ()))),
-        (fun parse0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic format), (Obj.magic ()))), (fun format0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic from_nat), (Obj.magic ()))),
-        (fun from_nat0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic ordinary), (Obj.magic ()))), (fun ordinary0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic resolve),
-        (Obj.magic ()))), (fun resolve0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic failed), (Obj.magic ()))),
-        (fun failed0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic invalid), (Obj.magic ()))), (fun invalid0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic update_two), (Obj.magic ()))),
-        (fun update_two0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic update_one), (Obj.magic ()))), (fun update_one0 ->
-        Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic update_arguments), (Obj.magic ()))),
-        (fun update_arguments0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic put), (Obj.magic ()))), (fun put0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic unset), (Obj.magic ()))),
-        (fun unset0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic local), (Obj.magic ()))), (fun local0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assign_builtin),
-        (Obj.magic ()))), (fun assign_builtin0 ->
+      let channel_effects = (Obj.magic channel_value) (Obj.magic ()) in
+        let setter_entry0 = (Obj.magic setter_entry) (Obj.magic ()) in
+        let remove0 = (Obj.magic remove) (Obj.magic ()) in
+        let endpoint_entry0 = (Obj.magic endpoint_entry) (Obj.magic ()) in
+        let closed_entry0 = (Obj.magic closed_entry) (Obj.magic ()) in
+        let returned0 = (Obj.magic returned) (Obj.magic ()) in
+        let returned_unit0 = (Obj.magic returned_unit) (Obj.magic ()) in
+        let starts0 = (Obj.magic starts) (Obj.magic ()) in
+        let drop0 = (Obj.magic drop) (Obj.magic ()) in
+        let is_name0 = (Obj.magic is_name) (Obj.magic ()) in
+        let assign_entry0 = (Obj.magic assign_entry) (Obj.magic ()) in
+        let parts0 = (Obj.magic parts) (Obj.magic ()) in
+        let is_assign0 = (Obj.magic is_assign) (Obj.magic ()) in
+        let checked_index0 = (Obj.magic checked_index) (Obj.magic ()) in
+        let invalid_index0 = (Obj.magic invalid_index) (Obj.magic ()) in
+        let api_entry0 = (Obj.magic api_entry) (Obj.magic ()) in
+        let classify0 = (Obj.magic classify) (Obj.magic ()) in
+        let found0 = (Obj.magic found) (Obj.magic ()) in
+        let message0 = (Obj.magic message) (Obj.magic ()) in
+        let absent_found0 = (Obj.magic absent_found) (Obj.magic ()) in
+        let absent_message0 = (Obj.magic absent_message) (Obj.magic ()) in
+        let reader_entry0 = (Obj.magic reader_entry) (Obj.magic ()) in
+        let decode0 = (Obj.magic decode) (Obj.magic ()) in
+        let parse0 = (Obj.magic parse) (Obj.magic ()) in
+        let format0 = (Obj.magic format) (Obj.magic ()) in
+        let from_nat0 = (Obj.magic from_nat) (Obj.magic ()) in
+        let ordinary0 = (Obj.magic ordinary) (Obj.magic ()) in
+        let resolve0 = (Obj.magic resolve) (Obj.magic ()) in
+        let failed0 = (Obj.magic failed) (Obj.magic ()) in
+        let invalid0 = (Obj.magic invalid) (Obj.magic ()) in
+        let update_two0 = (Obj.magic update_two) (Obj.magic ()) in
+        let update_one0 = (Obj.magic update_one) (Obj.magic ()) in
+        let update_arguments0 = (Obj.magic update_arguments) (Obj.magic ()) in
+        let put0 = (Obj.magic put) (Obj.magic ()) in
+        let unset0 = (Obj.magic unset) (Obj.magic ()) in
+        let local0 = (Obj.magic local) (Obj.magic ()) in
+        let assign_builtin0 = (Obj.magic assign_builtin) (Obj.magic ()) in
         let channel_setter = Obj.magic setter_entry0 remove0 in
-        let endpoints = Obj.magic endpoint_entry0 channel_effects channel_setter
-        in
-        let closed_channel = Obj.magic closed_entry0 returned0 returned_unit0 ""
-        in
+        let endpoints = Obj.magic endpoint_entry0 channel_effects channel_setter in
+        let closed_channel = Obj.magic closed_entry0 returned0 returned_unit0 "" in
         let assign_parts = Obj.magic assign_entry0 parts0 in
         let natural_index = fun value ->
-          Obj.magic checked_index0 (Obj.magic invalid_index0 ()) value
-        in
+        Obj.magic checked_index0 (Obj.magic invalid_index0 ()) value in
         let missing_message = Obj.magic absent_message0 () in
         let missing_found = Obj.magic absent_found0 () in
-        let api =
-          Obj.magic api_entry0 classify0 found0 message0 missing_found
-            missing_message
-        in
-        let io_get =
-          Obj.magic reader_entry0
-            (Obj.magic decode0 parse0 format0 from_nat0 natural_index)
-            (Obj.magic resolve0 api failed0 invalid0) ordinary0
-        in
+        let api = Obj.magic api_entry0 classify0 found0 message0 missing_found
+                    missing_message in
+        let io_get = Obj.magic reader_entry0
+                       (Obj.magic decode0 parse0 format0 from_nat0 natural_index)
+                       (Obj.magic resolve0 api failed0 invalid0) ordinary0 in
         let set_var = Obj.magic update_two0 put0 in
         let unset_var = Obj.magic update_one0 unset0 in
         let make_local = Obj.magic update_one0 local0 in
         let assign_builtin1 = Obj.magic update_arguments0 assign_builtin0 in
-        Soma_effect.return ((Obj.magic channel_effects), (channel_setter,
-        (endpoints, (closed_channel, ((Obj.magic starts0), ((Obj.magic drop0),
+        ((Obj.magic channel_effects), (channel_setter, (endpoints,
+        (closed_channel, ((Obj.magic starts0), ((Obj.magic drop0),
         ((Obj.magic is_name0), (assign_parts, ((Obj.magic is_assign0),
         (natural_index, (api, (io_get, (set_var, (unset_var, (make_local,
-        assign_builtin1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        assign_builtin1)))))))))))))))
 
     (** val soma_main :
         unit -> (channel_type * ((io, Uint63.t, channel, unit) setter * (((io ->
@@ -1911,8 +1879,7 @@ let prepared = Shell_arithmetic_tokens_root_bindings.soma_native_7368656c6c5f617
 (** val body : (string -> 'a1 result_token list) Soma_effect.entry **)
 
 let body =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-    (Obj.magic ())))
+  (Obj.magic prepared) (Obj.magic ())
 
 (** val soma_main :
     unit -> (string -> 'a1 result_token list) Soma_effect.entry **)
@@ -2106,12 +2073,10 @@ let arithmetic_evaluator =
     (** val body : evaluator Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic target), (Obj.magic ()))), (fun target0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic parse), (Obj.magic ()))),
-        (fun parse0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic format), (Obj.magic ()))), (fun format0 -> Soma_effect.return
-        (Obj.magic target0 parse0 format0))))))))
+      let target0 = (Obj.magic target) (Obj.magic ()) in
+        let parse0 = (Obj.magic parse) (Obj.magic ()) in
+        let format0 = (Obj.magic format) (Obj.magic ()) in
+        (Obj.magic target0 parse0 format0)
 
     (** val soma_main : unit -> evaluator Soma_effect.entry **)
 
@@ -2401,8 +2366,7 @@ let prepared = Shell_arithmetic_public_root_bindings.soma_native_7368656c6c5f617
 (** val body : 'a1 public_arith Soma_effect.entry **)
 
 let body =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-    (Obj.magic ())))
+  (Obj.magic prepared) (Obj.magic ())
 
 (** val soma_main : unit -> 'a1 public_arith Soma_effect.entry **)
 
@@ -2701,8 +2665,7 @@ let arith_io =
     (** val body : (io -> string -> Uint63.t) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-        (Obj.magic ())))
+      (Obj.magic prepared) (Obj.magic ())
 
     (** val soma_main : unit -> (io -> string -> Uint63.t) Soma_effect.entry **)
 
@@ -2864,8 +2827,7 @@ let prepared = Shell_arithmetic_parameter_root_bindings.soma_native_7368656c6c5f
 (** val body : 'a1 public_parameter Soma_effect.entry **)
 
 let body =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-    (Obj.magic ())))
+  (Obj.magic prepared) (Obj.magic ())
 
 (** val soma_main : unit -> 'a1 public_parameter Soma_effect.entry **)
 
@@ -3547,69 +3509,48 @@ let (scanner_api_native, (close_paren, (close_brace, (ansi_c, (scan_dollar, (til
         -> string list))))))))))) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic scanner_entry), (Obj.magic ()))), (fun scanner_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic length),
-        (Obj.magic ()))), (fun length0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic close_paren), (Obj.magic ()))),
-        (fun close_paren0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic close_brace), (Obj.magic ()))), (fun close_brace0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic dollar),
-        (Obj.magic ()))), (fun dollar0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic tilde), (Obj.magic ()))),
-        (fun tilde0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic ansi), (Obj.magic ()))), (fun ansi0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assignment), (Obj.magic ()))),
-        (fun assignment0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic display), (Obj.magic ()))), (fun display0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic pattern), (Obj.magic ()))),
-        (fun pattern0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic encode_entry), (Obj.magic ()))), (fun encode_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic encoded),
-        (Obj.magic ()))), (fun encoded0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic invalid_encoding),
-        (Obj.magic ()))), (fun invalid_encoding0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic glob_entry), (Obj.magic ()))),
-        (fun glob_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic paths), (Obj.magic ()))), (fun paths0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic sorted), (Obj.magic ()))),
-        (fun sorted0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic dot), (Obj.magic ()))), (fun dot0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic ordinary_word), (Obj.magic ()))),
-        (fun ordinary_word0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic ordinary_string), (Obj.magic ()))), (fun ordinary_string0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic borrow_lookup),
-        (Obj.magic ()))), (fun borrow_lookup0 ->
+      let scanner_entry0 = (Obj.magic scanner_entry) (Obj.magic ()) in
+        let length0 = (Obj.magic length) (Obj.magic ()) in
+        let close_paren0 = (Obj.magic close_paren) (Obj.magic ()) in
+        let close_brace0 = (Obj.magic close_brace) (Obj.magic ()) in
+        let dollar0 = (Obj.magic dollar) (Obj.magic ()) in
+        let tilde0 = (Obj.magic tilde) (Obj.magic ()) in
+        let ansi0 = (Obj.magic ansi) (Obj.magic ()) in
+        let assignment0 = (Obj.magic assignment) (Obj.magic ()) in
+        let display0 = (Obj.magic display) (Obj.magic ()) in
+        let pattern0 = (Obj.magic pattern) (Obj.magic ()) in
+        let encode_entry0 = (Obj.magic encode_entry) (Obj.magic ()) in
+        let encoded0 = (Obj.magic encoded) (Obj.magic ()) in
+        let invalid_encoding0 = (Obj.magic invalid_encoding) (Obj.magic ()) in
+        let glob_entry0 = (Obj.magic glob_entry) (Obj.magic ()) in
+        let paths0 = (Obj.magic paths) (Obj.magic ()) in
+        let sorted0 = (Obj.magic sorted) (Obj.magic ()) in
+        let dot0 = (Obj.magic dot) (Obj.magic ()) in
+        let ordinary_word0 = (Obj.magic ordinary_word) (Obj.magic ()) in
+        let ordinary_string0 = (Obj.magic ordinary_string) (Obj.magic ()) in
+        let borrow_lookup0 = (Obj.magic borrow_lookup) (Obj.magic ()) in
         let scanner = Obj.magic scanner_entry0 length0 in
         let close_paren1 = fun src index ->
-          Obj.magic close_paren0 scanner src index
-        in
+        Obj.magic close_paren0 scanner src index in
         let close_brace1 = fun src index ->
-          Obj.magic close_brace0 scanner src index
-        in
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic label_dollar),
+        Obj.magic close_brace0 scanner src index in
+        let dollar1 = (Obj.magic label_dollar)
         (Obj.magic (fun src index quoted mark add ->
           Obj.magic ordinary_word0
-            (Obj.magic dollar0 scanner src index quoted mark add))))),
-        (fun dollar1 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic label_tilde),
+            (Obj.magic dollar0 scanner src index quoted mark add))) in
+        let tilde1 = (Obj.magic label_tilde)
         (Obj.magic (fun src index assignment1 ->
-          Obj.magic tilde0 scanner src index assignment1)))),
-        (fun tilde1 ->
+          Obj.magic tilde0 scanner src index assignment1)) in
         let encode = fun src ->
-          Obj.magic ordinary_string0
-            (Obj.magic encoded0 (Obj.magic invalid_encoding0 ())
-              (Obj.magic encode_entry0 src))
-        in
+        Obj.magic ordinary_string0
+          (Obj.magic encoded0 (Obj.magic invalid_encoding0 ())
+            (Obj.magic encode_entry0 src)) in
         let lookup_factory = Obj.magic borrow_lookup0 lookup in
         let glob = fun cwd pattern1 ->
-          Obj.magic glob_entry0 paths0 (lookup_factory ()) sorted0 cwd dot0
-            pattern1
-        in
-        Soma_effect.return (scanner, (close_paren1, (close_brace1,
-        ((Obj.magic ansi0), ((Obj.magic dollar1), ((Obj.magic tilde1),
-        ((Obj.magic assignment0), (encode, ((Obj.magic display0),
-        ((Obj.magic pattern0), glob)))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        Obj.magic glob_entry0 paths0 (lookup_factory ()) sorted0 cwd dot0 pattern1 in
+        (scanner, (close_paren1, (close_brace1, ((Obj.magic ansi0),
+        ((Obj.magic dollar1), ((Obj.magic tilde1), ((Obj.magic assignment0),
+        (encode, ((Obj.magic display0), ((Obj.magic pattern0), glob))))))))))
 
     (** val soma_main :
         unit -> ((scan_result, scan_output) effects * ((string -> Uint63.t ->
@@ -3783,14 +3724,12 @@ let borrowed_unlines = Shell_output_lines_root_bindings.soma_native_7368656c6c5f
 (** val lines : (string -> string list) Soma_effect.entry **)
 
 let lines =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic borrowed_lines),
-    (Obj.magic ())))
+  (Obj.magic borrowed_lines) (Obj.magic ())
 
 (** val unlines : (string list -> string) Soma_effect.entry **)
 
 let unlines =
-  Soma_effect.export (Soma_effect.call_callback
-    ((Obj.magic borrowed_unlines), (Obj.magic ())))
+  (Obj.magic borrowed_unlines) (Obj.magic ())
 
 (** val soma_main :
     unit -> (string -> string list) Soma_effect.entry * (string list ->
@@ -4322,39 +4261,28 @@ let (abs, (path_io_native, (read_path, write_path))) =
         Stdlib.result Soma_handles.promise) * public_write))) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic absolute), (Obj.magic ()))), (fun absolute0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic paths),
-        (Obj.magic ()))), (fun paths0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic endpoints), (Obj.magic ()))),
-        (fun endpoints0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic directory), (Obj.magic ()))), (fun directory0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic normalize),
-        (Obj.magic ()))), (fun normalize0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic resolve), (Obj.magic ()))),
-        (fun resolve0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic image), (Obj.magic ()))), (fun image0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic strerror), (Obj.magic ()))),
-        (fun strerror0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic read_string), (Obj.magic ()))), (fun read_string0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic size),
-        (Obj.magic ()))), (fun size0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic truncate), (Obj.magic ()))),
-        (fun truncate0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic write_bytes), (Obj.magic ()))), (fun write_bytes0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic parent),
-        (Obj.magic ()))), (fun parent0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic new_file), (Obj.magic ()))),
-        (fun new_file0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic add), (Obj.magic ()))), (fun add0 ->
+      let absolute0 = (Obj.magic absolute) (Obj.magic ()) in
+        let paths0 = (Obj.magic paths) (Obj.magic ()) in
+        let endpoints0 = (Obj.magic endpoints) (Obj.magic ()) in
+        let directory0 = (Obj.magic directory) (Obj.magic ()) in
+        let normalize0 = (Obj.magic normalize) (Obj.magic ()) in
+        let resolve0 = (Obj.magic resolve) (Obj.magic ()) in
+        let image0 = (Obj.magic image) (Obj.magic ()) in
+        let strerror0 = (Obj.magic strerror) (Obj.magic ()) in
+        let read_string0 = (Obj.magic read_string) (Obj.magic ()) in
+        let size0 = (Obj.magic size) (Obj.magic ()) in
+        let truncate0 = (Obj.magic truncate) (Obj.magic ()) in
+        let write_bytes0 = (Obj.magic write_bytes) (Obj.magic ()) in
+        let parent0 = (Obj.magic parent) (Obj.magic ()) in
+        let new_file0 = (Obj.magic new_file) (Obj.magic ()) in
+        let add0 = (Obj.magic add) (Obj.magic ()) in
         let absolute1 = Obj.magic absolute0 directory0 normalize0 in
-        let path_ops =
-          Obj.magic paths0 (Stdlib.Ok "") (Stdlib.Ok "") (Stdlib.Error
-            "Is a directory") directory0 resolve0 image0 strerror0 read_string0
-            size0 truncate0 write_bytes0 parent0 new_file0 add0
-        in
-        let (read_path, write_path) = Obj.magic endpoints0 path_ops in
-        Soma_effect.return (absolute1, (path_ops, (read_path, write_path))))))))))))))))))))))))))))))))))
+        let path_ops = Obj.magic paths0 (Stdlib.Ok "") (Stdlib.Ok "")
+                         (Stdlib.Error "Is a directory") directory0 resolve0
+                         image0 strerror0 read_string0 size0 truncate0
+                         write_bytes0 parent0 new_file0 add0 in
+        ((let (read_path, write_path) = Obj.magic endpoints0 path_ops in
+          Soma_effect.return (absolute1, (path_ops, (read_path, write_path)))) ())
 
     (** val soma_main :
         unit -> ((io -> string -> string) * ((io, node, Bytes.t, out, unit ->
@@ -4564,32 +4492,27 @@ let borrowed_backslash = Shell_output_words_root_bindings.soma_native_7368656c6c
     (string list -> char list * string list) Soma_effect.entry **)
 
 let opt_flags =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic borrowed_flags),
-    (Obj.magic ())))
+  (Obj.magic borrowed_flags) (Obj.magic ())
 
 (** val has : ('a1 list -> 'a1 -> bool) Soma_effect.entry **)
 
 let has =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared_has),
-    (Obj.magic ())))
+  (Obj.magic prepared_has) (Obj.magic ())
 
 (** val echo_escapes : (string -> string * bool) Soma_effect.entry **)
 
 let echo_escapes =
-  Soma_effect.export (Soma_effect.call_callback
-    ((Obj.magic borrowed_escapes), (Obj.magic ())))
+  (Obj.magic borrowed_escapes) (Obj.magic ())
 
 (** val shell_quote : (string -> string) Soma_effect.entry **)
 
 let shell_quote =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic borrowed_quote),
-    (Obj.magic ())))
+  (Obj.magic borrowed_quote) (Obj.magic ())
 
 (** val backslash_quote : (string -> string) Soma_effect.entry **)
 
 let backslash_quote =
-  Soma_effect.export (Soma_effect.call_callback
-    ((Obj.magic borrowed_backslash), (Obj.magic ())))
+  (Obj.magic borrowed_backslash) (Obj.magic ())
 
 (** val soma_main :
     unit -> (string list -> char list * string list) Soma_effect.entry * ((__
@@ -5418,97 +5341,65 @@ let (scope_canonical, (scope_native, (scope_environment_effects, (scope_path_fac
         node source_ops)))))) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic canonical_entry), (Obj.magic ()))), (fun canonical_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic native_entry),
-        (Obj.magic ()))), (fun native_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic environment_entry),
-        (Obj.magic ()))), (fun environment_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic path_entry), (Obj.magic ()))),
-        (fun path_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic source_entry), (Obj.magic ()))), (fun source_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic keep),
-        (Obj.magic ()))), (fun keep0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic byte), (Obj.magic ()))),
-        (fun byte0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic contains), (Obj.magic ()))), (fun contains0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic split),
-        (Obj.magic ()))), (fun split0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assign), (Obj.magic ()))),
-        (fun assign0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic parts), (Obj.magic ()))), (fun parts0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic quote), (Obj.magic ()))),
-        (fun quote0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic unlines), (Obj.magic ()))), (fun unlines0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assign_state), (Obj.magic ()))),
-        (fun assign_state0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic arguments_state), (Obj.magic ()))), (fun arguments_state0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic replace_state),
-        (Obj.magic ()))), (fun replace_state0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic positions_state),
-        (Obj.magic ()))), (fun positions_state0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic read_path), (Obj.magic ()))),
-        (fun read_path0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic local_name), (Obj.magic ()))), (fun local_name0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic local_error),
-        (Obj.magic ()))), (fun local_error0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic path_key), (Obj.magic ()))),
-        (fun path_key0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic home_key), (Obj.magic ()))), (fun home_key0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic oldpwd_lookup),
-        (Obj.magic ()))), (fun oldpwd_lookup0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic oldpwd_store), (Obj.magic ()))),
-        (fun oldpwd_store0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic pwd_key), (Obj.magic ()))), (fun pwd_key0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic default_path), (Obj.magic ()))),
-        (fun default_path0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic root_path), (Obj.magic ()))), (fun root_path0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic dot_path),
-        (Obj.magic ()))), (fun dot_path0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic missing), (Obj.magic ()))),
-        (fun missing0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic line_end), (Obj.magic ()))), (fun line_end0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic zero_flag),
-        (Obj.magic ()))), (fun zero_flag0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic sort), (Obj.magic ()))),
-        (fun sort0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic compare_pair), (Obj.magic ()))), (fun compare_pair0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic lookup),
-        (Obj.magic ()))), (fun lookup0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic environment_field),
-        (Obj.magic ()))), (fun environment_field0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic directory_field),
-        (Obj.magic ()))), (fun directory_field0 ->
+      let canonical_entry0 = (Obj.magic canonical_entry) (Obj.magic ()) in
+        let native_entry0 = (Obj.magic native_entry) (Obj.magic ()) in
+        let environment_entry0 = (Obj.magic environment_entry) (Obj.magic ()) in
+        let path_entry0 = (Obj.magic path_entry) (Obj.magic ()) in
+        let source_entry0 = (Obj.magic source_entry) (Obj.magic ()) in
+        let keep0 = (Obj.magic keep) (Obj.magic ()) in
+        let byte0 = (Obj.magic byte) (Obj.magic ()) in
+        let contains0 = (Obj.magic contains) (Obj.magic ()) in
+        let split0 = (Obj.magic split) (Obj.magic ()) in
+        let assign0 = (Obj.magic assign) (Obj.magic ()) in
+        let parts0 = (Obj.magic parts) (Obj.magic ()) in
+        let quote0 = (Obj.magic quote) (Obj.magic ()) in
+        let unlines0 = (Obj.magic unlines) (Obj.magic ()) in
+        let assign_state0 = (Obj.magic assign_state) (Obj.magic ()) in
+        let arguments_state0 = (Obj.magic arguments_state) (Obj.magic ()) in
+        let replace_state0 = (Obj.magic replace_state) (Obj.magic ()) in
+        let positions_state0 = (Obj.magic positions_state) (Obj.magic ()) in
+        let read_path0 = (Obj.magic read_path) (Obj.magic ()) in
+        let local_name0 = (Obj.magic local_name) (Obj.magic ()) in
+        let local_error0 = (Obj.magic local_error) (Obj.magic ()) in
+        let path_key0 = (Obj.magic path_key) (Obj.magic ()) in
+        let home_key0 = (Obj.magic home_key) (Obj.magic ()) in
+        let oldpwd_lookup0 = (Obj.magic oldpwd_lookup) (Obj.magic ()) in
+        let oldpwd_store0 = (Obj.magic oldpwd_store) (Obj.magic ()) in
+        let pwd_key0 = (Obj.magic pwd_key) (Obj.magic ()) in
+        let default_path0 = (Obj.magic default_path) (Obj.magic ()) in
+        let root_path0 = (Obj.magic root_path) (Obj.magic ()) in
+        let dot_path0 = (Obj.magic dot_path) (Obj.magic ()) in
+        let missing0 = (Obj.magic missing) (Obj.magic ()) in
+        let line_end0 = (Obj.magic line_end) (Obj.magic ()) in
+        let zero_flag0 = (Obj.magic zero_flag) (Obj.magic ()) in
+        let sort0 = (Obj.magic sort) (Obj.magic ()) in
+        let compare_pair0 = (Obj.magic compare_pair) (Obj.magic ()) in
+        let lookup0 = (Obj.magic lookup) (Obj.magic ()) in
+        let environment_field0 = (Obj.magic environment_field) (Obj.magic ()) in
+        let directory_field0 = (Obj.magic directory_field) (Obj.magic ()) in
         let zero_end = "\000" in
-        let canonical0 =
-          Obj.magic canonical_entry0 local_name0 local_error0 path_key0 home_key0
-            oldpwd_lookup0 oldpwd_store0 pwd_key0 default_path0 root_path0
-            dot_path0 missing0 line_end0 zero_end zero_flag0
-        in
-        let native =
-          Obj.magic native_entry0 keep0 byte0 contains0 split0 assign0 parts0
-            quote0 unlines0 (Obj.magic sort0 compare_pair0)
-        in
+        let canonical0 = Obj.magic canonical_entry0 local_name0 local_error0
+                           path_key0 home_key0 oldpwd_lookup0 oldpwd_store0
+                           pwd_key0 default_path0 root_path0 dot_path0 missing0
+                           line_end0 zero_end zero_flag0 in
+        let native = Obj.magic native_entry0 keep0 byte0 contains0 split0 assign0
+                       parts0 quote0 unlines0 (Obj.magic sort0 compare_pair0) in
         let environment_effects = fun io0 out0 run ->
-          opaque
-            (Obj.magic environment_entry0 assign_state0 arguments_state0
-              replace_state0)
-            native canonical0 io0 out0 run
-        in
+        opaque
+          (Obj.magic environment_entry0 assign_state0 arguments_state0
+            replace_state0)
+          native canonical0 io0 out0 run in
         let path_builder = Obj.magic path_entry0 lookup0 in
         let path_factory = path_builder native canonical0 in
         let path_effects = fun io0 ->
-          path_factory (Obj.magic environment_field0 io0)
-            (Obj.magic directory_field0 io0)
-        in
+        path_factory (Obj.magic environment_field0 io0)
+          (Obj.magic directory_field0 io0) in
         let source_effects = fun io0 out0 run ->
-          let read = Obj.magic read_path0 io0 in
-          let paths = path_effects io0 in
-          opaque (Obj.magic source_entry0 positions_state0) paths io0 read run
-            out0
-        in
-        Soma_effect.return (canonical0, (native, (environment_effects,
-        (path_factory, (path_effects, source_effects))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        let read = Obj.magic read_path0 io0 in
+        let paths = path_effects io0 in
+        opaque (Obj.magic source_entry0 positions_state0) paths io0 read run out0 in
+        (canonical0, (native, (environment_effects, (path_factory, (path_effects,
+        source_effects)))))
 
     (** val soma_main :
         unit -> (canonical * (native_scope * ((io -> out -> (string list ->
@@ -5664,8 +5555,7 @@ let borrowed_format = Shell_output_format_root_bindings.soma_native_7368656c6c5f
     (string -> string list -> string * string list) Soma_effect.entry **)
 
 let printf_format =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic borrowed_format),
-    (Obj.magic ())))
+  (Obj.magic borrowed_format) (Obj.magic ())
 
 (** val soma_main :
     unit -> (string -> string list -> string * string list) Soma_effect.entry **)
@@ -6045,8 +5935,7 @@ let test_eval_with =
     (** val body : public_test_with Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-        (Obj.magic ())))
+      (Obj.magic prepared) (Obj.magic ())
 
     (** val soma_main : unit -> public_test_with Soma_effect.entry **)
 
@@ -6524,16 +6413,12 @@ let test_eval =
     (** val body : public_test Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic reborrow), (Obj.magic ()))), (fun reborrow0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic target),
-        (Obj.magic ()))), (fun target0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic identity_native),
-        (Obj.magic ()))), (fun native -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic identity_effects),
-        (Obj.magic ()))), (fun effects -> Soma_effect.call_callback
-        ((Obj.magic invoke),
-        (Obj.magic ((Obj.magic reborrow0 target0), (native, effects)))))))))))))
+      let reborrow0 = (Obj.magic reborrow) (Obj.magic ()) in
+        let target0 = (Obj.magic target) (Obj.magic ()) in
+        let native = (Obj.magic identity_native) (Obj.magic ()) in
+        let effects = (Obj.magic identity_effects) (Obj.magic ()) in
+        (Obj.magic invoke)
+        (Obj.magic ((Obj.magic reborrow0 target0), (native, effects)))
 
     (** val soma_main : unit -> public_test Soma_effect.entry **)
 
@@ -6925,10 +6810,9 @@ let expr_eval =
         (string list -> (string, string) Stdlib.result) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic target), (Obj.magic ()))), (fun target0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic intrinsic), (Obj.magic ()))),
-        (fun intrinsic0 -> Soma_effect.return (Obj.magic target0 intrinsic0))))))
+      let target0 = (Obj.magic target) (Obj.magic ()) in
+        let intrinsic0 = (Obj.magic intrinsic) (Obj.magic ()) in
+        (Obj.magic target0 intrinsic0)
 
     (** val soma_main :
         unit -> (string list -> (string, string) Stdlib.result) Soma_effect.entry **)
@@ -7964,62 +7848,44 @@ let (patch_effects, (apply_patch, (perm_bits, (mode_effects, (apply_mode, (copy_
         Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic absolute_value), (Obj.magic ()))), (fun absolute_value0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic read_path),
-        (Obj.magic ()))), (fun read_path0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic write_path), (Obj.magic ()))),
-        (fun _ -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic patch), (Obj.magic ()))), (fun patch0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic modes), (Obj.magic ()))),
-        (fun modes0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clone), (Obj.magic ()))), (fun clone0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic copy), (Obj.magic ()))),
-        (fun copy0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic relative_closed), (Obj.magic ()))), (fun relative_closed0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic apply_mode),
-        (Obj.magic ()))), (fun apply_mode0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic apply_patch), (Obj.magic ()))),
-        (fun apply_patch0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic integer), (Obj.magic ()))), (fun integer0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic split), (Obj.magic ()))),
-        (fun split0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic length), (Obj.magic ()))), (fun length0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic byte), (Obj.magic ()))),
-        (fun byte0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic drop), (Obj.magic ()))), (fun drop0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic fold), (Obj.magic ()))),
-        (fun fold0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow_parent), (Obj.magic ()))), (fun borrow_parent0 ->
-        Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow_patch_write), (Obj.magic ()))),
-        (fun borrow_patch_write0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic no_input), (Obj.magic ()))), (fun no_input0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic permissions),
-        (Obj.magic ()))), (fun permissions0 ->
+      let absolute_value0 = (Obj.magic absolute_value) (Obj.magic ()) in
+        let read_path0 = (Obj.magic read_path) (Obj.magic ()) in
+        let _ = (Obj.magic write_path) (Obj.magic ()) in
+        let patch0 = (Obj.magic patch) (Obj.magic ()) in
+        let modes0 = (Obj.magic modes) (Obj.magic ()) in
+        let clone0 = (Obj.magic clone) (Obj.magic ()) in
+        let copy0 = (Obj.magic copy) (Obj.magic ()) in
+        let relative_closed0 = (Obj.magic relative_closed) (Obj.magic ()) in
+        let apply_mode0 = (Obj.magic apply_mode) (Obj.magic ()) in
+        let apply_patch0 = (Obj.magic apply_patch) (Obj.magic ()) in
+        let integer0 = (Obj.magic integer) (Obj.magic ()) in
+        let split0 = (Obj.magic split) (Obj.magic ()) in
+        let length0 = (Obj.magic length) (Obj.magic ()) in
+        let byte0 = (Obj.magic byte) (Obj.magic ()) in
+        let drop0 = (Obj.magic drop) (Obj.magic ()) in
+        let fold0 = (Obj.magic fold) (Obj.magic ()) in
+        let borrow_parent0 = (Obj.magic borrow_parent) (Obj.magic ()) in
+        let borrow_patch_write0 = (Obj.magic borrow_patch_write)
+        (Obj.magic ()) in let no_input0 = (Obj.magic no_input) (Obj.magic ()) in
+        let permissions0 = (Obj.magic permissions) (Obj.magic ()) in
         let parent_factory = Obj.magic borrow_parent0 parent in
         let write_factory = Obj.magic borrow_patch_write0 patch_write in
         let patch_effects = fun owner output input ->
-          Obj.magic patch0 absolute_value0 (parent_factory ()) read_path0
-            (write_factory ()) owner output input
-        in
+        Obj.magic patch0 absolute_value0 (parent_factory ()) read_path0
+          (write_factory ()) owner output input in
         let apply_patch1 = fun owner text output ->
-          Obj.magic apply_patch0 (patch_effects owner output no_input0) text
-        in
-        let mode_effects =
-          Obj.magic modes0 integer0 split0 length0 byte0 drop0 fold0
-        in
+        Obj.magic apply_patch0 (patch_effects owner output no_input0) text in
+        let mode_effects = Obj.magic modes0 integer0 split0 length0 byte0 drop0
+                             fold0 in
         let apply_mode1 = fun spec node0 ->
-          Obj.magic apply_mode0 mode_effects spec node0
-        in
+        Obj.magic apply_mode0 mode_effects spec node0 in
         let copy_node = fun node0 -> Obj.magic copy0 clone0 node0 in
-        Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic path_canonical_scope), (Obj.magic ()))), (fun scope ->
-        let (path_core, canonical) = Obj.magic scope in
-        Soma_effect.return (patch_effects, (apply_patch1,
-        ((Obj.magic permissions0), (mode_effects, (apply_mode1,
-        ((Obj.magic clone0), (copy_node, (path_core, (canonical,
-        (Obj.magic relative_closed0)))))))))))))))))))))))))))))))))))))))))))))))))))))
+        let scope = (Obj.magic path_canonical_scope) (Obj.magic ()) in
+        ((let (path_core, canonical) = Obj.magic scope in
+          Soma_effect.return (patch_effects, (apply_patch1,
+          ((Obj.magic permissions0), (mode_effects, (apply_mode1,
+          ((Obj.magic clone0), (copy_node, (path_core, (canonical,
+          (Obj.magic relative_closed0))))))))))) ())
 
     (** val soma_main :
         unit -> ((io -> out -> (unit -> string Soma_handles.promise) -> (node,
@@ -10433,189 +10299,136 @@ let (consumable, (runtime_input_empty, (runtime_external_native, (runtime_exit_v
         Soma_handles.promise))))))))))))))))))))))))))) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic empty_input), (Obj.magic ()))), (fun empty_input0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic external_entry),
-        (Obj.magic ()))), (fun external_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic scope), (Obj.magic ()))),
-        (fun scope0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic exit_view), (Obj.magic ()))), (fun exit_view0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic bind_scope),
-        (Obj.magic ()))), (fun bind_scope0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic top_entry), (Obj.magic ()))),
-        (fun top_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic git_hint), (Obj.magic ()))), (fun git_hint0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic names_entry),
-        (Obj.magic ()))), (fun names_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic contexts0), (Obj.magic ()))),
-        (fun contexts1 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clocks_entry), (Obj.magic ()))), (fun clocks_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic updates),
-        (Obj.magic ()))), (fun updates0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic sleep_entry), (Obj.magic ()))),
-        (fun sleep_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic lines_entry), (Obj.magic ()))), (fun lines_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic text_entry),
-        (Obj.magic ()))), (fun text_entry0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic tools_entry), (Obj.magic ()))),
-        (fun tools_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic scope_entry), (Obj.magic ()))), (fun scope_entry0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic map_unit),
-        (Obj.magic ()))), (fun map_unit0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic environment0), (Obj.magic ()))),
-        (fun environment1 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic directory), (Obj.magic ()))), (fun directory0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic script_exit),
-        (Obj.magic ()))), (fun script_exit0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic subshell), (Obj.magic ()))),
-        (fun subshell0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic read), (Obj.magic ()))), (fun read0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic write), (Obj.magic ()))),
-        (fun write0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic contains), (Obj.magic ()))), (fun contains0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic basename),
-        (Obj.magic ()))), (fun basename0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic fold), (Obj.magic ()))),
-        (fun fold0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic length), (Obj.magic ()))), (fun length0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic byte), (Obj.magic ()))),
-        (fun byte0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic substring), (Obj.magic ()))), (fun substring0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic parse_float),
-        (Obj.magic ()))), (fun parse_float0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic multiply), (Obj.magic ()))),
-        (fun multiply0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic plus), (Obj.magic ()))), (fun plus0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic concat), (Obj.magic ()))),
-        (fun concat0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic append), (Obj.magic ()))), (fun append0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic lines), (Obj.magic ()))),
-        (fun lines0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic mapi), (Obj.magic ()))), (fun mapi0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic init), (Obj.magic ()))),
-        (fun init0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic scope_environment), (Obj.magic ()))),
-        (fun scope_environment0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic scope_source), (Obj.magic ()))), (fun scope_source0 ->
-        Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic scope_directory), (Obj.magic ()))), (fun scope_directory0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic scope_resolver),
-        (Obj.magic ()))), (fun scope_resolver0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic scope_canonical),
-        (Obj.magic ()))), (fun scope_canonical0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic scope_set), (Obj.magic ()))),
-        (fun scope_set0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic prompt), (Obj.magic ()))), (fun prompt0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic timer), (Obj.magic ()))),
-        (fun timer0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow_exit), (Obj.magic ()))), (fun borrow_exit0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic lookup),
-        (Obj.magic ()))), (fun lookup0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic lexical), (Obj.magic ()))),
-        (fun lexical0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic invoke_lex), (Obj.magic ()))), (fun invoke_lex0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic slot),
-        (Obj.magic ()))), (fun slot0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic format_line), (Obj.magic ()))),
-        (fun format_line0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic head), (Obj.magic ()))), (fun head0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic tail), (Obj.magic ()))),
-        (fun tail0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow_zero), (Obj.magic ()))), (fun borrow_zero0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic seconds),
-        (Obj.magic ()))), (fun seconds0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic minutes), (Obj.magic ()))),
-        (fun minutes0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic hours), (Obj.magic ()))), (fun hours0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic days), (Obj.magic ()))),
-        (fun days0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic nanos), (Obj.magic ()))), (fun nanos0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic empty), (Obj.magic ()))),
-        (fun empty0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic grok), (Obj.magic ()))), (fun grok0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_0), (Obj.magic ()))),
-        (fun clock_14 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_1), (Obj.magic ()))), (fun clock_15 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_2), (Obj.magic ()))),
-        (fun clock_16 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_3), (Obj.magic ()))), (fun clock_17 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_4), (Obj.magic ()))),
-        (fun clock_18 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_5), (Obj.magic ()))), (fun clock_19 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_6), (Obj.magic ()))),
-        (fun clock_20 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_7), (Obj.magic ()))), (fun clock_21 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_8), (Obj.magic ()))),
-        (fun clock_22 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_9), (Obj.magic ()))), (fun clock_23 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_10), (Obj.magic ()))),
-        (fun clock_24 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock_11), (Obj.magic ()))), (fun clock_25 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic clock_12),
-        (Obj.magic ()))), (fun clock_26 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_13), (Obj.magic ()))),
-        (fun clock_27 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic line_0), (Obj.magic ()))), (fun line_7 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic line_1), (Obj.magic ()))),
-        (fun line_8 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic line_2), (Obj.magic ()))), (fun line_9 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic line_3), (Obj.magic ()))),
-        (fun line_10 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic line_4), (Obj.magic ()))), (fun line_11 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic line_5), (Obj.magic ()))),
-        (fun line_12 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic line_6), (Obj.magic ()))), (fun line_13 -> Soma_effect.bind
-        ((Soma_effect.new_reference (Obj.magic [])), (fun consumable ->
+      let empty_input0 = (Obj.magic empty_input) (Obj.magic ()) in
+        let external_entry0 = (Obj.magic external_entry) (Obj.magic ()) in
+        let scope0 = (Obj.magic scope) (Obj.magic ()) in
+        let exit_view0 = (Obj.magic exit_view) (Obj.magic ()) in
+        let bind_scope0 = (Obj.magic bind_scope) (Obj.magic ()) in
+        let top_entry0 = (Obj.magic top_entry) (Obj.magic ()) in
+        let git_hint0 = (Obj.magic git_hint) (Obj.magic ()) in
+        let names_entry0 = (Obj.magic names_entry) (Obj.magic ()) in
+        let contexts1 = (Obj.magic contexts0) (Obj.magic ()) in
+        let clocks_entry0 = (Obj.magic clocks_entry) (Obj.magic ()) in
+        let updates0 = (Obj.magic updates) (Obj.magic ()) in
+        let sleep_entry0 = (Obj.magic sleep_entry) (Obj.magic ()) in
+        let lines_entry0 = (Obj.magic lines_entry) (Obj.magic ()) in
+        let text_entry0 = (Obj.magic text_entry) (Obj.magic ()) in
+        let tools_entry0 = (Obj.magic tools_entry) (Obj.magic ()) in
+        let scope_entry0 = (Obj.magic scope_entry) (Obj.magic ()) in
+        let map_unit0 = (Obj.magic map_unit) (Obj.magic ()) in
+        let environment1 = (Obj.magic environment0) (Obj.magic ()) in
+        let directory0 = (Obj.magic directory) (Obj.magic ()) in
+        let script_exit0 = (Obj.magic script_exit) (Obj.magic ()) in
+        let subshell0 = (Obj.magic subshell) (Obj.magic ()) in
+        let read0 = (Obj.magic read) (Obj.magic ()) in
+        let write0 = (Obj.magic write) (Obj.magic ()) in
+        let contains0 = (Obj.magic contains) (Obj.magic ()) in
+        let basename0 = (Obj.magic basename) (Obj.magic ()) in
+        let fold0 = (Obj.magic fold) (Obj.magic ()) in
+        let length0 = (Obj.magic length) (Obj.magic ()) in
+        let byte0 = (Obj.magic byte) (Obj.magic ()) in
+        let substring0 = (Obj.magic substring) (Obj.magic ()) in
+        let parse_float0 = (Obj.magic parse_float) (Obj.magic ()) in
+        let multiply0 = (Obj.magic multiply) (Obj.magic ()) in
+        let plus0 = (Obj.magic plus) (Obj.magic ()) in
+        let concat0 = (Obj.magic concat) (Obj.magic ()) in
+        let append0 = (Obj.magic append) (Obj.magic ()) in
+        let lines0 = (Obj.magic lines) (Obj.magic ()) in
+        let mapi0 = (Obj.magic mapi) (Obj.magic ()) in
+        let init0 = (Obj.magic init) (Obj.magic ()) in
+        let scope_environment0 = (Obj.magic scope_environment) (Obj.magic ()) in
+        let scope_source0 = (Obj.magic scope_source) (Obj.magic ()) in
+        let scope_directory0 = (Obj.magic scope_directory) (Obj.magic ()) in
+        let scope_resolver0 = (Obj.magic scope_resolver) (Obj.magic ()) in
+        let scope_canonical0 = (Obj.magic scope_canonical) (Obj.magic ()) in
+        let scope_set0 = (Obj.magic scope_set) (Obj.magic ()) in
+        let prompt0 = (Obj.magic prompt) (Obj.magic ()) in
+        let timer0 = (Obj.magic timer) (Obj.magic ()) in
+        let borrow_exit0 = (Obj.magic borrow_exit) (Obj.magic ()) in
+        let lookup0 = (Obj.magic lookup) (Obj.magic ()) in
+        let lexical0 = (Obj.magic lexical) (Obj.magic ()) in
+        let invoke_lex0 = (Obj.magic invoke_lex) (Obj.magic ()) in
+        let slot0 = (Obj.magic slot) (Obj.magic ()) in
+        let format_line0 = (Obj.magic format_line) (Obj.magic ()) in
+        let head0 = (Obj.magic head) (Obj.magic ()) in
+        let tail0 = (Obj.magic tail) (Obj.magic ()) in
+        let borrow_zero0 = (Obj.magic borrow_zero) (Obj.magic ()) in
+        let seconds0 = (Obj.magic seconds) (Obj.magic ()) in
+        let minutes0 = (Obj.magic minutes) (Obj.magic ()) in
+        let hours0 = (Obj.magic hours) (Obj.magic ()) in
+        let days0 = (Obj.magic days) (Obj.magic ()) in
+        let nanos0 = (Obj.magic nanos) (Obj.magic ()) in
+        let empty0 = (Obj.magic empty) (Obj.magic ()) in
+        let grok0 = (Obj.magic grok) (Obj.magic ()) in
+        let clock_14 = (Obj.magic clock_0) (Obj.magic ()) in
+        let clock_15 = (Obj.magic clock_1) (Obj.magic ()) in
+        let clock_16 = (Obj.magic clock_2) (Obj.magic ()) in
+        let clock_17 = (Obj.magic clock_3) (Obj.magic ()) in
+        let clock_18 = (Obj.magic clock_4) (Obj.magic ()) in
+        let clock_19 = (Obj.magic clock_5) (Obj.magic ()) in
+        let clock_20 = (Obj.magic clock_6) (Obj.magic ()) in
+        let clock_21 = (Obj.magic clock_7) (Obj.magic ()) in
+        let clock_22 = (Obj.magic clock_8) (Obj.magic ()) in
+        let clock_23 = (Obj.magic clock_9) (Obj.magic ()) in
+        let clock_24 = (Obj.magic clock_10) (Obj.magic ()) in
+        let clock_25 = (Obj.magic clock_11) (Obj.magic ()) in
+        let clock_26 = (Obj.magic clock_12) (Obj.magic ()) in
+        let clock_27 = (Obj.magic clock_13) (Obj.magic ()) in
+        let line_7 = (Obj.magic line_0) (Obj.magic ()) in
+        let line_8 = (Obj.magic line_1) (Obj.magic ()) in
+        let line_9 = (Obj.magic line_2) (Obj.magic ()) in
+        let line_10 = (Obj.magic line_3) (Obj.magic ()) in
+        let line_11 = (Obj.magic line_4) (Obj.magic ()) in
+        let line_12 = (Obj.magic line_5) (Obj.magic ()) in
+        let line_13 = (Obj.magic line_6) (Obj.magic ()) in
+        let consumable = ((Soma_effect.new_reference (Obj.magic [])) ()) in
         let empty_input1 = opaque (Obj.magic empty_input0 map_unit0 empty0) in
-        let external0 =
-          Obj.magic external_entry0 (Obj.magic prompt0 timer0 empty_input1)
-            environment1 directory0
-        in
-        let scope_bound =
-          Obj.magic bind_scope0 script_exit0 subshell0
-            (Obj.magic borrow_exit0 exit_view0) scope0
-        in
-        let (script_exit1, subshell1) = scope_bound in
-        let top = Obj.magic top_entry0 read0 write0 in
-        let lex = fun source0 ->
-          Obj.magic invoke_lex0 lexical0 (Some (Obj.magic slot0 ())) source0
-        in
-        let names = Obj.magic names_entry0 contains0 basename0 lookup0 in
-        let clocks =
-          Obj.magic clocks_entry0 clock_14 clock_15 clock_16 clock_17 clock_18
-            clock_19 clock_20 clock_21 clock_22 clock_23 clock_24 clock_25
-            clock_26 clock_27
-        in
-        let (unset, p) = Obj.magic updates0 in
-        let (trap, shift) = p in
-        let sleep =
-          Obj.magic sleep_entry0 fold0 length0 byte0 substring0 parse_float0
-            (Obj.magic borrow_zero0 zero) seconds0 minutes0 hours0 days0 nanos0
-            multiply0 plus0
-        in
-        let line_literals0 =
-          Obj.magic lines_entry0 line_7 line_8 line_9 line_10 line_11 line_12
-            line_13
-        in
-        let text =
-          Obj.magic text_entry0 concat0 append0 lines0 mapi0 init0 format_line0
-        in
-        let tools = Obj.magic tools_entry0 head0 tail0 in
-        let commands =
-          Obj.magic scope_entry0 scope_environment0 scope_source0
-            scope_directory0 scope_resolver0 scope_canonical0 scope_set0
-        in
-        let (source0, p0) = commands in
-        let (export, p1) = p0 in
-        let (set, p2) = p1 in
-        let (environment2, p3) = p2 in
-        let (printenv, directory1) = p3 in
-        Soma_effect.return ((Obj.magic consumable), (empty_input1, (external0,
-        ((Obj.magic exit_view0), ((Obj.magic scope0), (script_exit1, (subshell1,
-        (top, ((Obj.magic git_hint0), ((Obj.magic grok0), (lex, (names,
-        ((Obj.magic contexts1), (clocks, (unset, (trap, (shift, (sleep,
-        (line_literals0, (text, (tools, (source0, (export, (set, (environment2,
-        (printenv, directory1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        let external0 = Obj.magic external_entry0
+                          (Obj.magic prompt0 timer0 empty_input1) environment1
+                          directory0 in
+        let scope_bound = Obj.magic bind_scope0 script_exit0 subshell0
+                            (Obj.magic borrow_exit0 exit_view0) scope0 in
+        ((let (script_exit1, subshell1) = scope_bound in
+          let top = Obj.magic top_entry0 read0 write0 in
+          let lex = fun source0 ->
+            Obj.magic invoke_lex0 lexical0 (Some (Obj.magic slot0 ())) source0
+          in
+          let names = Obj.magic names_entry0 contains0 basename0 lookup0 in
+          let clocks =
+            Obj.magic clocks_entry0 clock_14 clock_15 clock_16 clock_17 clock_18
+              clock_19 clock_20 clock_21 clock_22 clock_23 clock_24 clock_25
+              clock_26 clock_27
+          in
+          let (unset, p) = Obj.magic updates0 in
+          let (trap, shift) = p in
+          let sleep =
+            Obj.magic sleep_entry0 fold0 length0 byte0 substring0 parse_float0
+              (Obj.magic borrow_zero0 zero) seconds0 minutes0 hours0 days0 nanos0
+              multiply0 plus0
+          in
+          let line_literals0 =
+            Obj.magic lines_entry0 line_7 line_8 line_9 line_10 line_11 line_12
+              line_13
+          in
+          let text =
+            Obj.magic text_entry0 concat0 append0 lines0 mapi0 init0 format_line0
+          in
+          let tools = Obj.magic tools_entry0 head0 tail0 in
+          let commands =
+            Obj.magic scope_entry0 scope_environment0 scope_source0
+              scope_directory0 scope_resolver0 scope_canonical0 scope_set0
+          in
+          let (source0, p0) = commands in
+          let (export, p1) = p0 in
+          let (set, p2) = p1 in
+          let (environment2, p3) = p2 in
+          let (printenv, directory1) = p3 in
+          Soma_effect.return ((Obj.magic consumable), (empty_input1, (external0,
+          ((Obj.magic exit_view0), ((Obj.magic scope0), (script_exit1,
+          (subshell1, (top, ((Obj.magic git_hint0), ((Obj.magic grok0), (lex,
+          (names, ((Obj.magic contexts1), (clocks, (unset, (trap, (shift, (sleep,
+          (line_literals0, (text, (tools, (source0, (export, (set, (environment2,
+          (printenv, directory1))))))))))))))))))))))))))) ())
 
     (** val soma_main :
         unit -> (((unit -> string Soma_handles.promise) * string option
@@ -11097,8 +10910,7 @@ let prepared = Shell_dispatch_parse_root_bindings.soma_native_7368656c6c5f646973
     list option) Soma_effect.entry **)
 
 let body =
-  Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-    (Obj.magic ())))
+  (Obj.magic prepared) (Obj.magic ())
 
 (** val soma_main :
     unit -> ('a1 token list -> ('a1 command list * (string * 'a1 command
@@ -11339,8 +11151,7 @@ let lookup_effects =
         Soma_handles.reference command) list, out) effects) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-        (Obj.magic ())))
+      (Obj.magic prepared) (Obj.magic ())
 
     (** val soma_main :
         unit -> (io -> out -> (string -> string option) -> ((string * string
@@ -11593,8 +11404,7 @@ let external_ =
     (** val body : public_external Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared),
-        (Obj.magic ())))
+      (Obj.magic prepared) (Obj.magic ())
 
     (** val soma_main : unit -> public_external Soma_effect.entry **)
 
@@ -14185,287 +13995,180 @@ let command_body =
         Soma_handles.promise) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic stdout), (Obj.magic ()))), (fun stdout0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic stderr), (Obj.magic ()))),
-        (fun stderr0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic io_state), (Obj.magic ()))), (fun io_state0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic directory),
-        (Obj.magic ()))), (fun directory0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic length), (Obj.magic ()))),
-        (fun length0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic byte), (Obj.magic ()))), (fun byte0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic concat), (Obj.magic ()))),
-        (fun concat0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic append), (Obj.magic ()))), (fun append0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic tail), (Obj.magic ()))),
-        (fun tail0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic filter), (Obj.magic ()))), (fun filter0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic all), (Obj.magic ()))),
-        (fun all0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic drop), (Obj.magic ()))), (fun drop0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic buffer0), (Obj.magic ()))),
-        (fun buffer1 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic iter), (Obj.magic ()))), (fun iter0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic add_char), (Obj.magic ()))),
-        (fun add_char0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic add_text), (Obj.magic ()))), (fun add_text0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic contents),
-        (Obj.magic ()))), (fun contents0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic index), (Obj.magic ()))),
-        (fun index0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic substring), (Obj.magic ()))), (fun substring0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic make_node),
-        (Obj.magic ()))), (fun make_node0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic make_directory),
-        (Obj.magic ()))), (fun make_directory0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic remove), (Obj.magic ()))),
-        (fun remove0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic touch), (Obj.magic ()))), (fun touch0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic uname), (Obj.magic ()))),
-        (fun uname0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic whoami), (Obj.magic ()))), (fun whoami0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic hostname), (Obj.magic ()))),
-        (fun hostname0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic nproc), (Obj.magic ()))), (fun nproc0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic identity), (Obj.magic ()))),
-        (fun identity0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic zero_float), (Obj.magic ()))), (fun zero_float0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic minute_divide),
-        (Obj.magic ()))), (fun minute_divide0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic minute_remainder),
-        (Obj.magic ()))), (fun minute_remainder0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic integer), (Obj.magic ()))),
-        (fun integer0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic subtract), (Obj.magic ()))), (fun subtract0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic divide),
-        (Obj.magic ()))), (fun divide0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic remainder), (Obj.magic ()))),
-        (fun remainder0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic render_time), (Obj.magic ()))), (fun render_time0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic wide),
-        (Obj.magic ()))), (fun wide0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic sleep_ns), (Obj.magic ()))),
-        (fun sleep_ns0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic clock), (Obj.magic ()))), (fun clock0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic read_clock), (Obj.magic ()))),
-        (fun read_clock0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic maximum), (Obj.magic ()))), (fun maximum0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic timeout_record),
-        (Obj.magic ()))), (fun timeout_record0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic time_record), (Obj.magic ()))),
-        (fun time_record0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic resolve_native), (Obj.magic ()))), (fun resolve_native0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic resolve),
-        (Obj.magic ()))), (fun resolve0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic lookup_native), (Obj.magic ()))),
-        (fun lookup_native0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic lookup), (Obj.magic ()))), (fun lookup0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic parent_native), (Obj.magic ()))),
-        (fun parent_native0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic parent), (Obj.magic ()))), (fun parent0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic predicate_native),
-        (Obj.magic ()))), (fun predicate_native0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic predicate), (Obj.magic ()))),
-        (fun predicate0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic external_native), (Obj.magic ()))), (fun external_native0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic external0),
-        (Obj.magic ()))), (fun external1 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic names_value), (Obj.magic ()))),
-        (fun names_value0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic contexts_value), (Obj.magic ()))), (fun contexts_value0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic enter),
-        (Obj.magic ()))), (fun enter0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic context_for), (Obj.magic ()))),
-        (fun context_for0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic path_effects), (Obj.magic ()))), (fun path_effects0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic path_lookup),
-        (Obj.magic ()))), (fun path_lookup0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic classify), (Obj.magic ()))),
-        (fun classify0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic jj), (Obj.magic ()))), (fun jj0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic inbox), (Obj.magic ()))),
-        (fun inbox0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic source_command), (Obj.magic ()))), (fun source_command0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic export_command),
-        (Obj.magic ()))), (fun export_command0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic set_command), (Obj.magic ()))),
-        (fun set_command0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic environment_command), (Obj.magic ()))),
-        (fun environment_command0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic printenv_command), (Obj.magic ()))),
-        (fun printenv_command0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic directory_command), (Obj.magic ()))),
-        (fun directory_command0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic unset), (Obj.magic ()))), (fun unset0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic shift), (Obj.magic ()))),
-        (fun shift0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic trap), (Obj.magic ()))), (fun trap0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic exit), (Obj.magic ()))),
-        (fun exit0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic flow_return), (Obj.magic ()))), (fun flow_return0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic flow_break),
-        (Obj.magic ()))), (fun flow_break0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic flow_continue), (Obj.magic ()))),
-        (fun flow_continue0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic consumable), (Obj.magic ()))), (fun consumable0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic set_variable),
-        (Obj.magic ()))), (fun set_variable0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic read), (Obj.magic ()))),
-        (fun read0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic expr), (Obj.magic ()))), (fun expr0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic arithmetic), (Obj.magic ()))),
-        (fun arithmetic0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic checked), (Obj.magic ()))), (fun checked0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic builtins), (Obj.magic ()))),
-        (fun builtins0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic shell_builtins), (Obj.magic ()))), (fun shell_builtins0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic starts),
-        (Obj.magic ()))), (fun starts0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic unlines), (Obj.magic ()))),
-        (fun unlines0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic complete), (Obj.magic ()))), (fun complete0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic wrapper),
-        (Obj.magic ()))), (fun wrapper0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic no_input), (Obj.magic ()))),
-        (fun no_input0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic read_path), (Obj.magic ()))), (fun read_path0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic write_native),
-        (Obj.magic ()))), (fun write_native0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic write_path), (Obj.magic ()))),
-        (fun write_path0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic read_fd), (Obj.magic ()))), (fun read_fd0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic subshell), (Obj.magic ()))),
-        (fun subshell0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic script_exit), (Obj.magic ()))), (fun script_exit0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic launch),
-        (Obj.magic ()))), (fun launch0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic strings), (Obj.magic ()))),
-        (fun strings0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic escape), (Obj.magic ()))), (fun escape0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic echo), (Obj.magic ()))),
-        (fun echo0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic echo_to), (Obj.magic ()))), (fun echo_to0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic printf_format), (Obj.magic ()))),
-        (fun printf_format0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic printf), (Obj.magic ()))), (fun printf0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic printf_to), (Obj.magic ()))),
-        (fun printf_to0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic read_directory), (Obj.magic ()))), (fun read_directory0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic pwd),
-        (Obj.magic ()))), (fun pwd0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic path_io), (Obj.magic ()))),
-        (fun path_io0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic tee), (Obj.magic ()))), (fun tee0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic permissions), (Obj.magic ()))),
-        (fun permissions0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic ls_time), (Obj.magic ()))), (fun ls_time0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic directory_listing),
-        (Obj.magic ()))), (fun directory_listing0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic ls), (Obj.magic ()))),
-        (fun ls0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic absolute), (Obj.magic ()))), (fun absolute0 ->
-        Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic mutation_effects), (Obj.magic ()))),
-        (fun mutation_effects0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic mutate), (Obj.magic ()))), (fun mutate0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic tools), (Obj.magic ()))),
-        (fun tools0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic compat), (Obj.magic ()))), (fun compat0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic grep), (Obj.magic ()))),
-        (fun grep0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic find), (Obj.magic ()))), (fun find0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic checksum), (Obj.magic ()))),
-        (fun checksum0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic prefixed), (Obj.magic ()))), (fun prefixed0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic ugrep),
-        (Obj.magic ()))), (fun ugrep0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic bfs), (Obj.magic ()))),
-        (fun bfs0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic checksum_route), (Obj.magic ()))), (fun checksum_route0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic lines),
-        (Obj.magic ()))), (fun lines0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic line_texts), (Obj.magic ()))),
-        (fun line_texts0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic nl), (Obj.magic ()))), (fun nl0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic nl_route), (Obj.magic ()))),
-        (fun nl_route0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic copy_node), (Obj.magic ()))), (fun copy_node0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic copy),
-        (Obj.magic ()))), (fun copy0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic lookup_effects),
-        (Obj.magic ()))), (fun lookup_effects0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic type_command), (Obj.magic ()))),
-        (fun type_command0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic which), (Obj.magic ()))), (fun which0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic clock_texts), (Obj.magic ()))),
-        (fun clock_texts0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic compatibility_output), (Obj.magic ()))),
-        (fun compatibility_output0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic sleep_effects), (Obj.magic ()))),
-        (fun sleep_effects0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic sleep), (Obj.magic ()))), (fun sleep0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic timeout), (Obj.magic ()))),
-        (fun timeout0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic time), (Obj.magic ()))), (fun time0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic strip), (Obj.magic ()))),
-        (fun strip0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic basename), (Obj.magic ()))), (fun basename0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic dirname),
-        (Obj.magic ()))), (fun dirname0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic path_to), (Obj.magic ()))),
-        (fun path_to0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic path_core), (Obj.magic ()))), (fun path_core0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic realpath),
-        (Obj.magic ()))), (fun realpath0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic mode_effects), (Obj.magic ()))),
-        (fun mode_effects0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic opt_flags), (Obj.magic ()))), (fun opt_flags0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic chmod),
-        (Obj.magic ()))), (fun chmod0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic patch_effects), (Obj.magic ()))),
-        (fun patch_effects0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic patch), (Obj.magic ()))), (fun patch0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic strftime), (Obj.magic ()))),
-        (fun strftime0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic stat_inspection), (Obj.magic ()))), (fun stat_inspection0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic stat),
-        (Obj.magic ()))), (fun stat0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic has), (Obj.magic ()))),
-        (fun has0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic link), (Obj.magic ()))), (fun link0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic file_inspection),
-        (Obj.magic ()))), (fun file_inspection0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic file), (Obj.magic ()))),
-        (fun file0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic yes), (Obj.magic ()))), (fun yes0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic pure), (Obj.magic ()))),
-        (fun pure0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic map), (Obj.magic ()))), (fun map0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic different), (Obj.magic ()))),
-        (fun different_node -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic different), (Obj.magic ()))), (fun different_text ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic borrow),
-        (Obj.magic ()))), (fun borrow_text -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic borrow), (Obj.magic ()))),
-        (fun borrow_table -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow), (Obj.magic ()))), (fun borrow_fault ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic borrow),
-        (Obj.magic ()))), (fun borrow_directory -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic borrow), (Obj.magic ()))),
-        (fun borrow_unreachable -> Soma_effect.bind ((Soma_effect.new_callback
-        (fun _ _ -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic assertion),
-        (Obj.magic ("unikernel/lx/shell.ml", ((Uint63.of_int (399)),
-          (Uint63.of_int (30))))))),
-        (fun error -> Soma_effect.throw (Obj.magic error))))),
-        (fun unreachable ->
+      let stdout0 = (Obj.magic stdout) (Obj.magic ()) in
+        let stderr0 = (Obj.magic stderr) (Obj.magic ()) in
+        let io_state0 = (Obj.magic io_state) (Obj.magic ()) in
+        let directory0 = (Obj.magic directory) (Obj.magic ()) in
+        let length0 = (Obj.magic length) (Obj.magic ()) in
+        let byte0 = (Obj.magic byte) (Obj.magic ()) in
+        let concat0 = (Obj.magic concat) (Obj.magic ()) in
+        let append0 = (Obj.magic append) (Obj.magic ()) in
+        let tail0 = (Obj.magic tail) (Obj.magic ()) in
+        let filter0 = (Obj.magic filter) (Obj.magic ()) in
+        let all0 = (Obj.magic all) (Obj.magic ()) in let drop0 = (Obj.magic drop)
+        (Obj.magic ()) in let buffer1 = (Obj.magic buffer0) (Obj.magic ()) in
+        let iter0 = (Obj.magic iter) (Obj.magic ()) in
+        let add_char0 = (Obj.magic add_char) (Obj.magic ()) in
+        let add_text0 = (Obj.magic add_text) (Obj.magic ()) in
+        let contents0 = (Obj.magic contents) (Obj.magic ()) in
+        let index0 = (Obj.magic index) (Obj.magic ()) in
+        let substring0 = (Obj.magic substring) (Obj.magic ()) in
+        let make_node0 = (Obj.magic make_node) (Obj.magic ()) in
+        let make_directory0 = (Obj.magic make_directory) (Obj.magic ()) in
+        let remove0 = (Obj.magic remove) (Obj.magic ()) in
+        let touch0 = (Obj.magic touch) (Obj.magic ()) in
+        let uname0 = (Obj.magic uname) (Obj.magic ()) in
+        let whoami0 = (Obj.magic whoami) (Obj.magic ()) in
+        let hostname0 = (Obj.magic hostname) (Obj.magic ()) in
+        let nproc0 = (Obj.magic nproc) (Obj.magic ()) in
+        let identity0 = (Obj.magic identity) (Obj.magic ()) in
+        let zero_float0 = (Obj.magic zero_float) (Obj.magic ()) in
+        let minute_divide0 = (Obj.magic minute_divide) (Obj.magic ()) in
+        let minute_remainder0 = (Obj.magic minute_remainder) (Obj.magic ()) in
+        let integer0 = (Obj.magic integer) (Obj.magic ()) in
+        let subtract0 = (Obj.magic subtract) (Obj.magic ()) in
+        let divide0 = (Obj.magic divide) (Obj.magic ()) in
+        let remainder0 = (Obj.magic remainder) (Obj.magic ()) in
+        let render_time0 = (Obj.magic render_time) (Obj.magic ()) in
+        let wide0 = (Obj.magic wide) (Obj.magic ()) in
+        let sleep_ns0 = (Obj.magic sleep_ns) (Obj.magic ()) in
+        let clock0 = (Obj.magic clock) (Obj.magic ()) in
+        let read_clock0 = (Obj.magic read_clock) (Obj.magic ()) in
+        let maximum0 = (Obj.magic maximum) (Obj.magic ()) in
+        let timeout_record0 = (Obj.magic timeout_record) (Obj.magic ()) in
+        let time_record0 = (Obj.magic time_record) (Obj.magic ()) in
+        let resolve_native0 = (Obj.magic resolve_native) (Obj.magic ()) in
+        let resolve0 = (Obj.magic resolve) (Obj.magic ()) in
+        let lookup_native0 = (Obj.magic lookup_native) (Obj.magic ()) in
+        let lookup0 = (Obj.magic lookup) (Obj.magic ()) in
+        let parent_native0 = (Obj.magic parent_native) (Obj.magic ()) in
+        let parent0 = (Obj.magic parent) (Obj.magic ()) in
+        let predicate_native0 = (Obj.magic predicate_native) (Obj.magic ()) in
+        let predicate0 = (Obj.magic predicate) (Obj.magic ()) in
+        let external_native0 = (Obj.magic external_native) (Obj.magic ()) in
+        let external1 = (Obj.magic external0) (Obj.magic ()) in
+        let names_value0 = (Obj.magic names_value) (Obj.magic ()) in
+        let contexts_value0 = (Obj.magic contexts_value) (Obj.magic ()) in
+        let enter0 = (Obj.magic enter) (Obj.magic ()) in
+        let context_for0 = (Obj.magic context_for) (Obj.magic ()) in
+        let path_effects0 = (Obj.magic path_effects) (Obj.magic ()) in
+        let path_lookup0 = (Obj.magic path_lookup) (Obj.magic ()) in
+        let classify0 = (Obj.magic classify) (Obj.magic ()) in
+        let jj0 = (Obj.magic jj) (Obj.magic ()) in let inbox0 = (Obj.magic inbox)
+        (Obj.magic ()) in let source_command0 = (Obj.magic source_command)
+        (Obj.magic ()) in let export_command0 = (Obj.magic export_command)
+        (Obj.magic ()) in let set_command0 = (Obj.magic set_command)
+        (Obj.magic ()) in
+        let environment_command0 = (Obj.magic environment_command)
+        (Obj.magic ()) in let printenv_command0 = (Obj.magic printenv_command)
+        (Obj.magic ()) in let directory_command0 = (Obj.magic directory_command)
+        (Obj.magic ()) in let unset0 = (Obj.magic unset) (Obj.magic ()) in
+        let shift0 = (Obj.magic shift) (Obj.magic ()) in
+        let trap0 = (Obj.magic trap) (Obj.magic ()) in
+        let exit0 = (Obj.magic exit) (Obj.magic ()) in
+        let flow_return0 = (Obj.magic flow_return) (Obj.magic ()) in
+        let flow_break0 = (Obj.magic flow_break) (Obj.magic ()) in
+        let flow_continue0 = (Obj.magic flow_continue) (Obj.magic ()) in
+        let consumable0 = (Obj.magic consumable) (Obj.magic ()) in
+        let set_variable0 = (Obj.magic set_variable) (Obj.magic ()) in
+        let read0 = (Obj.magic read) (Obj.magic ()) in
+        let expr0 = (Obj.magic expr) (Obj.magic ()) in
+        let arithmetic0 = (Obj.magic arithmetic) (Obj.magic ()) in
+        let checked0 = (Obj.magic checked) (Obj.magic ()) in
+        let builtins0 = (Obj.magic builtins) (Obj.magic ()) in
+        let shell_builtins0 = (Obj.magic shell_builtins) (Obj.magic ()) in
+        let starts0 = (Obj.magic starts) (Obj.magic ()) in
+        let unlines0 = (Obj.magic unlines) (Obj.magic ()) in
+        let complete0 = (Obj.magic complete) (Obj.magic ()) in
+        let wrapper0 = (Obj.magic wrapper) (Obj.magic ()) in
+        let no_input0 = (Obj.magic no_input) (Obj.magic ()) in
+        let read_path0 = (Obj.magic read_path) (Obj.magic ()) in
+        let write_native0 = (Obj.magic write_native) (Obj.magic ()) in
+        let write_path0 = (Obj.magic write_path) (Obj.magic ()) in
+        let read_fd0 = (Obj.magic read_fd) (Obj.magic ()) in
+        let subshell0 = (Obj.magic subshell) (Obj.magic ()) in
+        let script_exit0 = (Obj.magic script_exit) (Obj.magic ()) in
+        let launch0 = (Obj.magic launch) (Obj.magic ()) in
+        let strings0 = (Obj.magic strings) (Obj.magic ()) in
+        let escape0 = (Obj.magic escape) (Obj.magic ()) in
+        let echo0 = (Obj.magic echo) (Obj.magic ()) in
+        let echo_to0 = (Obj.magic echo_to) (Obj.magic ()) in
+        let printf_format0 = (Obj.magic printf_format) (Obj.magic ()) in
+        let printf0 = (Obj.magic printf) (Obj.magic ()) in
+        let printf_to0 = (Obj.magic printf_to) (Obj.magic ()) in
+        let read_directory0 = (Obj.magic read_directory) (Obj.magic ()) in
+        let pwd0 = (Obj.magic pwd) (Obj.magic ()) in
+        let path_io0 = (Obj.magic path_io) (Obj.magic ()) in
+        let tee0 = (Obj.magic tee) (Obj.magic ()) in
+        let permissions0 = (Obj.magic permissions) (Obj.magic ()) in
+        let ls_time0 = (Obj.magic ls_time) (Obj.magic ()) in
+        let directory_listing0 = (Obj.magic directory_listing) (Obj.magic ()) in
+        let ls0 = (Obj.magic ls) (Obj.magic ()) in
+        let absolute0 = (Obj.magic absolute) (Obj.magic ()) in
+        let mutation_effects0 = (Obj.magic mutation_effects) (Obj.magic ()) in
+        let mutate0 = (Obj.magic mutate) (Obj.magic ()) in
+        let tools0 = (Obj.magic tools) (Obj.magic ()) in
+        let compat0 = (Obj.magic compat) (Obj.magic ()) in
+        let grep0 = (Obj.magic grep) (Obj.magic ()) in
+        let find0 = (Obj.magic find) (Obj.magic ()) in
+        let checksum0 = (Obj.magic checksum) (Obj.magic ()) in
+        let prefixed0 = (Obj.magic prefixed) (Obj.magic ()) in
+        let ugrep0 = (Obj.magic ugrep) (Obj.magic ()) in
+        let bfs0 = (Obj.magic bfs) (Obj.magic ()) in
+        let checksum_route0 = (Obj.magic checksum_route) (Obj.magic ()) in
+        let lines0 = (Obj.magic lines) (Obj.magic ()) in
+        let line_texts0 = (Obj.magic line_texts) (Obj.magic ()) in
+        let nl0 = (Obj.magic nl) (Obj.magic ()) in
+        let nl_route0 = (Obj.magic nl_route) (Obj.magic ()) in
+        let copy_node0 = (Obj.magic copy_node) (Obj.magic ()) in
+        let copy0 = (Obj.magic copy) (Obj.magic ()) in
+        let lookup_effects0 = (Obj.magic lookup_effects) (Obj.magic ()) in
+        let type_command0 = (Obj.magic type_command) (Obj.magic ()) in
+        let which0 = (Obj.magic which) (Obj.magic ()) in
+        let clock_texts0 = (Obj.magic clock_texts) (Obj.magic ()) in
+        let compatibility_output0 = (Obj.magic compatibility_output)
+        (Obj.magic ()) in let sleep_effects0 = (Obj.magic sleep_effects)
+        (Obj.magic ()) in let sleep0 = (Obj.magic sleep) (Obj.magic ()) in
+        let timeout0 = (Obj.magic timeout) (Obj.magic ()) in
+        let time0 = (Obj.magic time) (Obj.magic ()) in
+        let strip0 = (Obj.magic strip) (Obj.magic ()) in
+        let basename0 = (Obj.magic basename) (Obj.magic ()) in
+        let dirname0 = (Obj.magic dirname) (Obj.magic ()) in
+        let path_to0 = (Obj.magic path_to) (Obj.magic ()) in
+        let path_core0 = (Obj.magic path_core) (Obj.magic ()) in
+        let realpath0 = (Obj.magic realpath) (Obj.magic ()) in
+        let mode_effects0 = (Obj.magic mode_effects) (Obj.magic ()) in
+        let opt_flags0 = (Obj.magic opt_flags) (Obj.magic ()) in
+        let chmod0 = (Obj.magic chmod) (Obj.magic ()) in
+        let patch_effects0 = (Obj.magic patch_effects) (Obj.magic ()) in
+        let patch0 = (Obj.magic patch) (Obj.magic ()) in
+        let strftime0 = (Obj.magic strftime) (Obj.magic ()) in
+        let stat_inspection0 = (Obj.magic stat_inspection) (Obj.magic ()) in
+        let stat0 = (Obj.magic stat) (Obj.magic ()) in let has0 = (Obj.magic has)
+        (Obj.magic ()) in let link0 = (Obj.magic link) (Obj.magic ()) in
+        let file_inspection0 = (Obj.magic file_inspection) (Obj.magic ()) in
+        let file0 = (Obj.magic file) (Obj.magic ()) in let yes0 = (Obj.magic yes)
+        (Obj.magic ()) in let pure0 = (Obj.magic pure) (Obj.magic ()) in
+        let map0 = (Obj.magic map) (Obj.magic ()) in
+        let different_node = (Obj.magic different) (Obj.magic ()) in
+        let different_text = (Obj.magic different) (Obj.magic ()) in
+        let borrow_text = (Obj.magic borrow) (Obj.magic ()) in
+        let borrow_table = (Obj.magic borrow) (Obj.magic ()) in
+        let borrow_fault = (Obj.magic borrow) (Obj.magic ()) in
+        let borrow_directory = (Obj.magic borrow) (Obj.magic ()) in
+        let borrow_unreachable = (Obj.magic borrow) (Obj.magic ()) in
+        let unreachable = ((Soma_effect.new_callback (fun _ _ ->
+                            let native_before = Soma_effect.call_callback
+                            ((Obj.magic assertion),
+                            (Obj.magic ("unikernel/lx/shell.ml",
+                              ((Uint63.of_int (399)), (Uint63.of_int (30)))))) in fun () -> let error = native_before () in 
+                            ((Soma_effect.throw (Obj.magic error)) ()))) ()) in
         let unreachable0 = Obj.magic borrow_unreachable unreachable in
         let timeout_missing0 = Obj.magic borrow_text timeout_missing in
         let string_table0 = Obj.magic borrow_table string_table in
         let is_vfs_error = Obj.magic borrow_fault vfs_fault in
         let directory_kind0 = Obj.magic borrow_directory directory_kind in
-        Soma_effect.return (fun command0 run_script io0 argv stdin out0 ->
+        (fun command0 run_script io0 argv stdin out0 ->
         let fail = fun rc message ->
           Obj.magic map0 (fun _ -> rc) (Obj.magic stderr0 out0 message)
         in
@@ -14761,7 +14464,7 @@ let command_body =
                   (Obj.magic line_texts0 ()) args)
             | Shell_command.Builtin_external ->
               Obj.magic external1 external_native0 io0 argv stdin out0
-            | _ -> Obj.magic tools0 unreachable0 selected ctx args))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+            | _ -> Obj.magic tools0 unreachable0 selected ctx args)))
 
     (** val soma_main :
         unit -> ((io -> string list -> (unit -> string Soma_handles.promise) ->
@@ -18224,167 +17927,119 @@ let run_parsed =
     (** val body : parsed_call Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic invoke_marked), (Obj.magic ()))), (fun invoke_marked0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic invoke_expand),
-        (Obj.magic ()))), (fun invoke_expand0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic condition), (Obj.magic ()))),
-        (fun condition0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic with_cond), (Obj.magic ()))), (fun with_cond0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic with_subst),
-        (Obj.magic ()))), (fun with_subst0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic with_status), (Obj.magic ()))),
-        (fun with_status0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic marked_word), (Obj.magic ()))), (fun marked_word0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic marked_value),
-        (Obj.magic ()))), (fun marked_value0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic live_context), (Obj.magic ()))),
-        (fun live_context0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic expand_word), (Obj.magic ()))), (fun expand_word0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic expand_fields),
-        (Obj.magic ()))), (fun expand_fields0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic resolve_fields),
-        (Obj.magic ()))), (fun resolve_fields0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic paths), (Obj.magic ()))),
-        (fun paths0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic all_words), (Obj.magic ()))), (fun all_words0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic operand),
-        (Obj.magic ()))), (fun operand0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic parameter), (Obj.magic ()))),
-        (fun parameter0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic parameter_native), (Obj.magic ()))),
-        (fun parameter_native0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic invoke_parameter), (Obj.magic ()))),
-        (fun invoke_parameter0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic get), (Obj.magic ()))), (fun get0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic set), (Obj.magic ()))),
-        (fun set0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic unset), (Obj.magic ()))), (fun unset0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic arithmetic_io), (Obj.magic ()))),
-        (fun arithmetic_io0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic stderr), (Obj.magic ()))), (fun stderr0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic capture), (Obj.magic ()))),
-        (fun capture0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic arithmetic), (Obj.magic ()))), (fun arithmetic0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic allocate),
-        (Obj.magic ()))), (fun allocate0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic append), (Obj.magic ()))),
-        (fun append0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic contents), (Obj.magic ()))), (fun contents0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic no_input),
-        (Obj.magic ()))), (fun no_input0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic subshell), (Obj.magic ()))),
-        (fun subshell0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic encode), (Obj.magic ()))), (fun encode0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic join), (Obj.magic ()))),
-        (fun join0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic trim), (Obj.magic ()))), (fun trim0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic decimal), (Obj.magic ()))),
-        (fun decimal0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic redirections), (Obj.magic ()))), (fun redirections0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic simples),
-        (Obj.magic ()))), (fun simples0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic commands), (Obj.magic ()))),
-        (fun commands0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic redirect), (Obj.magic ()))), (fun redirect0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic channel0),
-        (Obj.magic ()))), (fun channel1 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic set_channel), (Obj.magic ()))),
-        (fun set_channel0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic closed), (Obj.magic ()))), (fun closed0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic read_fd), (Obj.magic ()))),
-        (fun read_fd0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic write_fd), (Obj.magic ()))), (fun write_fd0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic read_path),
-        (Obj.magic ()))), (fun read_path0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic write_path_native),
-        (Obj.magic ()))), (fun write_path_native0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic write_path), (Obj.magic ()))),
-        (fun write_path0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic contains), (Obj.magic ()))), (fun contains0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic scan_dollar),
-        (Obj.magic ()))), (fun scan_dollar0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic heredoc), (Obj.magic ()))),
-        (fun heredoc0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic simple), (Obj.magic ()))), (fun simple0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic pattern_text), (Obj.magic ()))),
-        (fun pattern_text0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic display), (Obj.magic ()))), (fun display0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic assign), (Obj.magic ()))),
-        (fun assign0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic builtins), (Obj.magic ()))), (fun builtins0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic test_native),
-        (Obj.magic ()))), (fun test_native0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic test), (Obj.magic ()))),
-        (fun test0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic list_body), (Obj.magic ()))), (fun list_body0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic command_body),
-        (Obj.magic ()))), (fun command_body0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic registry), (Obj.magic ()))),
-        (fun registry0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic view), (Obj.magic ()))), (fun view0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic scoped), (Obj.magic ()))),
-        (fun scoped0 -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic word_mode), (Obj.magic ()))), (fun word_mode0 ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic pattern_mode),
-        (Obj.magic ()))), (fun pattern_mode0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic raw4), (Obj.magic ()))),
-        (fun as_marked -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic raw4), (Obj.magic ()))), (fun as_expand -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic raw4), (Obj.magic ()))),
-        (fun as_word -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow), (Obj.magic ()))), (fun as_label_marked ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic borrow),
-        (Obj.magic ()))), (fun as_label_expand -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic borrow), (Obj.magic ()))),
-        (fun as_label_all -> Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic borrow), (Obj.magic ()))), (fun as_label_redirect ->
+      let invoke_marked0 = (Obj.magic invoke_marked) (Obj.magic ()) in
+        let invoke_expand0 = (Obj.magic invoke_expand) (Obj.magic ()) in
+        let condition0 = (Obj.magic condition) (Obj.magic ()) in
+        let with_cond0 = (Obj.magic with_cond) (Obj.magic ()) in
+        let with_subst0 = (Obj.magic with_subst) (Obj.magic ()) in
+        let with_status0 = (Obj.magic with_status) (Obj.magic ()) in
+        let marked_word0 = (Obj.magic marked_word) (Obj.magic ()) in
+        let marked_value0 = (Obj.magic marked_value) (Obj.magic ()) in
+        let live_context0 = (Obj.magic live_context) (Obj.magic ()) in
+        let expand_word0 = (Obj.magic expand_word) (Obj.magic ()) in
+        let expand_fields0 = (Obj.magic expand_fields) (Obj.magic ()) in
+        let resolve_fields0 = (Obj.magic resolve_fields) (Obj.magic ()) in
+        let paths0 = (Obj.magic paths) (Obj.magic ()) in
+        let all_words0 = (Obj.magic all_words) (Obj.magic ()) in
+        let operand0 = (Obj.magic operand) (Obj.magic ()) in
+        let parameter0 = (Obj.magic parameter) (Obj.magic ()) in
+        let parameter_native0 = (Obj.magic parameter_native) (Obj.magic ()) in
+        let invoke_parameter0 = (Obj.magic invoke_parameter) (Obj.magic ()) in
+        let get0 = (Obj.magic get) (Obj.magic ()) in let set0 = (Obj.magic set)
+        (Obj.magic ()) in let unset0 = (Obj.magic unset) (Obj.magic ()) in
+        let arithmetic_io0 = (Obj.magic arithmetic_io) (Obj.magic ()) in
+        let stderr0 = (Obj.magic stderr) (Obj.magic ()) in
+        let capture0 = (Obj.magic capture) (Obj.magic ()) in
+        let arithmetic0 = (Obj.magic arithmetic) (Obj.magic ()) in
+        let allocate0 = (Obj.magic allocate) (Obj.magic ()) in
+        let append0 = (Obj.magic append) (Obj.magic ()) in
+        let contents0 = (Obj.magic contents) (Obj.magic ()) in
+        let no_input0 = (Obj.magic no_input) (Obj.magic ()) in
+        let subshell0 = (Obj.magic subshell) (Obj.magic ()) in
+        let encode0 = (Obj.magic encode) (Obj.magic ()) in
+        let join0 = (Obj.magic join) (Obj.magic ()) in
+        let trim0 = (Obj.magic trim) (Obj.magic ()) in
+        let decimal0 = (Obj.magic decimal) (Obj.magic ()) in
+        let redirections0 = (Obj.magic redirections) (Obj.magic ()) in
+        let simples0 = (Obj.magic simples) (Obj.magic ()) in
+        let commands0 = (Obj.magic commands) (Obj.magic ()) in
+        let redirect0 = (Obj.magic redirect) (Obj.magic ()) in
+        let channel1 = (Obj.magic channel0) (Obj.magic ()) in
+        let set_channel0 = (Obj.magic set_channel) (Obj.magic ()) in
+        let closed0 = (Obj.magic closed) (Obj.magic ()) in
+        let read_fd0 = (Obj.magic read_fd) (Obj.magic ()) in
+        let write_fd0 = (Obj.magic write_fd) (Obj.magic ()) in
+        let read_path0 = (Obj.magic read_path) (Obj.magic ()) in
+        let write_path_native0 = (Obj.magic write_path_native) (Obj.magic ()) in
+        let write_path0 = (Obj.magic write_path) (Obj.magic ()) in
+        let contains0 = (Obj.magic contains) (Obj.magic ()) in
+        let scan_dollar0 = (Obj.magic scan_dollar) (Obj.magic ()) in
+        let heredoc0 = (Obj.magic heredoc) (Obj.magic ()) in
+        let simple0 = (Obj.magic simple) (Obj.magic ()) in
+        let pattern_text0 = (Obj.magic pattern_text) (Obj.magic ()) in
+        let display0 = (Obj.magic display) (Obj.magic ()) in
+        let assign0 = (Obj.magic assign) (Obj.magic ()) in
+        let builtins0 = (Obj.magic builtins) (Obj.magic ()) in
+        let test_native0 = (Obj.magic test_native) (Obj.magic ()) in
+        let test0 = (Obj.magic test) (Obj.magic ()) in
+        let list_body0 = (Obj.magic list_body) (Obj.magic ()) in
+        let command_body0 = (Obj.magic command_body) (Obj.magic ()) in
+        let registry0 = (Obj.magic registry) (Obj.magic ()) in
+        let view0 = (Obj.magic view) (Obj.magic ()) in
+        let scoped0 = (Obj.magic scoped) (Obj.magic ()) in
+        let word_mode0 = (Obj.magic word_mode) (Obj.magic ()) in
+        let pattern_mode0 = (Obj.magic pattern_mode) (Obj.magic ()) in
+        let as_marked = (Obj.magic raw4) (Obj.magic ()) in
+        let as_expand = (Obj.magic raw4) (Obj.magic ()) in
+        let as_word = (Obj.magic raw4) (Obj.magic ()) in
+        let as_label_marked = (Obj.magic borrow) (Obj.magic ()) in
+        let as_label_expand = (Obj.magic borrow) (Obj.magic ()) in
+        let as_label_all = (Obj.magic borrow) (Obj.magic ()) in
+        let as_label_redirect = (Obj.magic borrow) (Obj.magic ()) in
         let label_marked0 = Obj.magic as_label_marked label_marked in
         let label_expand0 = Obj.magic as_label_expand label_expand in
         let label_all0 = Obj.magic as_label_all label_all in
         let label_redirect0 = Obj.magic as_label_redirect label_redirect in
         let cap = { cap_invoke_marked = (Obj.magic invoke_marked0);
-          cap_invoke_expand = (Obj.magic invoke_expand0); cap_condition =
-          (Obj.magic condition0); cap_with_cond = (Obj.magic with_cond0);
-          cap_with_subst = (Obj.magic with_subst0); cap_with_status =
-          (Obj.magic with_status0); cap_marked_word = (Obj.magic marked_word0);
-          cap_marked_value = (Obj.magic marked_value0); cap_live_context =
-          (Obj.magic live_context0); cap_expand_word = (Obj.magic expand_word0);
-          cap_expand_fields = (Obj.magic expand_fields0); cap_resolve_fields =
-          (Obj.magic resolve_fields0); cap_paths = (Obj.magic paths0);
-          cap_all_words = (Obj.magic all_words0); cap_operand =
-          (Obj.magic operand0); cap_parameter = (Obj.magic parameter0);
-          cap_parameter_native = (Obj.magic parameter_native0);
-          cap_invoke_parameter = (Obj.magic invoke_parameter0); cap_get =
-          (Obj.magic get0); cap_set = (Obj.magic set0); cap_unset =
-          (Obj.magic unset0); cap_arithmetic_io = (Obj.magic arithmetic_io0);
-          cap_stderr = (Obj.magic stderr0); cap_capture = (Obj.magic capture0);
-          cap_arithmetic = (Obj.magic arithmetic0); cap_allocate =
-          (Obj.magic allocate0); cap_append = (Obj.magic append0); cap_contents =
-          (Obj.magic contents0); cap_no_input = (Obj.magic no_input0);
-          cap_subshell = (Obj.magic subshell0); cap_encode = (Obj.magic encode0);
-          cap_join = (Obj.magic join0); cap_trim = (Obj.magic trim0);
-          cap_decimal = (Obj.magic decimal0); cap_redirections =
-          (Obj.magic redirections0); cap_simples = (Obj.magic simples0);
-          cap_commands = (Obj.magic commands0); cap_redirect =
-          (Obj.magic redirect0); cap_channel = (Obj.magic channel1);
-          cap_set_channel = (Obj.magic set_channel0); cap_closed =
-          (Obj.magic closed0); cap_read_fd = (Obj.magic read_fd0); cap_write_fd =
-          (Obj.magic write_fd0); cap_read_path = (Obj.magic read_path0);
-          cap_write_path_native = (Obj.magic write_path_native0);
-          cap_write_path = (Obj.magic write_path0); cap_contains =
-          (Obj.magic contains0); cap_scan_dollar = (Obj.magic scan_dollar0);
-          cap_heredoc = (Obj.magic heredoc0); cap_simple = (Obj.magic simple0);
-          cap_pattern_text = (Obj.magic pattern_text0); cap_display =
-          (Obj.magic display0); cap_assign = (Obj.magic assign0); cap_builtins =
-          (Obj.magic builtins0); cap_test_native = (Obj.magic test_native0);
-          cap_test = (Obj.magic test0); cap_list_body = (Obj.magic list_body0);
-          cap_command_body = (Obj.magic command_body0); cap_registry =
-          (Obj.magic registry0); cap_view = (Obj.magic view0); cap_scoped =
-          (Obj.magic scoped0); cap_word_mode = (Obj.magic word_mode0);
-          cap_pattern_mode = (Obj.magic pattern_mode0) }
-        in
-        Soma_effect.call_callback ((Obj.magic label_parsed),
+        cap_invoke_expand = (Obj.magic invoke_expand0); cap_condition =
+        (Obj.magic condition0); cap_with_cond = (Obj.magic with_cond0);
+        cap_with_subst = (Obj.magic with_subst0); cap_with_status =
+        (Obj.magic with_status0); cap_marked_word = (Obj.magic marked_word0);
+        cap_marked_value = (Obj.magic marked_value0); cap_live_context =
+        (Obj.magic live_context0); cap_expand_word = (Obj.magic expand_word0);
+        cap_expand_fields = (Obj.magic expand_fields0); cap_resolve_fields =
+        (Obj.magic resolve_fields0); cap_paths = (Obj.magic paths0);
+        cap_all_words = (Obj.magic all_words0); cap_operand =
+        (Obj.magic operand0); cap_parameter = (Obj.magic parameter0);
+        cap_parameter_native = (Obj.magic parameter_native0);
+        cap_invoke_parameter = (Obj.magic invoke_parameter0); cap_get =
+        (Obj.magic get0); cap_set = (Obj.magic set0); cap_unset =
+        (Obj.magic unset0); cap_arithmetic_io = (Obj.magic arithmetic_io0);
+        cap_stderr = (Obj.magic stderr0); cap_capture = (Obj.magic capture0);
+        cap_arithmetic = (Obj.magic arithmetic0); cap_allocate =
+        (Obj.magic allocate0); cap_append = (Obj.magic append0); cap_contents =
+        (Obj.magic contents0); cap_no_input = (Obj.magic no_input0);
+        cap_subshell = (Obj.magic subshell0); cap_encode = (Obj.magic encode0);
+        cap_join = (Obj.magic join0); cap_trim = (Obj.magic trim0); cap_decimal =
+        (Obj.magic decimal0); cap_redirections = (Obj.magic redirections0);
+        cap_simples = (Obj.magic simples0); cap_commands = (Obj.magic commands0);
+        cap_redirect = (Obj.magic redirect0); cap_channel = (Obj.magic channel1);
+        cap_set_channel = (Obj.magic set_channel0); cap_closed =
+        (Obj.magic closed0); cap_read_fd = (Obj.magic read_fd0); cap_write_fd =
+        (Obj.magic write_fd0); cap_read_path = (Obj.magic read_path0);
+        cap_write_path_native = (Obj.magic write_path_native0); cap_write_path =
+        (Obj.magic write_path0); cap_contains = (Obj.magic contains0);
+        cap_scan_dollar = (Obj.magic scan_dollar0); cap_heredoc =
+        (Obj.magic heredoc0); cap_simple = (Obj.magic simple0);
+        cap_pattern_text = (Obj.magic pattern_text0); cap_display =
+        (Obj.magic display0); cap_assign = (Obj.magic assign0); cap_builtins =
+        (Obj.magic builtins0); cap_test_native = (Obj.magic test_native0);
+        cap_test = (Obj.magic test0); cap_list_body = (Obj.magic list_body0);
+        cap_command_body = (Obj.magic command_body0); cap_registry =
+        (Obj.magic registry0); cap_view = (Obj.magic view0); cap_scoped =
+        (Obj.magic scoped0); cap_word_mode = (Obj.magic word_mode0);
+        cap_pattern_mode = (Obj.magic pattern_mode0) } in
+        (Obj.magic label_parsed)
         (Obj.magic (fun command0 run_script io0 script stdin out0 ->
           let condition_value =
             (if Gradual_rt.is_exc_value cap
@@ -30132,7 +29787,7 @@ let run_parsed =
                      false Gradual_rt.anil))
                  cap
              else cap.cap_contents)
-            stdin out0 script))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+            stdin out0 script))))
 
     (** val soma_main : unit -> parsed_call Soma_effect.entry **)
 
@@ -30601,8 +30256,7 @@ let script_body =
     (** val body : script_body Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared_body),
-        (Obj.magic ())))
+      (Obj.magic prepared_body) (Obj.magic ())
 
     (** val soma_main : unit -> script_body Soma_effect.entry **)
 
@@ -30833,13 +30487,10 @@ let (command, run_script) =
     (** val body : (public_command * public_script) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
-        ((Obj.magic bind_entries), (Obj.magic ()))), (fun bind ->
-        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic command),
-        (Obj.magic ()))), (fun command0 -> Soma_effect.bind
-        ((Soma_effect.call_callback ((Obj.magic script), (Obj.magic ()))),
-        (fun script0 -> Soma_effect.return
-        (Obj.magic bind command0 script0))))))))
+      let bind = (Obj.magic bind_entries) (Obj.magic ()) in
+        let command0 = (Obj.magic command) (Obj.magic ()) in
+        let script0 = (Obj.magic script) (Obj.magic ()) in
+        (Obj.magic bind command0 script0)
 
     (** val soma_main :
         unit -> (public_command * public_script) Soma_effect.entry **)
@@ -31076,8 +30727,7 @@ let run =
     (** val body : (io -> string list -> status) Soma_effect.entry **)
 
     let body =
-      Soma_effect.export (Soma_effect.call_callback ((Obj.magic prepared_public),
-        (Obj.magic ())))
+      (Obj.magic prepared_public) (Obj.magic ())
 
     (** val soma_main :
         unit -> (io -> string list -> status) Soma_effect.entry **)
