@@ -16,7 +16,7 @@ let failure=ref None
 let context:string Lwt.key=Lwt.new_key()
 let leaf_hook=ref(fun (_:string)->())
 let record name=stages:=name :: !stages;if !failure=Some name then raise fault;(!leaf_hook)name
-let scope_hook : ((unit->int Lwt.t)->int Lwt.t) ref=ref(fun body->body())
+let scope_hook : (Obj.t -> unit) ref=ref(fun _ -> ())
 let exec_hook : (thread->string->string list->string list->int Lwt.t) option ref=ref None
 let clone_hook : (thread->int->int->int->int->int->int Lwt.t) option ref=ref None
 let thread_hook=ref(fun p id ctx->{tid=Option.value id ~default:0;proc=p;ctx;clear_tid=0;alive=false;sigmask=0;altstack=(0,2,0);pending=[];interrupt=None})
@@ -30,7 +30,7 @@ module Build ()=struct
  module Guest=struct
   include Guest
   let r_sp=31 and r_pc=32 and r_pstate=33 and r_tpidr=34
-  let with_space space body=record "scope";require "scope has no translation"(space=None);(!scope_hook)body
+  let with_space space body=record "scope";require "scope has no translation"(space=None);(!scope_hook)(Obj.repr body);body()
   let ctx_copy context=record "context-copy";context
   let get _ _=0
   let set _ _ _=()

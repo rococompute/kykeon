@@ -112,8 +112,8 @@ let ()=
   let pending,wake=Lwt.task()and fault=Failure "scope result"in
   let expected=match mode with 0->Lwt.return min_int|1->pending|_->Lwt.fail fault in
   let body()=if mode=3 then raise fault else expected in
-  let observe before actual=require "scope callback identity"(actual==body);
-   require "scope invocation context"((if before then Lwt.get F.context else Lwt.get S.context)=Some "caller");actual()in
+  let observe before actual=require "scope callback identity"(actual==Obj.repr body);
+   require "scope invocation context"((if before then Lwt.get F.context else Lwt.get S.context)=Some "caller")in
   F.scope_hook:=observe true;S.scope_hook:=observe false;
   let call before=try Ok(if before then Lwt.with_value F.context(Some "caller")(fun()->Old.without_translation body)
    else Lwt.with_value S.context(Some "caller")(fun()->Current.without_translation body))with error->Error error in
@@ -122,7 +122,7 @@ let ()=
    |Error a,Error b->require "scope synchronous exact fault"(a==fault&&b==fault)
    |_->failwith "scope phase");ignore(Sys.opaque_identity wake)in
  for mode=0 to 3 do invoke_scope mode done;
- F.scope_hook:=(fun body->body());S.scope_hook:=(fun body->body());
+ F.scope_hook:=(fun _->());S.scope_hook:=(fun _->());
  let immediate=Lwt.return 71 in
  F.exec_hook:=Some(fun _ _ _ _->immediate);S.exec_hook:=Some(fun _ _ _ _->immediate);
  F.clone_hook:=Some(fun _ _ _ _ _ _->immediate);S.clone_hook:=Some(fun _ _ _ _ _ _->immediate);
