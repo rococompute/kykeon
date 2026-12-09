@@ -136,6 +136,19 @@ class PiSupport(unittest.TestCase):
         self.assertEqual((dest / "opt/pi/theme/dark.json").read_text(), '{"name":"dark"}')
         self.assertNotIn("HOST-SECRET", "".join(p.read_text() for p in config.iterdir()))
 
+    def test_home_note_only_when_home_is_set(self):
+        plain = self.root / "plain"
+        pi.stage(self.payload, self.runtime, plain, "http://broker.internal:18790", "mat_fixture", "anthropic", "")
+        self.assertFalse((plain / "home/agent/.pi/agent/APPEND_SYSTEM.md").exists())
+        homed = self.root / "homed"
+        pi.stage(self.payload, self.runtime, homed, "http://broker.internal:18790", "mat_fixture", "anthropic", "",
+                 home="/home/agent/work/.pi-home")
+        note = (homed / "home/agent/.pi/agent/APPEND_SYSTEM.md").read_text()
+        for path in ("/home/agent/work/.pi-home/MEMORY.md", "/home/agent/work/.pi-home/skills/NAME/SKILL.md",
+                     "/home/agent/work/.pi-home/prompts/NAME.md", "/home/agent/work/.pi-home/sessions"):
+            self.assertIn(path, note)
+        self.assertNotIn("mat_fixture", note)
+
     def test_provider_endpoint_paths(self):
         for provider, suffix in [("openai", "/openai/v1"), ("xai", "/xai/v1")]:
             dest = self.root / provider
@@ -334,6 +347,43 @@ class PiSupport(unittest.TestCase):
                 result = subprocess.run(launcher + arguments, env=env, capture_output=True, text=True, check=True)
                 options = [value for value in json.loads(result.stdout) if value.startswith("--env=BUN_JSC_")]
                 self.assertCountEqual(options, expected)
+
+    def test_launcher_pi_home_loads_explicit_paths_inside_the_workspace(self):
+        repo, env = self.launcher()
+        launcher = ["sh", repo / "scripts/agent.sh", "pi", "--run-dir", repo / "run", "--", "-p", "hi"]
+
+        def guest_argv(extra):
+            result = subprocess.run(launcher, env={**env, **extra}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = json.loads(result.stdout)
+            command = next(a[len("--cmd="):] for a in args if a.startswith("--cmd="))
+            with tarfile.open(repo / "run/pi-run.tar") as tar:
+                names = tar.getnames()
+                note = (tar.extractfile("./home/agent/.pi/agent/APPEND_SYSTEM.md").read().decode()
+                        if "./home/agent/.pi/agent/APPEND_SYSTEM.md" in names else None)
+            return shlex.split(re.sub(r"\\(.)", r"\1", command)), note
+
+        argv, note = guest_argv({})
+        self.assertIsNone(note)
+        self.assertNotIn("--skill", argv)
+        self.assertNotIn("--session-dir", argv)
+
+        home = "/home/agent/work/.pi-home"
+        argv, note = guest_argv({"KYKEON_PI_HOME": home + "/"})
+        for flag, value in (("--skill", home + "/skills"), ("--prompt-template", home + "/prompts"),
+                            ("--session-dir", home + "/sessions")):
+            self.assertEqual(argv[argv.index(flag) + 1], value)
+        # discovery stays off: the home's paths are the only skills and templates
+        for flag in ("--no-extensions", "--no-skills", "--no-prompt-templates", "--no-approve"):
+            self.assertIn(flag, argv)
+        self.assertEqual(argv[-2:], ["-p", "hi"])
+        self.assertIn(home + "/MEMORY.md", note)
+
+        for bad in ("/home/agent/.pi-home", "/home/agent/work", "/home/agent/work/../x", "/home/agent/work/a b"):
+            with self.subTest(home=bad):
+                result = subprocess.run(launcher, env={**env, "KYKEON_PI_HOME": bad}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("KYKEON_PI_HOME", result.stderr)
 
     def test_failed_archive_preparation_cleans_stage_without_registering(self):
         repo, env = self.launcher()

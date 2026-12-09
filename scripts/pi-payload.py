@@ -41,8 +41,32 @@ def dependencies(payload, runtime, elf_inventory=None):
     return runtime_libraries(payload, runtime, "/opt/pi", elf_index=index, elf_inventory=elf_inventory)
 
 
+HOME_NOTE = """\
+## Your home: {home}
+
+{home} is yours, and it is kept between runs. Everything else in this machine
+outside the workspace is gone when it stops, and you start the next run with
+no memory of this one except what you leave here.
+
+- **Memory: {home}/MEMORY.md.** Read it before you start work. Before you
+  finish, record what the next run should know: facts about this project,
+  the operator's preferences, what worked, mistakes not to repeat. Keep it
+  short and current; rewrite entries rather than piling them up.
+- **Skills: {home}/skills/NAME/SKILL.md**, in the Agent Skills format
+  (frontmatter `name` and `description`, then instructions; scripts and
+  references beside it). When you work out a procedure worth repeating,
+  write it down as a skill. Skills load when a run starts, so one you add
+  now is available from the next run; in this one, read its file.
+- **Prompt templates: {home}/prompts/NAME.md**, available as /NAME.
+- **Sessions** are saved in {home}/sessions.
+
+Improve these as you go: fix a skill that misled you, drop memory that turned
+out wrong. Keep them free of secrets.
+"""
+
+
 def stage(payload, runtime, destination, base, token, provider, model, link_payload=False,
-          runtime_manifest=None, elf_inventory=None):
+          runtime_manifest=None, elf_inventory=None, home=""):
     # Check everything before copying or writing the per-run capability.
     if provider not in PROVIDERS:
         raise ValueError(CHOICES)
@@ -68,6 +92,9 @@ def stage(payload, runtime, destination, base, token, provider, model, link_payl
         target = config / name
         target.write_text(json.dumps(value, indent=2) + "\n")
         target.chmod(0o600)
+    if home:
+        # Pi appends <agent-dir>/APPEND_SYSTEM.md to its system prompt.
+        (config / "APPEND_SYSTEM.md").write_text(HOME_NOTE.format(home=home))
 
 
 def fetch(archive, destination):
@@ -113,7 +140,7 @@ def stage_for_run(payload, runtime, destination, base, link_payload, runtime_man
         raise ValueError("stage requires a per-run KYKEON_PI_RUN_TOKEN")
     stage(payload, runtime, destination, base, token,
           os.environ.get("KYKEON_PI_PROVIDER", "anthropic"), os.environ.get("KYKEON_PI_MODEL", ""),
-          link_payload, runtime_manifest, elf_inventory)
+          link_payload, runtime_manifest, elf_inventory, os.environ.get("KYKEON_PI_HOME", ""))
 
 
 def main(argv=None, *, elf_inventory=None):

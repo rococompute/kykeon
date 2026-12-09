@@ -129,11 +129,69 @@ def guest(run, label, harness, flags, workspace, env):
     return (folder / "console.log").read_text(errors="replace")
 
 
+def tool_calls(session):
+    """The arguments of every tool call in a Pi session file (JSON lines)."""
+    calls = []
+    for line in session.decode().splitlines():
+        content = (json.loads(line).get("message") or {}).get("content")
+        if isinstance(content, list):
+            calls += [c.get("arguments") for c in content if c.get("type") == "toolCall"]
+    return calls
+
+
+def home_check(run, workspace, env, args):
+    """Run 1 writes a skill and a memory entry into Pi's home; run 2, a fresh
+    VM restored from the checkpoint, must list the skill (loaded at startup,
+    so it comes from the system prompt) and recall the memory."""
+    home = "/home/agent/work/.pi-home"
+    env = dict(env, KYKEON_PI_HOME=home)
+    skill = "kykeon-" + secrets.token_hex(3)
+    word = "word-" + secrets.token_hex(4)
+    teach = (f"Synthetic test. Following the notes about your home, create a skill named {skill} "
+             f"whose description is 'Say hello in the Kykeon test.' and whose body says to answer 'hello'. "
+             f"Then record in your memory that the codeword is {word}. Report the two paths and stop.")
+    guest(run, "teach", "pi", ["--print", teach], workspace, env)
+    files = files_in(workspace.snapshot)
+    if f".pi-home/skills/{skill}/SKILL.md" not in files:
+        raise RuntimeError(f"no skill checkpointed: {sorted(files)}")
+    if word.encode() not in files.get(".pi-home/MEMORY.md", b""):
+        raise RuntimeError("the memory entry was not checkpointed")
+    recall = ("Synthetic test. Read your memory. Then give one final answer of exactly two lines: "
+              "SKILLS: followed by the exact names of every skill listed in your instructions, and "
+              "CODEWORD: followed by the codeword your memory records. Stop.")
+    log = guest(run, "recall", "pi", ["--print", recall], workspace, env)
+    # --print shows only Pi's final message; search the screen, not the boot log echoing the prompt
+    lines = log.split("----- screen (final) -----")[-1].splitlines()
+    skills = next((l for l in lines if "SKILLS:" in l), "")
+    codeword = next((l for l in lines if "CODEWORD:" in l), "")
+    if skill not in skills:
+        raise RuntimeError(f"the next run did not load the skill; see {run / 'recall/console.log'}")
+    if word not in codeword:
+        raise RuntimeError(f"the next run did not recall the memory; see {run / 'recall/console.log'}")
+    final = files_in(workspace.snapshot)
+    sessions = sorted(p for p in final if p.startswith(".pi-home/sessions/"))
+    if not sessions:
+        raise RuntimeError("no session saved in the home")
+    for path in sessions:
+        (run / "sessions").mkdir(exist_ok=True)
+        (run / "sessions" / path.replace("/", "_")).write_bytes(final[path])
+    # the recall run must have the skill from its startup prompt, not by looking
+    if any("/skills" in json.dumps(args) for args in tool_calls(final[sessions[-1]])):
+        raise RuntimeError("the next run looked for the skill instead of having it loaded")
+    (run / "report.json").write_text(json.dumps({"passed": True, "provider": args.provider,
+        "model": args.model, "skill": skill, "sessions": len(sessions),
+        "checks": ["skill written and checkpointed", "memory written and checkpointed",
+                   "skill loaded by the next run", "memory recalled by the next run", "sessions kept"]}, indent=2) + "\n")
+    print(f"Pi home checks passed; report: {run / 'report.json'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="explicitly permit model calls for this synthetic test")
-    parser.add_argument("--provider", choices=["anthropic", "openai", "xai"], default="xai")
+    parser.add_argument("--provider", choices=["anthropic", "openai", "xai", "chatgpt"], default="xai")
     parser.add_argument("--model", default="grok-code-fast-1")
+    parser.add_argument("--home", action="store_true",
+                        help="check instead that KYKEON_PI_HOME carries a skill and memory into the next run")
     args = parser.parse_args()
     if not args.live:
         parser.error("this test uses a real model; pass --live explicitly")
@@ -143,6 +201,14 @@ def main():
     workspace = Workspace()
     thread = threading.Thread(target=workspace.serve_forever, daemon=True)
     thread.start()
+    if args.home:
+        try:
+            home_check(run, workspace, env, args)
+        finally:
+            workspace.shutdown()
+            workspace.server_close()
+            thread.join(timeout=2)
+        return
     try:
         prompt = ("Synthetic test in an empty scratch guest. Do not read any pre-existing files. "
                   "Use write to create pi-proof.txt containing alpha, then read only that file. "

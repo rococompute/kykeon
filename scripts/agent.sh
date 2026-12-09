@@ -56,6 +56,8 @@
 # Unset: the token goes in as ANTHROPIC_AUTH_TOKEN, an API-style login.
 # Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai|chatgpt (default anthropic),
 # KYKEON_PI_MODEL overrides its default model. See docs/PI.md for payload/runtime.
+# KYKEON_PI_HOME=GUEST_DIR (inside the workspace root) is where Pi keeps what it
+# learns between runs: MEMORY.md, skills/, prompts/ and sessions/. Unset: none.
 # OpenCode: KYKEON_OPENCODE_PROVIDER=xai|anthropic|openai (default xai),
 # KYKEON_OPENCODE_MODEL overrides its default model. See docs/OPENCODE.md.
 # Prime: KYKEON_PRIME_PROVIDER=xai|anthropic|openai (default xai),
@@ -375,6 +377,19 @@ EOF
           BUN_JSC_thresholdForOptimizeAfterWarmUp=8000 ;;
     esac
     cmd="/opt/pi/pi --no-extensions --no-skills --no-prompt-templates --no-approve"
+    # Pi's home: its own skills, prompt templates and sessions, kept in the
+    # workspace so they persist with it. Discovery stays off; these load as
+    # explicit paths. The agent directory, with this run's token, stays in the
+    # rootfs; its APPEND_SYSTEM.md (pi-payload.py) tells Pi about the home.
+    if [ -n "${KYKEON_PI_HOME:-}" ]; then
+      case $KYKEON_PI_HOME in
+        *' '*|*=*|*..*) echo "agent.sh: KYKEON_PI_HOME cannot contain spaces, '=' or '..'" >&2; exit 2 ;;
+        "$workspace_root"/?*) ;;
+        *) echo "agent.sh: KYKEON_PI_HOME must be inside the workspace root ($workspace_root), the only part of the guest that is kept" >&2; exit 2 ;;
+      esac
+      KYKEON_PI_HOME=${KYKEON_PI_HOME%/}; export KYKEON_PI_HOME
+      cmd="$cmd --skill $KYKEON_PI_HOME/skills --prompt-template $KYKEON_PI_HOME/prompts --session-dir $KYKEON_PI_HOME/sessions"
+    fi
     ;;
   opencode)
     profile_token_var=KYKEON_OPENCODE_RUN_TOKEN

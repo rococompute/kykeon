@@ -139,6 +139,42 @@ transports are not certified by the standard four-tool check.
 profiles. Nothing makes Pi selectable in Agora yet; that is a separate change
 outside this scope.
 
+## A home Pi keeps between runs
+
+A guest's rootfs is rebuilt for every run, so Pi's agent directory
+(`/home/agent/.pi/agent`, which also holds the run's broker token) starts
+empty each time. Only the workspace is kept, through a workspace backend. Set
+`KYKEON_PI_HOME` to a guest directory inside the workspace root, and Pi
+keeps what it learns there:
+
+```sh
+KYKEON_PI_HOME=/home/agent/work/.pi-home scripts/agent.sh pi \
+  --workspace-backend HOST:PORT --workspace-token TOKEN
+```
+
+| Path in the home | What it is | How Pi gets it |
+|---|---|---|
+| `MEMORY.md` | notes for the next run | the system prompt tells Pi to read it first and update it before finishing |
+| `skills/NAME/SKILL.md` | Agent Skills | `--skill HOME/skills`, loaded at startup |
+| `prompts/NAME.md` | prompt templates, used as `/NAME` | `--prompt-template HOME/prompts` |
+| `sessions/` | saved sessions, for `/resume` | `--session-dir HOME/sessions` |
+
+The launcher writes `APPEND_SYSTEM.md` into the rootfs agent directory, which
+Pi appends to its system prompt: it names these paths and asks Pi to keep
+them current and free of secrets. Discovery stays off (`--no-skills`,
+`--no-prompt-templates`, `--no-approve`), so the home's paths are the only
+skills and templates, and the token never enters the workspace. A skill Pi
+writes during a run loads from the next run; within the run it reads the
+file. `KYKEON_PI_HOME` outside the workspace root is refused, since nothing
+there would be kept. Without a workspace backend the home lasts only one run.
+
+Extensions stay disabled: they are TypeScript that Pi runs in its own
+process, and they have not been checked in the guest yet.
+
+`python3 test/pi-guest.py --live --home` checks it end to end: one run writes
+a skill and a memory entry, and a fresh VM restored from the checkpoint lists
+the skill and recalls the memory.
+
 ## Verification
 
 ```sh
