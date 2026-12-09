@@ -95,6 +95,13 @@ OCaml Native External Value dispatch : route_type -> (PrimInt63.int -> (nat -> P
 
 Local Abbreviation word := PrimInt63.int.
 Import net_state_native.
+OCaml Native External Type udp_effects := "Kernel_transport.effects".
+OCaml Native External Value udp_stack : reference (option net_state_native.t) := "Net.stack".
+OCaml Native External Value udp_transport : sock -> option net_state_native.t -> udp_effects := "transport_effects".
+OCaml Native External Type udp_action (A : Type) := "Kernel_transport.transport_action".
+OCaml Native Constructor udp_done : unit -> udp_action unit := "Kernel_transport.Transport_done" 1.
+OCaml Native Constructor udp_listener : word -> udp_action unit -> udp_action unit := "Kernel_transport.Transport_listen" 2.
+OCaml Native External Value udp_perform : udp_effects -> udp_action unit -> unit := "Kernel_transport.perform".
 OCaml Native External Value loopback_equal : sock -> sock -> bool := "Stdlib.(==)".
 OCaml Native External Value loopback_policy : reference (string -> word -> bool) := "Net.allowed".
 OCaml Native Get AsFunction loopback_owner : thread -> proc := "proc".

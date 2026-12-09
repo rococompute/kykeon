@@ -138,8 +138,9 @@ client inside the same agent. Chromium boots on the first call. Repeated
 or concurrent calls return the same URI and preserve tabs while Chromium is running.
 If Chromium exits, the next call provisions a fresh browser with a new URI. The launcher
 stops the browser VM when the agent exits. A new agent run gets a fresh
-browser. Browser networking permits replies to the owning guest and disables
-DNS. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits
+browser. On macOS, the browser accepts CDP from its owning guest, resolves names through
+the vmnet gateway, and can open public IPv4 sites on TCP ports 80 and 443.
+Set `BROWSER_PUBLIC_WEB=0` for a preview-only session. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits
 the browser to reach that preview and exposes `BROWSER_PREVIEW_URL` to
 the agent. Connect a CDP client to the WebSocket URI printed by `browser` and navigate
 to `$BROWSER_PREVIEW_URL`. For a live viewer the launcher builds the screenshot client with Cargo and the Rust `aarch64-unknown-linux-musl` target.
@@ -148,7 +149,7 @@ HTTP 403 (access refused) and 429 (rate limited) for observed top-level
 page responses. Iframe and asset responses are excluded. A DNS or connection
 failure happens before an HTTP response and generates neither entry.
 
-The paired browser requires a solo5-vmnet with `--tcp-owner`; set
+The paired browser requires a solo5-vmnet with `--public-web` and `--tcp-owner`; set
 `KYKEON_VMNET` to its absolute path when using a locally built copy.
 
 Build the neighboring `unikernel-browser` checkout with CDP forwarding

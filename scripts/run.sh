@@ -32,15 +32,26 @@ if [ -d "/Library/Application Support/Solo5Compute" ]; then
   KYKEON_HVT="/Library/Application Support/Solo5Compute/solo5-hvt"
 fi
 KYKEON_HVT=${AGORA_COMPUTE_HVT:-${KYKEON_HVT:-solo5-hvt}}
-# The unikernel declares a network device ("service"), which solo5-vmnet
-# attaches: here a host-only network with no NAT and no other guests, so the
-# guest reaches nothing (scripts/agent.sh lets it reach the broker).
-if [ -n "${KYKEON_VMNET_PEER:-}" ]; then
-  set -- "--serve-tcp=${KYKEON_CDP_PORT:?}" -- "${KYKEON_HVT:-solo5-hvt}" "$@"
+# Interactive browsers get a separate web policy. Other guests default to host-only.
+if [ "${KYKEON_BROWSER_WEB:-0}" = 1 ] || [ -n "${KYKEON_VMNET_PEER:-}" ]; then
+  peer=${KYKEON_VMNET_PEER:-${KYKEON_GATEWAY:-192.168.105.1}}
+  policy=--no-dns
+  vmnet=${KYKEON_VMNET:-solo5-vmnet}
+  if [ "${KYKEON_BROWSER_WEB:-0}" = 1 ]; then
+    policy=--public-web
+    if [ -z "${KYKEON_VMNET:-}" ] && [ -x "$here/build/local-solo5/tenders/vmnet/solo5-vmnet" ]; then
+      vmnet="$here/build/local-solo5/tenders/vmnet/solo5-vmnet"
+    fi
+  fi
+  set -- -- "${KYKEON_HVT:-solo5-hvt}" "$@"
+  if [ -n "${KYKEON_VMNET_PEER:-}" ] || [ -n "${KYKEON_CDP_PORT:-}" ]; then
+    : "${KYKEON_CDP_PORT:?a paired browser requires a CDP port}"
+    set -- "--tcp-owner=$peer:$KYKEON_CDP_PORT" "--serve-tcp=$KYKEON_CDP_PORT" "$@"
+  fi
   if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
     set -- "--connect-tcp=$KYKEON_BROWSER_PREVIEW" "$@"
   fi
-  exec "${KYKEON_VMNET:-solo5-vmnet}" --no-dns "--tcp-owner=$KYKEON_VMNET_PEER:${KYKEON_CDP_PORT:?}" "$@"
+  exec "$vmnet" "$policy" "$@"
 fi
 exec solo5-vmnet --mode=host --isolate -- \
   "${KYKEON_HVT:-solo5-hvt}" "$@"

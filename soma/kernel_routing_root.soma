@@ -92,6 +92,7 @@ Definition attach_endpoint (same : sock -> sock -> bool)
 Definition loopback_dispatch registers descriptor fallback :=
   same <- raw loopback_equal ;; permission <- raw loopback_policy ;; allow <- raw loopback_allow ;;
   owner <- raw loopback_owner ;; object <- raw loopback_object ;; kind <- raw loopback_kind ;;
+  udp_stack <- raw udp_stack ;; transport <- raw udp_transport ;; perform_udp <- raw udp_perform ;;
   domain <- raw loopback_domain ;; typ <- raw loopback_type ;;
   active <- raw loopback_flow ;; store_flow <- raw loopback_set_flow ;; as_flow <- raw loopback_as_flow ;;
   local_port <- raw loopback_port ;; store_port <- raw loopback_set_port ;;
@@ -194,7 +195,24 @@ Definition loopback_dispatch registers descriptor fallback :=
         end) ;;
       match found with
       | Some sock =>
-          if eq (domain sock) 2%uint63 && eq (typ sock) 1%uint63 then
+          if eq number 200%uint63 && eq (typ sock) 2%uint63 then
+            (* An explicitly selected source port needs the same receive queue
+               as a port allocated on first send. *)
+            result <- next tt ;;
+            Native.Promise_bind (fun _ => result) (fun status => Native.Export (
+              let port := local_port sock in
+              if eq status 0%uint63 && negb (eq port 0%uint63) then
+                network <- Native.Read_reference udp_stack ;;
+                match network with
+                | Some _ =>
+                    done_udp <- Native.Call_callback udp_done tt ;;
+                    plan <- Native.Call_callback udp_listener (port, done_udp) ;;
+                    _ <- Native.Invoke (fun _ => perform_udp (transport sock network) plan) Native.Return ;;
+                    Native.Promise_return status
+                | None => Native.Promise_return status
+                end
+              else Native.Promise_return status))
+          else if eq (domain sock) 2%uint63 && eq (typ sock) 1%uint63 then
             if eq number 200%uint63 then
               match active sock with
               | Some _ => Native.Promise_return (syscall_error 22%uint63)
