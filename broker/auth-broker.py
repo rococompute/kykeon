@@ -355,11 +355,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         for h in ("x-api-key", "api-key"):
             if self.headers.get(h):
                 presented.append(self.headers[h].strip())
-        known = self.server.load_tokens()
-        for t in presented:
-            if t in known:
-                return True, known[t]
-        return False, None
+        return self.server.lookup_token(presented)
 
     def handle_any(self):
         peer = ipaddress.ip_address(self.client_address[0])
@@ -435,16 +431,29 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         super().__init__(addr, Handler)
         self.tokens_file = tokens_file
         self.subnet = subnet
-        self._lock = threading.Lock()
 
-    def load_tokens(self):
-        with self._lock:
-            try:
-                with open(self.tokens_file) as f:
-                    pairs = (l.split() for l in f if l.strip())
-                    return {p[0]: (p[1] if len(p) > 1 else None) for p in pairs}
-            except OSError:
-                return {}
+    def lookup_token(self, presented):
+        if not presented:
+            return False, None
+        try:
+            with open(self.tokens_file) as f:
+                records = f.read()
+        except OSError:
+            return False, None
+
+        for token in presented:
+            if not token or any(c.isspace() for c in token):
+                continue
+            # New entries are appended. The last entry for a capability wins.
+            end = len(records)
+            while (pos := records.rfind(token, 0, end)) >= 0:
+                start = records.rfind("\n", 0, pos) + 1
+                stop = records.find("\n", pos, end)
+                fields = records[start:stop if stop >= 0 else end].split(None, 2)
+                if fields and fields[0] == token:
+                    return True, fields[1] if len(fields) > 1 else None
+                end = start
+        return False, None
 
 
 def main():

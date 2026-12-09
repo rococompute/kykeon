@@ -99,7 +99,7 @@ class OpenCodeSupport(unittest.TestCase):
         repo = self.root / 'kykeon'
         for name in ('scripts', 'broker', 'bin'):
             (repo / name).mkdir(parents=True)
-        for name in ('agent.sh', 'toolchain.sh', 'mkrootfs.sh', 'opencode-payload.py', 'linux_payload.py'):
+        for name in ('agent.sh', 'toolchain.sh', 'guest-network.sh', 'mkrootfs.sh', 'pack-agent-root.py', 'archive-tree.py', 'opencode-payload.py', 'linux_payload.py'):
             shutil.copy2(HERE / 'scripts' / name, repo / 'scripts' / name)
         stubs = {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',
@@ -131,6 +131,9 @@ class OpenCodeSupport(unittest.TestCase):
         self.assertIn('--no-dns', args)
         self.assertIn('--stdin-null', args)
         self.assertIn('--env=OPENCODE_DISABLE_MODELS_FETCH=1', args)
+        self.assertIn('--env=BUN_JSC_useConcurrentGC=false', args)
+        self.assertIn('--env=BUN_JSC_useConcurrentJIT=false', args)
+        self.assertIn('--env=BUN_JSC_thresholdForOptimizeAfterWarmUp=8000', args)
         command = next(a[len('--cmd='):] for a in args if a.startswith('--cmd='))
         self.assertEqual(shlex.split(re.sub(r'\\(.)', r'\1', command)),
                          ['/opt/opencode/opencode', '--pure', 'run', '--format', 'json', prompt])
@@ -141,6 +144,20 @@ class OpenCodeSupport(unittest.TestCase):
             self.assertEqual((repo / 'build/broker.tokens').read_text().split(), [token, 'xai'])
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertFalse(list(run.glob('stage.*')))
+
+    def test_launcher_engine_defaults_only_apply_to_run_and_allow_overrides(self):
+        repo, env = self.launcher()
+        launcher = ['sh', str(repo / 'scripts/agent.sh'), 'opencode', '--run-dir', str(repo / 'run')]
+        for arguments, expected in (
+                ([], []),
+                (['--env', 'BUN_JSC_useConcurrentGC=true', '--env', 'BUN_JSC_thresholdForOptimizeAfterWarmUp=1000',
+                  '--', 'run'],
+                 ['--env=BUN_JSC_useConcurrentGC=true', '--env=BUN_JSC_useConcurrentJIT=false',
+                  '--env=BUN_JSC_thresholdForOptimizeAfterWarmUp=1000'])):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(launcher + arguments, env=env, capture_output=True, text=True, check=True)
+                options = [value for value in json.loads(result.stdout) if value.startswith('--env=BUN_JSC_')]
+                self.assertCountEqual(options, expected)
 
     def test_launcher_missing_payload_does_not_register_token(self):
         repo, env = self.launcher()

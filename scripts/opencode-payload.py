@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """Fetch/check/stage the pinned OpenCode Linux ARM64 guest profile."""
-import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import struct
 import tarfile
-import tempfile
-import urllib.request
 
-from linux_payload import elf_info, runtime_libraries
+from linux_payload import stage_runtime_libraries, compress_install_file, elf_info, runtime_libraries
 
 HERE = Path(__file__).resolve().parents[1]
 VERSION = "1.19.6"
@@ -37,17 +33,19 @@ def dependencies(payload, runtime):
     return runtime_libraries(payload, runtime, "/opt/opencode")
 
 
-def stage(payload, runtime, destination, base, token, provider, model):
-    libs = dependencies(payload, runtime)
+def stage(payload, runtime, destination, base, token, provider, model, link_payload=False, runtime_manifest=None):
     if provider not in PROVIDERS:
         raise ValueError("KYKEON_OPENCODE_PROVIDER must be xai, anthropic or openai")
+    libs = dependencies(payload, runtime)
     route, default_model = PROVIDERS[provider]
     model = model or default_model
-    shutil.copytree(payload, destination / "opt/opencode")
-    for guest, source in libs.items():
-        target = destination / guest.lstrip("/")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    target = destination / "opt/opencode"
+    if link_payload:
+        target.parent.mkdir(parents=True)
+        target.symlink_to(payload.resolve(), target_is_directory=True)
+    else:
+        shutil.copytree(payload, target)
+    stage_runtime_libraries(libs, destination, runtime_manifest)
     config = destination / "home/agent/.config/opencode"
     config.mkdir(parents=True, mode=0o700)
     # The pinned release accepts and migrates this documented v1 shape. Keep
@@ -69,6 +67,10 @@ def stage(payload, runtime, destination, base, token, provider, model):
 
 
 def fetch(archive, destination):
+    import hashlib
+    import tempfile
+    import urllib.request
+
     if destination.exists():
         raise ValueError(f"destination already exists: {destination}; choose --payload for another copy")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -91,19 +93,33 @@ def fetch(archive, destination):
         if elf_info(source / "opencode") is None:
             raise ValueError("archive does not contain a Linux ARM64 executable")
         (source / "KYKEON-PAYLOAD.json").write_text(json.dumps({"version": VERSION, "url": URL, "sha256": digest}, indent=2) + "\n")
+        compress_install_file(source / "opencode")
         source.rename(destination)
     print(f"OpenCode {VERSION} installed at {destination}; run scripts/opencode-payload.py check")
 
 
-def main():
+def stage_for_run(payload, runtime, destination, base, link_payload, runtime_manifest):
+    provider = os.environ.get("KYKEON_OPENCODE_PROVIDER", "xai")
+    token = os.environ.get("KYKEON_OPENCODE_RUN_TOKEN", "")
+    if not token.startswith("mat_"):
+        raise ValueError("stage requires a per-run KYKEON_OPENCODE_RUN_TOKEN")
+    stage(payload, runtime, destination, base, token,
+          provider, os.environ.get("KYKEON_OPENCODE_MODEL", ""), link_payload, runtime_manifest)
+
+
+def main(argv=None):
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime-manifest", type=Path, help="write library layers for the archive packer")
     parser.add_argument("action", choices=["fetch", "check", "stage"])
     parser.add_argument("--payload", type=Path, default=Path(os.environ.get("KYKEON_OPENCODE_PAYLOAD", DEFAULT_PAYLOAD)))
     parser.add_argument("--runtime", type=Path, default=Path(os.environ.get("KYKEON_OPENCODE_SYSROOT", DEFAULT_RUNTIME)))
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--destination", type=Path)
+    parser.add_argument("--link-payload", action="store_true", help="link the distribution for the rootfs packer")
     parser.add_argument("--base", default="http://broker.internal:18790")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         provider = os.environ.get("KYKEON_OPENCODE_PROVIDER", "xai")
         if args.action != "fetch" and provider not in PROVIDERS:
@@ -116,11 +132,8 @@ def main():
         else:
             if args.destination is None:
                 parser.error("stage requires --destination")
-            token = os.environ.get("KYKEON_OPENCODE_RUN_TOKEN", "")
-            if not token.startswith("mat_"):
-                raise ValueError("stage requires a per-run KYKEON_OPENCODE_RUN_TOKEN")
-            stage(args.payload, args.runtime, args.destination, args.base, token,
-                  provider, os.environ.get("KYKEON_OPENCODE_MODEL", ""))
+            stage_for_run(args.payload, args.runtime, args.destination, args.base,
+                          args.link_payload, args.runtime_manifest)
     except (OSError, ValueError, struct.error, tarfile.TarError) as exc:
         parser.exit(2, f"opencode-payload: {exc}\n")
 

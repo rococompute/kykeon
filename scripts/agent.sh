@@ -28,9 +28,9 @@
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
+#   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
 #   --browser         provide the browser command (one lazy Chromium VM per run)
 #   --browser-preview IPv4:PORT   pair a browser and permit QA of this HTTP guest
-#   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
 #   --loopback        permit guest-local IPv4 TCP; adds no host/network allowance
 #
 # What it does: generates a one-run capability token, writes the agent's
@@ -133,8 +133,8 @@ case $claude_plan in
   "") ;;
   [a-z]*[!a-z0-9-]*|[!a-z]*) echo "agent.sh: KYKEON_CLAUDE_PLAN wants a plan name in lowercase letters, digits and hyphens (max, pro, ultra), not $claude_plan" >&2; exit 2 ;;
 esac
-# Reject a missing/incompatible payload before starting the shared broker or
-# registering a token. The checker never executes the foreign Linux binary.
+# Check the prebuilt mini agent. The Linux profile stagers validate their
+# payloads as they build the disk, before we start the broker.
 case "$agent" in
   mini-soma-agent)
     mini_build=${MINI_SOMA_BUILD:-$here/../mini-soma-agent/_build}
@@ -148,28 +148,14 @@ case "$agent" in
     # Keep the minimal disk by default; market operators can enable the pinned jj.
     KYKEON_JJ=${KYKEON_JJ:-0}
     ;;
-  pi) python3 "$here/scripts/pi-payload.py" check >&2 ;;
-  opencode) python3 "$here/scripts/opencode-payload.py" check >&2 ;;
-  prime) python3 "$here/scripts/prime-payload.py" check >&2 ;;
 esac
 gw=${KYKEON_GATEWAY:-192.168.105.1}
 port=${BROKER_PORT:-18790}
 build=$here/build
-mkdir -p "$build"
+[ -d "$build" ] || mkdir -p "$build"
 umask 077
 
-# 1. broker
-# KYKEON_BROKER_HOME shares the broker of another checkout (its build/
-# directory): a git worktree then adds its run tokens to the broker already
-# serving that port instead of replacing it
-broker_home=${KYKEON_BROKER_HOME:-$build}
-tokens=$broker_home/broker.tokens
-touch "$tokens"
-# a broker left from another checkout (or before a rename) reads another
-# tokens file and would reject this run's token: replace it
-python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
-
-# 2. a capability token for this run, bound to the one model route its agent
+# A capability token for this run, bound to the one model route its agent
 # needs: the broker refuses it on any other route (broker/README.md)
 case "$agent" in
   codex|mini-soma-agent) route=chatgpt ;;
@@ -190,18 +176,35 @@ if [ "$agent" = pi ] && [ "$route" = chatgpt ]; then
   b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
   token="$(printf '{"alg":"none","typ":"JWT"}' | b64url).$(printf '{"https://api.openai.com/auth":{"chatgpt_account_id":"kykeon-broker"}}' | b64url).$token"
 fi
-echo "$token $route" >>"$tokens"
 
-# 3. rootfs with the agent and its config
+# Build the rootfs with the agent and its config
 if [ "$browser" = 1 ] && [ -z "$run_dir" ]; then
   run_dir=$(dirname "$KYKEON_BROWSER_CONFIG")/run
 fi
 run_dir=${run_dir:-$build}
-mkdir -p "$run_dir"
+[ -d "$run_dir" ] || mkdir -p "$run_dir"
 stage=$(mktemp -d "$run_dir/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 base="http://broker.internal:$port"
 envs=""
+rootfs_packer=$here/scripts/mkrootfs.sh
+profile_token_var=""
+# Keep an explicit --env assignment authoritative and emit one value per option.
+guest_env_defaults() {
+  for setting do
+    case " $extra_envs " in
+      *" ${setting%%=*}="*) ;;
+      *) envs="$envs $setting" ;;
+    esac
+  done
+}
+latest_payload() {
+  if [ "$#" -eq 1 ]; then
+    [ ! -f "$1" ] || printf '%s' "$1"
+  else
+    printf '%s\n' "$@" | sort -V | tail -1
+  fi
+}
 case "$agent" in
   mini-soma-agent)
     bin=$mini_build/image/root/usr/bin/mini-soma-effect
@@ -297,7 +300,7 @@ EOF
   grok)
     # Grok Build (x.ai/cli), static Rust.  Its chat proxy is the broker, which
     # puts the host's `grok login` session in place of this run's token.
-    bin=$(ls "$here"/payloads/dl/grok/grok-*-linux-aarch64 2>/dev/null | sort -V | tail -1)
+    bin=$(latest_payload "$here"/payloads/dl/grok/grok-*-linux-aarch64)
     mkdir -p "$stage/home/agent/.grok"
     # an external auth provider (Grok's documented hook): the dummy shell
     # cats this run's token
@@ -335,7 +338,7 @@ EOF
     # Muse (Meta), static Rust.  META_API_KEY is this run's token; the
     # settings' endpoint base URL is the broker, which sends this token's
     # requests to api.meta.ai.
-    bin=$(ls "$here"/payloads/dl/muse/muse-*-aarch64-linux 2>/dev/null | sort -V | tail -1)
+    bin=$(latest_payload "$here"/payloads/dl/muse/muse-*-aarch64-linux)
     mkdir -p "$stage/home/agent/.config/muse"
     cat >"$stage/home/agent/.config/muse/settings.json" <<EOF
 { "schema_version": 1, "endpoint_transport": { "base_url": "$base/v1", "auth": "bearer" },
@@ -359,28 +362,29 @@ EOF
   pi)
     # Keep the full upstream distribution together: native helpers, themes and
     # other assets are resolved relative to Pi's executable, not /usr/bin.
-    KYKEON_PI_RUN_TOKEN="$token" python3 "$here/scripts/pi-payload.py" stage \
-      --destination "$stage/pi-root" --base "$base"
-    bin=$stage/pi-root/opt/pi/pi
-    files="$stage/pi-root=/"
+    profile_token_var=KYKEON_PI_RUN_TOKEN
     envs="PI_PACKAGE_DIR=/opt/pi PI_CODING_AGENT_DIR=/home/agent/.pi/agent PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0"
     # Disable optional extension/package discovery for the initial guest
     # profile. The four standard coding tools remain Pi's own implementation.
+    case ${1:-} in
+      -p|--print)
+        guest_env_defaults BUN_JSC_useConcurrentGC=false BUN_JSC_useConcurrentJIT=false \
+          BUN_JSC_thresholdForOptimizeAfterWarmUp=8000 ;;
+    esac
     cmd="/opt/pi/pi --no-extensions --no-skills --no-prompt-templates --no-approve"
     ;;
   opencode)
-    KYKEON_OPENCODE_RUN_TOKEN="$token" python3 "$here/scripts/opencode-payload.py" stage \
-      --destination "$stage/opencode-root" --base "$base"
-    bin=$stage/opencode-root/opt/opencode/opencode
-    files="$stage/opencode-root=/"
+    profile_token_var=KYKEON_OPENCODE_RUN_TOKEN
     envs="OPENCODE_CONFIG=/home/agent/.config/opencode/opencode.json OPENCODE_PURE=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_FFF=1 OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1"
+    # Keep foreground compilation and GC, and delay optimizing briefly for headless startup.
+    if [ "${1:-}" = run ]; then
+      guest_env_defaults BUN_JSC_useConcurrentGC=false BUN_JSC_useConcurrentJIT=false \
+        BUN_JSC_thresholdForOptimizeAfterWarmUp=8000
+    fi
     cmd="/opt/opencode/opencode --pure"
     ;;
   prime)
-    KYKEON_PRIME_RUN_TOKEN="$token" python3 "$here/scripts/prime-payload.py" stage \
-      --destination "$stage/prime-root" --base "$base"
-    bin=$stage/prime-root/opt/prime/prime-agent
-    files="$stage/prime-root=/"
+    profile_token_var=KYKEON_PRIME_RUN_TOKEN
     envs="PI_PACKAGE_DIR=/opt/prime PRIME_AGENT_CODING_AGENT_DIR=/home/agent/.prime/agent PRIME_AGENT_KERNEL_PYTHON=/opt/prime/python/bin/python3.11 PRIME_AGENT_BASH_SHELL=/bin/sh PI_OFFLINE=1 PRIME_AGENT_TELEMETRY=0 DO_NOT_TRACK=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1"
     # Print/JSON mode owns its Python kernel directly; it needs no daemon
     # listener or interactive client. Keep all runtime assets inside the guest.
@@ -392,7 +396,27 @@ EOF
     ;;
   *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, sh)" >&2; exit 2 ;;
 esac
-[ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
+case "$agent" in
+  codex|claude|grok|muse)
+    # Each profile places its large executable first in the layer list.
+    if [ -z "$project_rootfs" ] && [ "$workspace_root" = /home/agent/work ]; then
+      rootfs_packer=$here/scripts/pack-agent-root.py
+      files="--archive-tree $files"
+    fi
+    ;;
+  pi|opencode|prime)
+    rootfs_packer=$here/scripts/pack-agent-root.py
+    if [ -z "$project_rootfs" ] && [ "$workspace_root" = /home/agent/work ]; then
+      files="--archive-profile $agent $base"
+    else
+      files="--merged-profile $agent $base"
+    fi
+    ;;
+esac
+if [ -z "$profile_token_var" ] && { [ -z "$bin" ] || [ ! -e "$bin" ]; }; then
+  echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2
+  exit 2
+fi
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
 if [ "$inbox_tui" = 1 ]; then
   [ -n "$pantheon_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Pantheon inbox and its own terminal" >&2; exit 2; }
@@ -423,32 +447,19 @@ fi
 # jj in every image (scripts/jj-payload.py fetch; KYKEON_JJ=0 leaves it out).
 # The dummy shell runs it as a guest program and answers `git` with "Use
 # `jj` not `git`"; --jj-init makes the workspace a jj repo at boot.
-jj_init=""
 if [ "${KYKEON_JJ:-1}" != 0 ]; then
-  if jj=$(python3 "$here/scripts/jj-payload.py" check 2>/dev/null); then
-    files="$files $jj=/usr/bin/jj"
-    mkdir -p "$stage/home/agent/.config/jj" "$stage/jj-bin"
-    cat >"$stage/home/agent/.config/jj/config.toml" <<'EOF'
-[user]
-name = "Kykeon Agent"
-email = "agent@kykeon.invalid"
-
-[ui]
-paginate = "never"
-# no interactive editor in the guest: say so instead of hanging
-editor = "kykeon-no-editor"
-diff-editor = "kykeon-no-editor"
-merge-editor = "kykeon-no-editor"
-EOF
-    printf '#!/bin/sh\necho "kykeon: there is no interactive editor here; pass the message with -m (jj describe -m MSG, jj commit -m MSG)" >&2\nexit 1\n' >"$stage/jj-bin/kykeon-no-editor"
-    chmod 755 "$stage/jj-bin/kykeon-no-editor"
-    files="$files $stage/jj-bin/kykeon-no-editor=/usr/bin/kykeon-no-editor"
-    jj_init=$workspace_root
-  else
-    echo "agent.sh: no jj payload, so the image has no jj and git stays stubbed (python3 scripts/jj-payload.py fetch)" >&2
-  fi
+  files="$files --agent-jj"
+  rootfs_packer=$here/scripts/pack-agent-root.py
 fi
 mkdir -p "$stage/home/agent/work"
+# Restricted launches allow named services through /etc/hosts and disable
+# upstream DNS. Avoid waiting on a nameserver the egress policy cannot reach.
+if [ "$open" = 0 ]; then
+  mkdir -p "$stage/offline-etc"
+  printf 'hosts: files\n' > "$stage/offline-etc/nsswitch.conf"
+  printf 'options timeout:0 attempts:1\n' > "$stage/offline-etc/resolv.conf"
+  files="$stage/offline-etc=/etc $files"
+fi
 if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
 if [ "$browser" = 1 ]; then
   files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
@@ -477,15 +488,48 @@ else
   workspace_files=""
 fi
 rootfs=$run_dir/$agent-run.tar
-# shellcheck disable=SC2086
-"$here/scripts/mkrootfs.sh" "$rootfs" $files "$stage/home/agent=/home/agent" $workspace_files >/dev/null
-# An EXIT trap does not run after exec. The tar now owns everything the guest
-# needs, so remove staging (including its capability) before replacing the shell.
-rm -rf "$stage"
-trap - EXIT
+# Package the disk and register its token with the host environment in which
+# the launcher started. The parent can select the VM toolchain concurrently.
+(
+  unset KYKEON_RECORD_PREFIX
+  case "${KYKEON_SHARED_PREFIX:-auto}:$agent" in
+    auto:codex|auto:grok|auto:pi|auto:prime|1:*) export KYKEON_RECORD_PREFIX=1 ;;
+  esac
+  if [ -n "$profile_token_var" ]; then export "$profile_token_var=$token"; fi
+  # shellcheck disable=SC2086
+  "$rootfs_packer" "$stage/rootfs.tar" $files "$stage/home/agent=/home/agent" $workspace_files >/dev/null
+  if [ -n "$profile_token_var" ]; then unset "$profile_token_var"; fi
+  # Existing VMs can keep reading the previous inode while a new image is built.
+  mv -f "$stage/rootfs.tar" "$rootfs"
+  # KYKEON_BROKER_HOME shares the broker of another checkout (its build/
+  # directory): a git worktree then adds its run tokens to the broker already
+  # serving that port instead of replacing it
+  broker_home=${KYKEON_BROKER_HOME:-$build}
+  tokens=$broker_home/broker.tokens
+  : >>"$tokens"
+  # Existing brokers need only an identity check. The locked helper rechecks
+  # the PID before starting or replacing a broker on a miss.
+  broker_running() {
+    [ -r "$broker_home/broker.pid" ] && IFS= read -r broker_pid <"$broker_home/broker.pid" || return 1
+    case $broker_pid in ''|*[!0-9]*) return 1 ;; esac
+    broker_cmd=$(ps -o command= -p "$broker_pid" 2>/dev/null) || return 1
+    case "$broker_cmd " in *auth-broker.py*"--tokens $tokens "*) return 0 ;; *) return 1 ;; esac
+  }
+  broker_running || python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
 
-# 4. boot: escape spaces for the solo5 command line
-for a in "$@"; do cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")"; done
+  echo "$token $route" >>"$tokens"
+) &
+prepare_pid=$!
+trap 'wait "$prepare_pid" 2>/dev/null || :; rm -rf "$stage"' EXIT
+
+# Boot: escape spaces for the solo5 command line
+for a in "$@"; do
+  case $a in
+    ''|*"'"*|*'
+'*) cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")" ;;
+    *) cmd="$cmd '$a'" ;;
+  esac
+done
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g; s/"/\\"/g'; }
 allow_vmnet="" allow_uk=""
 if [ "$open" = 0 ] && [ "$route" != none ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
@@ -508,7 +552,10 @@ if [ "$browser" = 1 ] && [ "$open" = 0 ]; then
 fi
 if [ "$loopback" = 1 ]; then allow_uk="$allow_uk --allow=127.0.0.1/32"; fi
 . "$here/scripts/toolchain.sh"
-rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
+rows=40 cols=120
+if [ -n "${TERM:-}" ]; then
+  rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
+fi
 # shellcheck disable=SC2086
 # --no-dns: no lookups through the gateway's resolver, which would forward
 # them to the internet (the guest finds the broker in its /etc/hosts). Other
@@ -524,19 +571,39 @@ fi
 # own echo is off while the VM runs: with echo on, the answers a terminal
 # (tmux, say) gives to a TUI's queries are echoed over the agent's screen
 # as "^[[?1;2;4c" and the like, and never reach the guest anyway.
+# Mirage issues one Solo5 read per sector. The rootfs writer pads the archive
+# to 32 KiB so a 256 KiB cache fill needs eight reads instead of 512.
 tender=${KYKEON_HVT:-solo5-hvt}
+if [ -z "${KYKEON_HVT:-}" ] && [ -x "$build/local-solo5/tenders/hvt/solo5-hvt" ]; then
+  tender=$build/local-solo5/tenders/hvt/solo5-hvt
+fi
 if [ -d "/Library/Application Support/Solo5Compute" ]; then
   tender="/Library/Application Support/Solo5Compute/solo5-hvt"
 fi
 tender=${AGORA_COMPUTE_HVT:-$tender}
 guest_mib=${KYKEON_AGENT_MEMORY_MIB:-4096}
 if [ "$agent" = sh ]; then guest_mib=${KYKEON_BUILD_MEMORY_MIB:-$guest_mib}; fi
-set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:rootfs="$rootfs" -- \
+set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:rootfs="$rootfs" --block-sector-size:rootfs=32768 -- \
   "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --ipv4-only="$ipv4_only" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
-  --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
-  "--logs=*:$logs" "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
+  --timeout="$timeout" $trace $stdin_null
+for e in $envs $extra_envs; do set -- "$@" "--env=$e"; done
+for d in $dumps; do set -- "$@" "--dump=$d"; done
+if [ -n "$keys" ]; then keys=$(esc "$keys"); fi
+set -- "$@" "--logs=*:$logs" "--cmd=$(esc "$cmd")" "--keys=$keys"
+wait "$prepare_pid"
+unset SOLO5_HVT_BLOCK_PREFIX SOLO5_HVT_BLOCK_PREFIX_ID
+if [ -f "$stage/prefix.identity" ] && IFS= read -r SOLO5_HVT_BLOCK_PREFIX_ID <"$stage/prefix.identity"; then
+  SOLO5_HVT_BLOCK_PREFIX=$build/$agent-archive/prefix.tar
+  export SOLO5_HVT_BLOCK_PREFIX SOLO5_HVT_BLOCK_PREFIX_ID
+fi
+if [ -f "$stage/jj-bin/kykeon-no-editor" ]; then
+  set -- "$@" "--jj-init=$workspace_root"
+fi
+rm -rf "$stage"
+trap - EXIT
+export SOLO5_HVT_READONLY_BLOCK="${SOLO5_HVT_READONLY_BLOCK-rootfs}"
 if [ "$console" = raw ] && [ -t 0 ] && saved=$(stty -g 2>/dev/null); then
   stty -echo
   # The VM runs as a child so the terminal can be restored after it. A shell

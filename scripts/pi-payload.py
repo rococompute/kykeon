@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """Fetch/check/stage Pi's standalone Linux ARM64 distribution (no npm on host/guest)."""
-import argparse
-import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
 import struct
 import tarfile
-import tempfile
-import urllib.request
 
-from linux_payload import elf_info, rooted_file, runtime_libraries
+from linux_payload import stage_runtime_libraries, compress_install_file, elf_info, rooted_file, runtime_libraries
 
 HERE = Path(__file__).resolve().parents[1]
 VERSION = "1.5.2"
@@ -32,7 +28,7 @@ PI_NAMES = {"chatgpt": "openai-codex"}
 CHOICES = "KYKEON_PI_PROVIDER must be anthropic, openai, xai or chatgpt"
 
 
-def dependencies(payload, runtime):
+def dependencies(payload, runtime, elf_inventory=None):
     if not (payload / "pi").is_file() or elf_info(payload / "pi") is None:
         raise ValueError(f"no Linux ARM64 Pi executable at {payload / 'pi'}; run scripts/pi-payload.py fetch")
     metadata = payload / "package.json"
@@ -41,21 +37,25 @@ def dependencies(payload, runtime):
     for asset in ("photon_rs_bg.wasm", "theme", "assets", "native/linux/prebuilds/linux-arm64"):
         if not (payload / asset).exists():
             raise ValueError(f"incomplete Pi distribution: missing {asset}")
-    return runtime_libraries(payload, runtime, "/opt/pi")
+    index = HERE / "build/pi-archive/elf-index.json" if elf_inventory is not None else None
+    return runtime_libraries(payload, runtime, "/opt/pi", elf_index=index, elf_inventory=elf_inventory)
 
 
-def stage(payload, runtime, destination, base, token, provider, model):
+def stage(payload, runtime, destination, base, token, provider, model, link_payload=False,
+          runtime_manifest=None, elf_inventory=None):
     # Check everything before copying or writing the per-run capability.
-    libs = dependencies(payload, runtime)
     if provider not in PROVIDERS:
         raise ValueError(CHOICES)
+    libs = dependencies(payload, runtime, elf_inventory)
     route, default_model = PROVIDERS[provider]
     name = PI_NAMES.get(provider, provider)
-    shutil.copytree(payload, destination / "opt/pi", symlinks=False)
-    for guest, source in libs.items():
-        target = destination / guest.lstrip("/")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    target = destination / "opt/pi"
+    if link_payload:
+        target.parent.mkdir(parents=True)
+        target.symlink_to(payload.resolve(), target_is_directory=True)
+    else:
+        shutil.copytree(payload, target)
+    stage_runtime_libraries(libs, destination, runtime_manifest)
     config = destination / "home/agent/.pi/agent"
     config.mkdir(parents=True, mode=0o700)
     settings = {"defaultProvider": name, "defaultModel": model or default_model,
@@ -71,6 +71,10 @@ def stage(payload, runtime, destination, base, token, provider, model):
 
 
 def fetch(archive, destination):
+    import hashlib
+    import tempfile
+    import urllib.request
+
     if destination.exists():
         raise ValueError(f"destination already exists: {destination}; check it or choose --payload")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -97,19 +101,34 @@ def fetch(archive, destination):
         if elf_info(source / "pi") is None or json.loads((source / "package.json").read_text()).get("version") != VERSION:
             raise ValueError("archive does not contain the expected Pi release")
         (source / "KYKEON-PAYLOAD.json").write_text(json.dumps({"version": VERSION, "url": URL, "sha256": digest}, indent=2) + "\n")
+        compress_install_file(source / "pi")
         source.rename(destination)
     print(f"Pi {VERSION} installed at {destination}; run scripts/pi-payload.py check")
 
 
-def main():
+def stage_for_run(payload, runtime, destination, base, link_payload, runtime_manifest, elf_inventory=None):
+    token = os.environ.get("KYKEON_PI_RUN_TOKEN", "")
+    # the capability is the mat_ part (a JWT's signature for chatgpt)
+    if not token.rsplit(".", 1)[-1].startswith("mat_"):
+        raise ValueError("stage requires a per-run KYKEON_PI_RUN_TOKEN")
+    stage(payload, runtime, destination, base, token,
+          os.environ.get("KYKEON_PI_PROVIDER", "anthropic"), os.environ.get("KYKEON_PI_MODEL", ""),
+          link_payload, runtime_manifest, elf_inventory)
+
+
+def main(argv=None, *, elf_inventory=None):
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime-manifest", type=Path, help="write library layers for the archive packer")
     parser.add_argument("action", choices=["fetch", "check", "stage"])
     parser.add_argument("--payload", type=Path, default=Path(os.environ.get("KYKEON_PI_PAYLOAD", DEFAULT_PAYLOAD)))
     parser.add_argument("--runtime", type=Path, default=Path(os.environ.get("KYKEON_PI_SYSROOT", DEFAULT_RUNTIME)))
     parser.add_argument("--archive", type=Path, help="use an already downloaded, checksum-verified release archive")
     parser.add_argument("--destination", type=Path)
+    parser.add_argument("--link-payload", action="store_true", help="link the distribution for the rootfs packer")
     parser.add_argument("--base", default="http://broker.internal:18790")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         if args.action != "fetch" and os.environ.get("KYKEON_PI_PROVIDER", "anthropic") not in PROVIDERS:
             raise ValueError(CHOICES)
@@ -121,12 +140,8 @@ def main():
         else:
             if args.destination is None:
                 parser.error("stage requires --destination")
-            token = os.environ.get("KYKEON_PI_RUN_TOKEN", "")
-            # the capability is the mat_ part (a JWT's signature for chatgpt)
-            if not token.rsplit(".", 1)[-1].startswith("mat_"):
-                raise ValueError("stage requires a per-run KYKEON_PI_RUN_TOKEN")
-            stage(args.payload, args.runtime, args.destination, args.base, token,
-                  os.environ.get("KYKEON_PI_PROVIDER", "anthropic"), os.environ.get("KYKEON_PI_MODEL", ""))
+            stage_for_run(args.payload, args.runtime, args.destination, args.base,
+                          args.link_payload, args.runtime_manifest, elf_inventory)
     except (OSError, ValueError, struct.error, tarfile.TarError) as exc:
         parser.exit(2, f"pi-payload: {exc}\n")
 

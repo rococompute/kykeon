@@ -5,6 +5,7 @@ import gzip
 import importlib.util
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 import zlib
 
@@ -16,6 +17,24 @@ spec.loader.exec_module(broker)
 
 def body(**fields):
     return json.dumps(fields).encode()
+
+
+class TestTokenLookup(unittest.TestCase):
+    def test_precedence_and_immediate_rotation(self):
+        with TemporaryDirectory() as d:
+            path = Path(d) / "tokens"
+            server = object.__new__(broker.Server)
+            server.tokens_file = path
+            path.write_bytes(b"key old\r\n\tkey new extra\rkey-long other\nalias key\nlegacy")
+            self.assertEqual(server.lookup_token(["missing", "key", "legacy"]), (True, "new"))
+            self.assertEqual(server.lookup_token(["legacy", "key"]), (True, None))
+            for token in ("", "ke", "other", "new", "alias key", "ey-long"):
+                self.assertEqual(server.lookup_token([token]), (False, None))
+            path.write_text("key replacement\n")
+            self.assertEqual(server.lookup_token(["key"]), (True, "replacement"))
+            self.assertEqual(server.lookup_token(["legacy"]), (False, None))
+            path.unlink()
+            self.assertEqual(server.lookup_token(["key"]), (False, None))
 
 
 class TestRoutes(unittest.TestCase):

@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """Fetch/check/stage Prime's headless ARM64 profile and offline Python REPL."""
-import argparse
 import hashlib
-import importlib.metadata
 import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
 import struct
+import sys
 import subprocess
 import tarfile
 import tempfile
-import urllib.request
 
-from linux_payload import elf_info, runtime_libraries
+from linux_payload import stage_runtime_libraries, compress_install_file, elf_info, runtime_libraries
 
 HERE = Path(__file__).resolve().parents[1]
 VERSION = '0.10.5'
@@ -40,7 +38,43 @@ def requirements():
                 if line.strip() and not line.startswith('#'))
 
 
-def dependencies(payload, runtime):
+def check_packages(site, required):
+    import importlib.metadata
+
+    installed = {}
+    for distribution in importlib.metadata.distributions(path=[str(site)]):
+        metadata = distribution.metadata
+        name, version = metadata.get('Name'), metadata.get('Version')
+        if name and version:
+            installed[normalized(name)] = version
+    for name, version in required.items():
+        if installed.get(normalized(name)) != version:
+            raise ValueError(f'Prime Python payload needs {name}=={version}; run fetch for a complete offline payload')
+
+
+def check_cached_packages(site, required, payload_signature, cache):
+    # The archive signature covers all package metadata, including symlink
+    # targets. Requirements live outside the payload and must also match.
+    key = hashlib.sha256(json.dumps(['package-check-v1', payload_signature, sorted(required.items())],
+                                    separators=(',', ':')).encode()).hexdigest()
+    stamp = cache / 'package-check'
+    try:
+        if stamp.read_bytes() == key.encode():
+            return
+    except OSError:
+        pass
+    check_packages(site, required)
+    try:
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=cache) as temp:
+            candidate = Path(temp) / 'package-check'
+            candidate.write_bytes(key.encode())
+            candidate.replace(stamp)
+    except OSError:
+        pass  # Read-only caches still validate every launch.
+
+
+def dependencies(payload, runtime, *, elf_index=None, elf_inventory=None):
     for name in ('prime-agent', 'python/bin/python3.11'):
         binary = payload / name
         if not binary.is_file() or elf_info(binary) is None:
@@ -51,28 +85,28 @@ def dependencies(payload, runtime):
     site = payload / 'python/lib/python3.11/site-packages'
     if not (site / 'rlm/repl.py').is_file():
         raise ValueError('Prime Python payload is missing the rlm.repl runtime')
-    installed = {}
-    for distribution in importlib.metadata.distributions(path=[str(site)]):
-        name = distribution.metadata.get('Name')
-        if name and distribution.version:
-            installed[normalized(name)] = distribution.version
-    for name, version in requirements().items():
-        if installed.get(normalized(name)) != version:
-            raise ValueError(f'Prime Python payload needs {name}=={version}; run fetch for a complete offline payload')
-    return runtime_libraries(payload, runtime, '/opt/prime')
+    required = requirements()
+    if elf_inventory is None or elf_index is None:
+        check_packages(site, required)
+    else:
+        check_cached_packages(site, required, elf_inventory[0], elf_index.parent)
+    return runtime_libraries(payload, runtime, '/opt/prime', elf_index=elf_index, elf_inventory=elf_inventory)
 
 
-def stage(payload, runtime, destination, base, token, provider, model):
-    libs = dependencies(payload, runtime)
+def stage(payload, runtime, destination, base, token, provider, model, link_payload=False, runtime_manifest=None, elf_inventory=None):
+    index = HERE / 'build/prime-archive/elf-index.json' if link_payload else None
     if provider not in PROVIDERS:
         raise ValueError('KYKEON_PRIME_PROVIDER must be xai, anthropic or openai')
+    libs = dependencies(payload, runtime, elf_index=index, elf_inventory=elf_inventory)
     route, default_model, api = PROVIDERS[provider]
     model = model or default_model
-    shutil.copytree(payload, destination / 'opt/prime', symlinks=False)
-    for guest, source in libs.items():
-        target = destination / guest.lstrip('/')
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    target = destination / 'opt/prime'
+    if link_payload:
+        target.parent.mkdir(parents=True)
+        target.symlink_to(payload.resolve(), target_is_directory=True)
+    else:
+        shutil.copytree(payload, target, symlinks=False)
+    stage_runtime_libraries(libs, destination, runtime_manifest)
     config = destination / 'home/agent/.prime/agent'
     config.mkdir(parents=True, mode=0o700)
     data = {
@@ -91,6 +125,8 @@ def stage(payload, runtime, destination, base, token, provider, model):
 
 
 def verified_archive(path, url, digest, temporary):
+    import urllib.request
+
     if path is None:
         path = temporary
         with urllib.request.urlopen(url, timeout=120) as source, path.open('wb') as target:
@@ -121,7 +157,7 @@ def extract(archive, destination, python=False):
         tar.extractall(destination, members=members, filter='data')
 
 
-def fetch(destination, archive, python_archive):
+def fetch(destination, archive, python_archive, runtime=DEFAULT_RUNTIME):
     if destination.exists():
         raise ValueError(f'destination already exists: {destination}; choose --payload for a new copy')
     if not shutil.which('uv'):
@@ -149,7 +185,15 @@ def fetch(destination, archive, python_archive):
             'python': PYTHON_VERSION, 'python_url': PYTHON_URL, 'python_sha256': PYTHON_SHA256,
             'requirements_sha256': hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest(),
         }, indent=2) + '\n')
+        compress_install_file(root / 'prime-agent')
+        compress_install_file(root / 'python/bin/python3.11')
         root.rename(destination)
+    if sys.platform == 'darwin':
+        # The installed payload remains usable if preparation runs out of space.
+        prepared = subprocess.run([sys.executable, HERE / 'scripts/pack-agent-root.py',
+                                   '--prepare', destination, runtime])
+        if prepared.returncode:
+            print('Prime archive preparation deferred to first launch', file=sys.stderr)
     print(f'Prime {VERSION} and Python {PYTHON_VERSION} installed at {destination}')
 
 
@@ -161,22 +205,36 @@ def fetch_runtime(destination):
     runtime.fetch(destination)
 
 
-def main():
+def stage_for_run(payload, runtime, destination, base, link_payload, runtime_manifest, elf_inventory=None):
+    provider = os.environ.get("KYKEON_PRIME_PROVIDER", "xai")
+    token = os.environ.get('KYKEON_PRIME_RUN_TOKEN', '')
+    if not token.startswith('mat_'):
+        raise ValueError('stage requires a per-run KYKEON_PRIME_RUN_TOKEN')
+    stage(payload, runtime, destination, base, token,
+          provider, os.environ.get('KYKEON_PRIME_MODEL', ''), link_payload, runtime_manifest, elf_inventory)
+
+
+def main(argv=None, *, elf_inventory=None):
+    import argparse
+
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--runtime-manifest", type=Path, help="write library layers for the archive packer")
     p.add_argument('action', choices=['fetch', 'fetch-runtime', 'check', 'stage'])
     p.add_argument('--payload', type=Path, default=Path(os.environ.get('KYKEON_PRIME_PAYLOAD', DEFAULT_PAYLOAD)))
     p.add_argument('--runtime', type=Path, default=Path(os.environ.get('KYKEON_PRIME_SYSROOT', DEFAULT_RUNTIME)))
     p.add_argument('--archive', type=Path)
     p.add_argument('--python-archive', type=Path)
     p.add_argument('--destination', type=Path)
+    p.add_argument('--link-payload', action='store_true',
+                   help='stage a host link for immediate dereferencing by the rootfs packer')
     p.add_argument('--base', default='http://broker.internal:18790')
-    args = p.parse_args()
+    args = p.parse_args(argv)
     try:
         provider = os.environ.get('KYKEON_PRIME_PROVIDER', 'xai')
         if args.action in ('check', 'stage') and provider not in PROVIDERS:
             raise ValueError('KYKEON_PRIME_PROVIDER must be xai, anthropic or openai')
         if args.action == 'fetch':
-            fetch(args.payload, args.archive, args.python_archive)
+            fetch(args.payload, args.archive, args.python_archive, args.runtime)
         elif args.action == 'fetch-runtime':
             fetch_runtime(args.runtime)
         elif args.action == 'check':
@@ -185,11 +243,8 @@ def main():
         else:
             if args.destination is None:
                 p.error('stage requires --destination')
-            token = os.environ.get('KYKEON_PRIME_RUN_TOKEN', '')
-            if not token.startswith('mat_'):
-                raise ValueError('stage requires a per-run KYKEON_PRIME_RUN_TOKEN')
-            stage(args.payload, args.runtime, args.destination, args.base, token,
-                  provider, os.environ.get('KYKEON_PRIME_MODEL', ''))
+            stage_for_run(args.payload, args.runtime, args.destination, args.base,
+                          args.link_payload, args.runtime_manifest, elf_inventory)
     except (OSError, ValueError, struct.error, tarfile.TarError, subprocess.CalledProcessError) as exc:
         p.exit(2, f'prime-payload: {exc}\n')
 

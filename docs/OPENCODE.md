@@ -68,6 +68,10 @@ OpenCode's own standard coding tools remain active; shell commands use
 Kykeon's `/bin/sh`, stubs and optional workspace backend (files only; it runs no commands). Installing
 OpenCode does not supply compilers, Git, Node, Python or arbitrary host tools.
 
+For headless `run`, the launcher uses foreground JavaScript compilation and garbage
+collection and sets `BUN_JSC_thresholdForOptimizeAfterWarmUp=8000`. A launcher
+`--env` assignment overrides each setting. [Measured impact](../bench/coding-agents/RESOURCE-USAGE.md#opencode-headless-optimizing-compiler-threshold)
+
 The pinned release's [`run` command](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/cli/cmd/run.ts)
 uses an in-process server fetch adapter. It does not require a listening TCP
 socket for an ordinary turn. `serve`, web/attach workflows and explicit TUI

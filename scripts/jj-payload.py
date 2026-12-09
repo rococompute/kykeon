@@ -11,36 +11,32 @@ static musl build needs nothing else in the guest; only `jj git fetch` and
   python3 scripts/jj-payload.py check   # exit 0 and print the binary's path
 """
 import argparse
-import hashlib
-import io
 import json
 from pathlib import Path
 import sys
-import tarfile
-import urllib.request
 
-HERE = Path(__file__).resolve().parents[1]
-VERSION = "0.47.1"
+from linux_payload import JJ_PAYLOAD as PAYLOAD, JJ_VERSION as VERSION, checked_jj
+
 ASSET = f"jj-v{VERSION}-aarch64-unknown-linux-musl.tar.gz"
 URL = f"https://github.com/jj-vcs/jj/releases/download/v{VERSION}/{ASSET}"
 SHA256 = "0f300e1576de8dabe0a9dedf0b87ae44f8accea5cf54d9a342a51061c1fb1bcd"
-PAYLOAD = HERE / "payloads/dl/jj" / VERSION
 
 
 def check():
-    binary = PAYLOAD / "jj"
-    manifest = PAYLOAD / "KYKEON-PAYLOAD.json"
-    if not binary.is_file() or not manifest.is_file():
-        raise SystemExit(f"jj-payload: no jj {VERSION} at {PAYLOAD}; run python3 scripts/jj-payload.py fetch")
-    if json.loads(manifest.read_text()).get("version") != VERSION:
-        raise SystemExit(f"jj-payload: {manifest} is not for jj {VERSION}; run python3 scripts/jj-payload.py fetch")
-    with open(binary, "rb") as f:
-        if f.read(4) != b"\x7fELF":
-            raise SystemExit(f"jj-payload: {binary} is not an ELF executable")
-    print(binary)
+    try:
+        print(checked_jj(PAYLOAD))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"jj-payload: {exc}") from exc
 
 
 def fetch():
+    from linux_payload import compress_install_file
+    import hashlib
+    import io
+    import tarfile
+    import tempfile
+    import urllib.request
+
     with urllib.request.urlopen(URL) as r:
         data = r.read()
     digest = hashlib.sha256(data).hexdigest()
@@ -53,11 +49,15 @@ def fetch():
         body = t.extractfile(member).read()
     PAYLOAD.mkdir(parents=True, exist_ok=True)
     binary = PAYLOAD / "jj"
-    tmp = binary.with_suffix(".tmp")
-    tmp.write_bytes(body)
-    tmp.chmod(0o755)
-    tmp.replace(binary)
-    (PAYLOAD / "KYKEON-PAYLOAD.json").write_text(json.dumps({"version": VERSION, "url": URL, "sha256": SHA256}, indent=2) + "\n")
+    with tempfile.TemporaryDirectory(dir=PAYLOAD) as stage:
+        tmp = Path(stage) / "jj"
+        tmp.write_bytes(body)
+        tmp.chmod(0o755)
+        compress_install_file(tmp)
+        manifest = Path(stage) / "KYKEON-PAYLOAD.json"
+        manifest.write_text(json.dumps({"version": VERSION, "url": URL, "sha256": SHA256}, indent=2) + "\n")
+        tmp.replace(binary)
+        manifest.replace(PAYLOAD / manifest.name)
     print(binary)
 
 

@@ -91,6 +91,14 @@ scripts/agent.sh sh --console screen -- -c 'for f in *; do echo $f; done; git st
 - starts `broker/auth-broker.py` if needed;
 - boots `unikernel/dist/agent.hvt` under `solo5-vmnet`, with egress allowed only to the broker.
 
+On macOS, Codex, Grok, Pi and Prime reuse verified reads from the cached
+agent distribution. Each run archive still includes its private session files
+and can boot on its own. Set `KYKEON_SHARED_PREFIX=0` to use the run archive
+for every read, or `KYKEON_SHARED_PREFIX=1` to enable reuse for other cached profiles.
+
+Release builds strip the deployed image. Use the matching
+`unikernel/_build/solo5/main.exe` for symbols and source-level debugging.
+
 Guests launched with `scripts/agent.sh` or `scripts/run.sh` use IPv4 by
 default. Set `KYKEON_IPV6=1` to enable dual stack. For a single agent run,
 `scripts/agent.sh claude --ipv6 -- --version` enables IPv6 and `--no-ipv6`
@@ -236,6 +244,10 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   overlay), and nothing else; run it again to upgrade. It needs
   `brew install llvm lld aarch64-elf-gcc`. Then `make -C unikernel` builds,
   and the scripts take `solo5-hvt` and `solo5-vmnet` from that switch.
+  For a locally built Solo5, link its source checkout at `build/local-solo5`.
+  The build uses its `include/hvt_abi.h` and the agent launcher uses its
+  `tenders/hvt/solo5-hvt`. Set `KYKEON_HVT_ABI_HEADER` or `KYKEON_HVT`
+  to override either path.
   `KYKEON_SWITCH` names another switch with the same packages. The solo5
   must have user memory (0.13.0+hvf.4 or later): its tender maps guest
   memory non-executable except for the region `unikernel/config.ml`

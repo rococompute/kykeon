@@ -59,6 +59,50 @@ def elf(path, interpreter=None, needed=(), machine=183, runpath=None):
 
 
 class PiSupport(unittest.TestCase):
+    def test_elf_reads_only_referenced_string_table_tail(self):
+        from linux_payload import elf_info
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "agent"
+            elf(path, needed=["liba.so", "libb.so"], runpath="$ORIGIN/lib")
+            blob = bytearray(path.read_bytes())
+            table = 1024
+            original_size = struct.unpack_from("<Q", blob, 536)[0]
+            names = blob[table:table + original_size]
+            padding = 2048
+            blob[table:table + padding] = b"x" * padding
+            blob[table + padding:table + padding + original_size] = names
+            struct.pack_into("<Q", blob, 536, original_size + padding)
+            for entry in (2, 3, 4):
+                value = 512 + 16 * entry + 8
+                start = struct.unpack_from("<Q", blob, value)[0]
+                struct.pack_into("<Q", blob, value, start + padding)
+            # The first dependency in the dynamic section need not come first in .dynstr.
+            blob[544:560], blob[560:576] = blob[560:576], blob[544:560]
+            with patch("linux_payload.open", return_value=io.BytesIO(blob)) as opened:
+                stream = opened.return_value
+                with patch.object(stream, "read", wraps=stream.read) as reads:
+                    self.assertEqual(elf_info(path), (None, ["libb.so", "liba.so"], ["$ORIGIN/lib"]))
+                    self.assertEqual(reads.call_args.args, (original_size - 1,))
+
+
+    def test_failed_compression_preserves_verified_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pi"
+            original = b"x" * 1048576
+            path.write_bytes(original)
+            path.chmod(0o755)
+
+            def corrupt_copy(argv, **kwargs):
+                with argv[-1].open("wb") as stream:
+                    stream.truncate(len(original))
+                argv[-1].chmod(0o755)
+
+            with patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run", side_effect=corrupt_copy):
+                pi.compress_install_file(path)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o755)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="kykeon-pi-test-")
         self.root = Path(self.tmp.name)
@@ -99,6 +143,31 @@ class PiSupport(unittest.TestCase):
             models = json.loads((dest / "home/agent/.pi/agent/models.json").read_text())
             self.assertEqual(models["providers"][provider]["baseUrl"], "http://broker.internal:18790" + suffix)
 
+    def test_archive_inventory_rechecks_changed_payload_and_runtime(self):
+        spec = importlib.util.spec_from_file_location("pi_index_test", HERE / "scripts/pack-agent-root.py")
+        pack = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pack)
+
+        def indexed():
+            files = []
+            signature = pack.payload_digest(self.payload, "/opt/pi", files).hexdigest()
+            return pi.dependencies(self.payload, self.runtime, (signature, files))
+
+        with patch.object(pi, "HERE", self.root):
+            self.assertEqual(indexed(), pi.dependencies(self.payload, self.runtime))
+            index = self.root / "build/pi-archive/elf-index.json"
+            self.assertIn("/opt/pi/pi", json.loads(index.read_text())["elfs"])
+            elf(self.payload / "new.node", needed=["libnew.so"])
+            with self.assertRaisesRegex(ValueError, "missing ARM64 runtime libnew.so"):
+                indexed()
+            library = self.runtime / "lib/libnew.so"
+            elf(library)
+            self.assertEqual(indexed(), pi.dependencies(self.payload, self.runtime))
+            self.assertIn("/opt/pi/new.node", json.loads(index.read_text())["elfs"])
+            library.unlink()
+            with self.assertRaisesRegex(ValueError, "missing ARM64 runtime libnew.so"):
+                indexed()
+
     def test_missing_loader_fails_before_staging(self):
         elf(self.payload / "pi", "/lib/ld-linux-aarch64.so.1")
         dest = self.root / "guest"
@@ -118,6 +187,21 @@ class PiSupport(unittest.TestCase):
         self.assertTrue((dest / "lib/ld-linux-aarch64.so.1").is_file())
         self.assertTrue((dest / "lib/aarch64-linux-gnu/libextra.so.1").is_file())
         self.assertFalse((dest / "lib/ld-linux-aarch64.so.1").is_symlink())
+
+    def test_archive_staging_handles_spaces_and_equals_in_sources(self):
+        from linux_payload import stage_runtime_libraries
+        root = self.root / "stage"
+        root.mkdir()
+        manifest = self.root / "runtime.json"
+        normal = self.root / "runtime lib"
+        unusual = self.root / "runtime=lib"
+        normal.write_bytes(b"loader")
+        unusual.write_bytes(b"library")
+        libraries = {"/lib/ld.so": normal, "/lib/extra.so": unusual}
+        stage_runtime_libraries(libraries, root, manifest)
+        self.assertEqual(json.loads(manifest.read_text()), [f"{normal.resolve()}=/lib/ld.so"])
+        self.assertFalse((root / "lib/ld.so").exists())
+        self.assertEqual((root / "lib/extra.so").read_bytes(), b"library")
 
     def test_wrong_architecture_and_incomplete_distribution(self):
         elf(self.payload / "pi", machine=62)
@@ -180,7 +264,7 @@ class PiSupport(unittest.TestCase):
         repo = self.root / "kykeon"
         for d in ("scripts", "broker", "bin"):
             (repo / d).mkdir(parents=True)
-        for name in ("agent.sh", "toolchain.sh", "mkrootfs.sh", "pi-payload.py", "linux_payload.py"):
+        for name in ("agent.sh", "toolchain.sh", "guest-network.sh", "mkrootfs.sh", "pack-agent-root.py", "archive-tree.py", "pi-payload.py", "linux_payload.py"):
             shutil.copy2(HERE / "scripts" / name, repo / "scripts" / name)
         # Isolate the shared broker and replace VM boot with an argv receipt.
         # Payload staging, JSON generation, shell quoting and rootfs tar are real.
@@ -216,6 +300,9 @@ class PiSupport(unittest.TestCase):
         self.assertIn("--allow=192.168.105.1/32:20001", args)
         self.assertIn("--stdin-null", args)
         self.assertIn("--env=PI_OFFLINE=1", args)
+        self.assertIn("--env=BUN_JSC_useConcurrentGC=false", args)
+        self.assertIn("--env=BUN_JSC_useConcurrentJIT=false", args)
+        self.assertIn("--env=BUN_JSC_thresholdForOptimizeAfterWarmUp=8000", args)
         command = next(a[len("--cmd="):] for a in args if a.startswith("--cmd="))
         self.assertIn("/opt/pi/pi", command)
         self.assertIn("--no-extensions", command)
@@ -223,7 +310,10 @@ class PiSupport(unittest.TestCase):
         # Undo only the Solo5 command-line layer, then parse the actual guest argv.
         decoded = re.sub(r"\\(.)", r"\1", command)
         self.assertEqual(shlex.split(decoded)[-2:], ["--print", prompt])
+        sector = int(next(arg.split("=")[1] for arg in args if arg.startswith("--block-sector-size:rootfs=")))
+        self.assertEqual((run / "pi-run.tar").stat().st_size % sector, 0)
         with tarfile.open(run / "pi-run.tar") as tar:
+            self.assertIn(b"timeout:0", tar.extractfile("./etc/resolv.conf").read())
             models = json.load(tar.extractfile("./home/agent/.pi/agent/models.json"))
             token = models["providers"]["anthropic"]["apiKey"]
             self.assertTrue(token.startswith("mat_"))
@@ -231,6 +321,29 @@ class PiSupport(unittest.TestCase):
             self.assertIn("./opt/pi/theme/dark.json", tar.getnames())
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertFalse(list(run.glob("stage.*")))
+
+    def test_launcher_print_engine_defaults_respect_overrides(self):
+        repo, env = self.launcher()
+        launcher = ["sh", repo / "scripts/agent.sh", "pi", "--run-dir", repo / "run"]
+        for arguments, expected in (
+                ([], []),
+                (["--env", "BUN_JSC_thresholdForOptimizeAfterWarmUp=5000", "--", "-p", "hi"],
+                 ["--env=BUN_JSC_useConcurrentGC=false", "--env=BUN_JSC_useConcurrentJIT=false",
+                  "--env=BUN_JSC_thresholdForOptimizeAfterWarmUp=5000"])):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(launcher + arguments, env=env, capture_output=True, text=True, check=True)
+                options = [value for value in json.loads(result.stdout) if value.startswith("--env=BUN_JSC_")]
+                self.assertCountEqual(options, expected)
+
+    def test_failed_archive_preparation_cleans_stage_without_registering(self):
+        repo, env = self.launcher()
+        (repo / "scripts/pack-agent-root.py").write_text("#!/bin/sh\nexit 7\n")
+        run = repo / "failed-run"
+        result = subprocess.run(["sh", repo / "scripts/agent.sh", "pi", "--run-dir", run],
+                                env=env, capture_output=True)
+        self.assertEqual(result.returncode, 7)
+        self.assertEqual(list(run.iterdir()), [])
+        self.assertFalse((repo / "build/broker.tokens").exists())
 
     def test_launcher_missing_payload_does_not_register_a_token(self):
         repo, env = self.launcher()
