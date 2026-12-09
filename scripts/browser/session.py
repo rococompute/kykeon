@@ -66,6 +66,19 @@ def watch_disk(rootfs, watcher):
         if output.exists() and output.stat().st_mtime_ns >= max(
                 rootfs.stat().st_mtime_ns, watcher.stat().st_mtime_ns):
             return output
+        # A packaged watch disk can serve every session directly, including
+        # from a read-only volume. Only reuse a regular, executable helper
+        # whose bytes match this installation.
+        with tarfile.open(rootfs, 'r:') as archive:
+            try:
+                member = archive.getmember('./browser-watch')
+            except KeyError:
+                member = None
+            if (member is not None and member.isfile() and member.mode & 0o111
+                    and member.size == watcher.stat().st_size):
+                with archive.extractfile(member) as helper:
+                    if helper.read() == watcher.read_bytes():
+                        return rootfs
         staged = output.with_suffix('.tmp')
         subprocess.run(['/bin/cp', '-c', rootfs, staged], check=True)
         staged.chmod(0o600)
