@@ -20,6 +20,7 @@
 #   --ipv6 | --no-ipv6  override KYKEON_IPV6 (0 by default, 1 for dual stack)
 #   --dump PATH       print the files under PATH in the VM when the run ends
 #                     (an agent's own logs; repeatable)
+#   --thread-inbox HOST:PORT --thread-token-file FILE  enable the Agora thread client
 #   --pantheon-inbox HOST:PORT  the agent's Pantheon inbox (scripts/inbox-http.py
 #                     listening where VMs reach it): added to the allow-list,
 #                     for the guest's pantheon-inbox command
@@ -68,7 +69,7 @@ here=$(cd "$(dirname "$0")/.." && pwd -P)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
-pantheon_inbox="" pantheon_token_file=""
+pantheon_inbox="" pantheon_token_file="" thread_inbox="" thread_token_file=""
 project_rootfs="" loopback=0
 browser=0
 turn_tui=0
@@ -98,6 +99,8 @@ parse_options() {
       --browser-log-dir) export KYKEON_BROWSER_LOG_DIR="${2:?expected host log directory}"; shift ;;
       --browser-preview) browser=1; export KYKEON_BROWSER_PREVIEW="${2:?expected IPv4:PORT}"; shift ;;
       --loopback) loopback=1 ;;
+      --thread-inbox) thread_inbox=$2; shift ;;
+      --thread-token-file) thread_token_file=$2; shift ;;
       --pantheon-inbox) pantheon_inbox=$2; shift ;;
       --pantheon-token-file) pantheon_token_file=$2; shift ;;
       --inbox-tui) inbox_tui=1 ;;
@@ -467,6 +470,27 @@ if [ "$browser" = 1 ]; then
     extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
   fi
 fi
+if [ -n "$thread_inbox" ]; then
+  printf '%s' "$thread_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
+    { echo "invalid thread endpoint" >&2; exit 2; }
+  [ -s "$thread_token_file" ] || { echo "missing thread token" >&2; exit 2; }
+  { printf '%s ' "$thread_inbox"; cat "$thread_token_file"; } >"$stage/thread.conf"
+  GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w -T 0x4001000' -o "$stage/thread" "$here/scripts/thread/client.go"
+  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
+    "$here/scripts/thread/input.c" -o "$stage/thread-input"
+  mkdir "$stage/thread-bin"
+  mv "$stage/thread" "$stage/thread-input" "$stage/thread-bin/"
+  ln -s thread "$stage/thread-bin/plan"
+  ln -s thread "$stage/thread-bin/land"
+  files="$files $stage/thread.conf=/etc/kykeon/thread $stage/thread-bin=/usr/bin"
+  if [ "$agent" = sh ] && [ "$#" = 0 ]; then
+    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x2000000 \
+      "$here/scripts/thread/shell.c" -o "$stage/thread-shell"
+    files="$files $stage/thread-shell=/usr/bin/thread-shell"
+    cmd=/usr/bin/thread-shell
+  fi
+  keys=thread-input
+fi
 if [ -n "$pantheon_inbox" ]; then
   # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
   printf '%s' "$pantheon_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
@@ -534,13 +558,17 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g; s/"/\\"/g'; }
 allow_vmnet="" allow_uk=""
 if [ "$open" = 0 ] && [ "$route" != none ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
 # an agent with no model and no workspace backend reaches nothing at all
-if [ "$open" = 0 ] && [ -z "$allow_vmnet" ] && [ -z "$workspace_backend" ]; then allow_vmnet="--allow=127.0.0.1/32:9"; allow_uk="--allow=127.0.0.1:9"; fi
+if [ "$open" = 0 ] && [ -z "$allow_vmnet" ] && [ -z "$workspace_backend" ] && [ -z "$thread_inbox" ]; then allow_vmnet="--allow=127.0.0.1/32:9"; allow_uk="--allow=127.0.0.1:9"; fi
 if [ -n "$workspace_backend" ]; then
   case $workspace_backend in *:*) ;; *) echo 'workspace-backend requires IPv4:port' >&2; exit 2 ;; esac
   [ -n "$workspace_token" ] || { echo 'workspace-backend needs workspace-token' >&2; exit 2; }
   ws_host=${workspace_backend%:*} ws_port=${workspace_backend##*:}
   allow_vmnet="$allow_vmnet --allow=$ws_host/32:$ws_port"
   allow_uk="$allow_uk --allow=$workspace_backend"
+fi
+if [ -n "$thread_inbox" ] && [ "$open" = 0 ]; then
+  allow_vmnet="$allow_vmnet --allow=${thread_inbox%:*}/32:${thread_inbox##*:}"
+  allow_uk="$allow_uk --allow=$thread_inbox"
 fi
 if [ -n "$pantheon_inbox" ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=${pantheon_inbox%:*}/32:${pantheon_inbox##*:}"

@@ -1,0 +1,15 @@
+/* Interactive model-free thread. The Kykeon shell executes each line in
+ * the guest, giving operators the same terminal/inbox path as model CLIs. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+int main(void) {
+    char *line = NULL;
+    size_t size = 0;
+    while (fputs("$ ", stdout), fflush(stdout), getline(&line, &size, stdin) > 0) {
+        if (system(line) < 0) perror("sh");
+    }
+    free(line);
+    return 0;
+}

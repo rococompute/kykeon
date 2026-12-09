@@ -4,6 +4,7 @@ From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import boot_outer_services_native.
 Import boot_egress.
+Import ListNotations.
 Local Open Scope string_scope.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -17,6 +18,20 @@ Definition screen_program (read : tty -> string) (write : string -> unit)
   operations <- call build_screen ((fun _ => read terminal),write) ;;
   Native.Return (show operations label).
 
+(** Poll only for thread boots. The helper authenticates to the same inbox
+    as plan and land. Terminal bytes go directly to the guest line discipline. *)
+Definition thread_keyboard (type_ : string -> unit)
+    (sleep : unit -> promise unit) : Native.program (promise unit) :=
+  loop <- Native.New_callback (fun again (_ : unit) =>
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (call run_program ("/",([],["/usr/bin/thread-input"]))))
+      (fun result => Native.Export (
+        let '(Native.Triple status bytes _) := result in
+        Native.Invoke (fun _ => if PrimInt63.eqb status 0%uint63 then type_ bytes else tt)
+          (fun _ => Native.Promise_bind sleep
+            (fun _ => Native.Export (Native.Call_callback again tt)))))) ;;
+  Native.Call_callback loop tt.
+
 Definition assemble :=
   native <- call strings_native tt ;;
   text <- call screen_text tt ;;
@@ -29,7 +44,9 @@ Definition assemble :=
   ns <- call sleep_ns tt ;;
   drive <- call drive tt ;;
   driver <- Native.New_callback3 (fun _ unknown terminal script =>
-    render <- Native.New_callback (fun _ _ =>
+    if String.eqb script "thread-input" then
+      thread_keyboard (type_ terminal) (fun _ => ns (ms 100%uint63))
+    else render <- Native.New_callback (fun _ _ =>
       Native.Call_callback2 show_screen terminal "driver") ;;
     operations <- call build_driver ((fun milliseconds => ns (ms milliseconds)),
       (type_ terminal,(render,(contains terminal,unknown)))) ;;
