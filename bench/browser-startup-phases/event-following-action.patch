@@ -1,0 +1,290 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -1659,11 +1659,19 @@
+     -> ('a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7) event_action -> (('a1, 'a2, 'a3,
+     'a4, 'a5, 'a6, 'a7) event_action, 'a7) Soma_effect.progress Soma_effect.t **)
+ 
++let[@inline never] run_following_action owner primitive next =
++  let value = primitive () in
++  ignore (Sys.opaque_identity owner);
++  Soma_effect.Continue (next value)
++
++let following_action owner primitive next () =
++  run_following_action owner primitive next
++
+ let native_perform_step ops unit_run bool_run action =
+   match Gradual_rt.check action with
+   | Events_done value -> Soma_effect.return (Soma_effect.Finish value)
+   | Events_arg (index, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1675,42 +1683,28 @@
+              (fun _ -> Gradual_rt.prim "int"))
+            ops
+        else ops.NativeBindings.arg) index)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_fd (p, number, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.fd p number) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.fd p number) next
+   | Events_object (o, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.view o) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.view o) next
+   | Events_table (capacity, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.table capacity) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.table capacity) next
+   | Events_resource (request, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.resource request) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.resource request) next
+   | Events_make (flags, kind, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.make flags kind) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.make flags kind) next
+   | Events_install (p, o, cloexec, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.install p o cloexec)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_timespec (address, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1723,11 +1717,9 @@
+                  Gradual_rt.anil)))
+            ops
+        else ops.NativeBindings.timespec) address)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_clock next ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1739,9 +1731,7 @@
+              (fun _ -> Gradual_rt.prim "int"))
+            ops
+        else ops.NativeBindings.clock) ())
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_zero (address, size, next) ->
+     native_invoke action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+@@ -1775,26 +1765,20 @@
+        else ops.NativeBindings.notify) ())
+       (fun _ -> Soma_effect.return (Soma_effect.Continue next))
+   | Events_timer_get (timer, field, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.timer_get timer field)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_timer_set (timer, field, value, next) ->
+     native_invoke action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.timer_set timer field value)
+       (fun _ -> Soma_effect.return (Soma_effect.Continue next))
+   | Events_member (table0, number, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.member table0 number)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_find (table0, number, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.find table0 number) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.find table0 number) next
+   | Events_remove (table0, number, next) ->
+     native_invoke action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.remove table0 number) (fun _ ->
+@@ -1804,45 +1788,33 @@
+       (Gradual_rt.check ops).NativeBindings.insert table0 number entry0)
+       (fun _ -> Soma_effect.return (Soma_effect.Continue next))
+   | Events_entry (mask, data, object_, last, generation0, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.entry mask data object_ last
+         generation0)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_entry_object (entry0, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.entry_object entry0)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_entry_get (entry0, field, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.entry_get entry0 field)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_entry_set (entry0, field, value, next) ->
+     native_invoke action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.entry_set entry0 field value)
+       (fun _ -> Soma_effect.return (Soma_effect.Continue next))
+   | Events_generation (object_, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.generation object_) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.generation object_) next
+   | Events_ready (object_, mask, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.ready object_ mask) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.ready object_ mask) next
+   | Events_report (entry0, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.report entry0) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.report entry0) next
+   | Events_read32 (address, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1850,11 +1822,9 @@
+              Gradual_rt.prim "int"))
+            ops
+        else ops.NativeBindings.read32) address)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_read64 (address, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1862,9 +1832,7 @@
+              Gradual_rt.prim "int"))
+            ops
+        else ops.NativeBindings.read64) address)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_write32 (address, value, next) ->
+     native_invoke action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+@@ -1899,11 +1867,9 @@
+       native_apply next value0 (fun following -> Soma_effect.return
+         (Soma_effect.Continue following)))
+   | Events_counter_get (counter0, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.counter_get counter0)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_counter_set (counter0, value, next) ->
+     native_invoke action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.counter_set counter0 value)
+@@ -1930,17 +1896,13 @@
+           (fun _ -> Soma_effect.return (Soma_effect.Continue next)))
+         ())
+   | Events_objects (table0, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.objects table0) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.objects table0) next
+   | Events_refs (object_, next) ->
+-    native_invoke action (fun _ ->
+-      (Gradual_rt.check ops).NativeBindings.refs object_) (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++    following_action action (fun _ ->
++      (Gradual_rt.check ops).NativeBindings.refs object_) next
+   | Events_read_i32 (address, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1948,9 +1910,7 @@
+              Gradual_rt.prim "int"))
+            ops
+        else ops.NativeBindings.read_i32) address)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_write16 (address, value, next) ->
+     native_invoke action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+@@ -1966,7 +1926,7 @@
+        else ops.NativeBindings.write16) address value)
+       (fun _ -> Soma_effect.return (Soma_effect.Continue next))
+   | Events_indices (count, next) ->
+-    native_invoke action (fun _ ->
++    following_action action (fun _ ->
+       (if Gradual_rt.is_exc_value ops
+        then
+          Obj.magic Gradual_rt.propagate
+@@ -1979,9 +1939,7 @@
+                  Gradual_rt.anil)))
+            ops
+        else ops.NativeBindings.indices) count)
+-      (fun value ->
+-      native_apply next value (fun following -> Soma_effect.return
+-        (Soma_effect.Continue following)))
++      next
+   | Events_poll (object0, next) ->
+     native_invoke action (fun _ ->
+       (Gradual_rt.check ops).NativeBindings.poll object0) (fun reply0 ->

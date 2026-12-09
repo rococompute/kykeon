@@ -1,0 +1,13 @@
+round,case,frame_ms,syscalls_to_driver_exit
+0,control,1353.988542,44411
+1,control,391.006625,31576
+2,control,413.616542,34345
+3,control,405.259375,31774
+4,control,400.927292,32065
+5,control,497.529708,36303
+0,candidate,615.769125,42254
+1,candidate,624.660291,42532
+2,candidate,626.3395,42871
+3,candidate,421.187416,33777
+4,candidate,623.435958,41758
+5,candidate,396.958834,31278

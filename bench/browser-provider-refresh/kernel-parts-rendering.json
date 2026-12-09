@@ -1,0 +1,30 @@
+[
+  {
+    "mode": "headful",
+    "requestedWindow": "800,600",
+    "compared": true,
+    "differences": [],
+    "passed": true
+  },
+  {
+    "mode": "headful",
+    "requestedWindow": "default",
+    "compared": true,
+    "differences": [],
+    "passed": true
+  },
+  {
+    "mode": "headless",
+    "requestedWindow": "800,600",
+    "compared": true,
+    "differences": [],
+    "passed": true
+  },
+  {
+    "mode": "headless",
+    "requestedWindow": "default",
+    "compared": true,
+    "differences": [],
+    "passed": true
+  }
+]

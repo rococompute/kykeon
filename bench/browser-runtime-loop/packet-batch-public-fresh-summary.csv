@@ -1,0 +1,7 @@
+task,platform,guest_ms,peak_mib
+headless,control,348.6,532.03
+headless,batch,343.3,531.6
+headless,apple,327.29,961.5
+headful,control,320.11,545.51
+headful,batch,390.25,547.2
+headful,apple,327.63,990.46

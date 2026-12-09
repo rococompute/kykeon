@@ -1,0 +1,4 @@
+kernel,verified_launches,begun_launches,elf_allocation_error,zygote_error,guest_exit
+stock,1,2,True,True,126
+tuned,1,2,True,True,126
+native,1,2,True,True,126

@@ -1,0 +1,66 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,39 @@
+     return Val_unit;
+ }
+ 
++#include <stdio.h>
++static uintptr_t copy_view_base;
++static size_t copy_view_length;
++static unsigned copy_launch, copy_count, copy_overflow;
++static struct { int64_t offset; size_t length; uintptr_t dest; } copy_ranges[32768];
++
++static void count_copy_chunks(unsigned site,const unsigned char *dest,
++                              const unsigned char *src,size_t len)
++{
++    (void)site;
++    if (!copy_launch || !len) return;
++    if (copy_count==32768) { ++copy_overflow; return; }
++    uintptr_t base=(uintptr_t)src;
++    int64_t offset=-1;
++    if (copy_view_base && base>=copy_view_base && base-copy_view_base<=copy_view_length &&
++        len<=copy_view_length-(base-copy_view_base)) offset=(int64_t)(base-copy_view_base);
++    copy_ranges[copy_count].offset=offset;
++    copy_ranges[copy_count].length=len;
++    copy_ranges[copy_count++].dest=(uintptr_t)dest;
++}
++static void copy_marker(struct lx_ctx *ctx)
++{
++    if (((ctx->esr>>26)&63)!=0x15 || ctx->x[8]!=172 || ctx->x[0]!=0x451fcab)
++        return;
++    if (ctx->x[2]==1) { copy_launch=ctx->x[1];return; }
++    if (!copy_launch || ctx->x[2]) return;
++    printf("COPYRANGES %u %u %u %zu\n",copy_launch,copy_count,copy_overflow,copy_view_length);
++    for(unsigned i=0;i<copy_count;i++)
++        printf("CR %lld %zu %llu\n",(long long)copy_ranges[i].offset,
++               copy_ranges[i].length,(unsigned long long)copy_ranges[i].dest);
++    copy_launch=copy_count=copy_overflow=0;
++}
++
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -586,6 +619,7 @@
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
+         lx_enter_asm(context);
++        copy_marker(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -774,6 +808,7 @@
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
++    count_copy_chunks(0, ADDR(addr), (const uint8_t *)Caml_ba_data_val(ba) + Long_val(off), Long_val(len));
+     memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+@@ -1488,6 +1523,7 @@
+         info.capacity != (uint64_t)Long_val(size)) return Val_int(0);
+     const uint8_t *view = archive_bytes(handle, 0, info.capacity);
+     if (!view) return Val_int(0);
++    copy_view_base=(uintptr_t)view; copy_view_length=info.capacity;
+     return caml_alloc_some(caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT | CAML_BA_EXTERNAL,
+                                               1, (void *)view, (intnat)info.capacity));
+ }

@@ -1,0 +1,37 @@
+--- a/lx/vfs_path.ml
++++ b/lx/vfs_path.ml
+@@ -597,6 +597,16 @@
+     bool -> Uint63.t -> 'a1 -> string -> string list -> (('a1 * string) ->
+     ('a1, 'a2, 'a3, 'a4) action) -> ('a1, 'a2, 'a3, 'a4) action **)
+ 
++let append_component parent component =
++  if parent = "" then "/" ^ component
++  else
++    let left = String.length parent and right = String.length component in
++    let buffer = Bytes.create (left + 1 + right) in
++    Bytes.blit_string parent 0 buffer 0 left;
++    Bytes.set buffer left '/';
++    Bytes.blit_string component 0 buffer (left + 1) right;
++    Bytes.unsafe_to_string buffer
++
+ let rec walk follow depth dir dpath parts k =
+   match parts with
+   | [] -> k (dir, dpath)
+@@ -609,7 +619,7 @@
+            | Directory table0 ->
+              Find (table0, p, (fun found ->
+                match found with
+-               | Some node -> k (node, ((^) dpath ((^) "/" p)))
++               | Some node -> k (node, (append_component dpath p))
+                | None -> Error (Uint63.of_int (2))))
+            | _ -> Error (Uint63.of_int (20))))
+     else Kind (dir, (fun kind0 ->
+@@ -637,7 +647,7 @@
+                      else Resolve (follow, (add depth (Uint63.of_int (1))),
+                             "/", full, k)))
+                    | _ ->
+-                     walk follow depth node ((^) dpath ((^) "/" p)) rest k))
++                     walk follow depth node (append_component dpath p) rest k))
+                | None -> Error (Uint63.of_int (2))))
+            | _ -> Error (Uint63.of_int (20))))
+ 

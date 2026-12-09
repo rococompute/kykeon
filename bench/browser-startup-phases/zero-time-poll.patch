@@ -1,0 +1,38 @@
+--- a/soma/kernel_events.soma
++++ b/soma/kernel_events.soma
+@@ -177,12 +177,29 @@
+   let timeout:=s32 timeout in epoll_timed table address maximum(if lt timeout zero then None else Some(PrimInt63.mul timeout 1000000%uint63))
+   else Events_timespec timeout(epoll_timed table address maximum))))
+  |_=>return_action(sub zero 9%uint63)end)end)).
+-Definition poll_timed process address count timeout:=Events_indices count(fun indices=>Events_poll_objects process address indices[](fun objects=>
+- let finish deadline:=match timeout with
+- |Some duration=>if eq duration zero then Events_poll_scan process address zero count zero return_action
+-  else Events_done(Program_poll_loop process address count objects deadline)
+- |None=>Events_done(Program_poll_loop process address count objects deadline)end in
+- match timeout with None=>finish signed_max|Some duration=>Events_clock(fun now=>finish(add now duration))end)).
++Fixpoint poll_validate process address (indices : list PrimInt63.int)
++  (continue : event_action event_program) : event_action event_program :=
++  match indices with
++  | [] => continue
++  | index :: rest =>
++    Events_read_i32 (add address (PrimInt63.mul 8%uint63 index)) (fun fd =>
++      Events_fd process fd (fun _ => poll_validate process address rest continue))
++  end.
++Definition poll_timed process address count timeout :=
++  Events_indices count (fun indices =>
++  let waiting := fun duration =>
++    Events_poll_objects process address indices [] (fun objects =>
++      match duration with
++      | Some ns => Events_clock (fun now =>
++        Events_done (Program_poll_loop process address count objects (add now ns)))
++      | None => Events_done (Program_poll_loop process address count objects signed_max)
++      end) in
++  match timeout with
++  | Some ns => if eq ns zero then
++      poll_validate process address indices (Events_poll_scan process address zero count zero return_action)
++    else waiting (Some ns)
++  | None => waiting None
++  end).
+ Definition sys_ppoll process:=Events_arg 0(fun address=>Events_arg 1(fun count=>Events_arg 2(fun pointer=>Events_timespec pointer(poll_timed process address count)))).
+ Definition sys_pselect (_:unit):=Events_arg 4(fun pointer=>Events_timespec pointer(fun timeout=>match timeout with
+  |None=>return_action(sub zero 38%uint63)|Some duration=>Events_done(Program_sleep duration)end)).

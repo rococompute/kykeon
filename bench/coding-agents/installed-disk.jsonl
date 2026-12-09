@@ -1,0 +1,9 @@
+{"group": "codex", "inputs": ["codex-aarch64-unknown-linux-musl", "code-mode-host/codex-code-mode-host-aarch64-unknown-linux-musl"], "logical": 362088056, "allocated": 362090496, "private": 72019968}
+{"group": "claude", "inputs": ["claude-linux-arm64-musl", "alpine/musl/lib/ld-musl-aarch64.so.1"], "logical": 357662176, "allocated": 357666816, "private": 357666816}
+{"group": "grok", "inputs": ["grok/grok-1.0.89-linux-aarch64"], "logical": 177313192, "allocated": 177315840, "private": 177315840}
+{"group": "muse", "inputs": ["muse/muse-1.4.24-aarch64-linux"], "logical": 417470696, "allocated": 417472512, "private": 417472512}
+{"group": "pi", "inputs": ["pi/1.5.2"], "logical": 130590946, "allocated": 131067904, "private": 131067904}
+{"group": "opencode", "inputs": ["opencode/1.19.6"], "logical": 212651210, "allocated": 212656128, "private": 212656128}
+{"group": "prime", "inputs": ["prime/0.10.5", "prime/sysroot"], "logical": 451352050, "allocated": 472236032, "private": 27734016}
+{"group": "pi_opencode_runtime", "inputs": ["pi/runtime"], "logical": 26912691, "allocated": 27492352, "private": 27492352}
+{"group": "jj", "inputs": ["jj/0.47.1"], "logical": 30432386, "allocated": 30437376, "private": 30437376}

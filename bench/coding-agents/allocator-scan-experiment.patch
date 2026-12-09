@@ -1,0 +1,34 @@
+--- a/soma/allocator.soma
++++ b/soma/allocator.soma
+@@ -114,12 +114,27 @@
+   let '(rs, rl) := run in
+   let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+   if le rs addr then Some addr else None.
++Definition fit_or_keep align size start length prior :=
++  match fits align size (start,length) with Some addr => Some addr | None => prior end.
++Fixpoint allocate_runs align size low length prior (xs : list range) :=
++  match xs with
++  | [] => fit_or_keep align size low length prior
++  | r :: rest => if eq (add low length) (start r)
++      then allocate_runs align size low (add length (len r)) prior rest
++      else allocate_runs align size (start r) (len r) (fit_or_keep align size low length prior) rest
++  end.
+ Definition allocation align size xs :=
+-  fold_left (fun found run => match fits align (round_up size) run with
+-                             | Some addr => Some addr | None => found end)
+-    (runs xs) None.
++  match xs with [] => None | r :: rest => allocate_runs align (round_up size) (start r) (len r) None rest end.
++Definition contains_request addr stop low length := le low addr && le stop (add low length).
++Fixpoint free_runs addr stop low length (xs : list range) :=
++  match xs with
++  | [] => contains_request addr stop low length
++  | r :: rest => if eq (add low length) (start r)
++      then free_runs addr stop low (add length (len r)) rest
++      else contains_request addr stop low length || free_runs addr stop (start r) (len r) rest
++  end.
+ Definition is_free addr size xs :=
+-  existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
++  match xs with [] => false | r :: rest => free_runs addr (add addr size) (start r) (len r) rest end.
+ Definition reserve_free_in lo hi xs :=
+   let '(out, taken) := cut lo hi xs in
+   (out, map (fun r => (start r, len r)) taken).

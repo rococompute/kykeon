@@ -1,0 +1,52 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -987,9 +987,11 @@
+     'a3 -> Uint63.t -> Uint63.t -> Uint63.t option -> ('a1, 'a2, 'a3, 'a4,
+     'a5, 'a6, ('a1, 'a2, 'a3, 'a4, 'a5, 'a6) event_program) event_action **)
+ 
++let epoll_live_object object0 =
++  Events_refs (object0, (fun refs0 -> Events_done (lt zero refs0)))
++
+ let epoll_timed table0 address maximum timeout =
+-  let live = fun entry0 -> Events_entry_object (entry0, (fun object0 ->
+-    Events_refs (object0, (fun refs0 -> Events_done (lt zero refs0)))))
++  let live = fun entry0 -> Events_entry_object (entry0, epoll_live_object)
+   in
+   let timed = fun duration -> Events_objects (table0, (fun objects0 ->
+     let finish = fun deadline ->
+@@ -2065,20 +2067,30 @@
+     'a4, 'a5, 'a6, 'a7) event_action -> ('a7 -> 'a8 Soma_effect.t) -> 'a8
+     Soma_effect.t **)
+ 
++let perform_bool ops unit_run bool_run initial =
++  let fallback () =
++    Soma_effect.loop ((Obj.magic native_perform_step ops unit_run bool_run), initial) ()
++  in
++  if Gradual_rt.is_exc_value initial then fallback else
++  match initial with
++  | Events_entry_object (entry, next) when Obj.repr next == Obj.repr epoll_live_object ->
++    (fun () ->
++      let (_,object0) = opaque (initial, (Gradual_rt.check ops).NativeBindings.entry_object entry) in
++      let (_,refs0) = opaque (object0, (Gradual_rt.check ops).NativeBindings.refs object0) in
++      lt zero refs0)
++  | _ -> fallback
++
+ let native_perform_then_program ops action finish =
+   let native_before = Soma_effect.new_callback (fun unit_self initial ->
+     let native_before = Soma_effect.new_callback (fun bool_self initial0 ->
+-    Soma_effect.loop
+-    ((Obj.magic native_perform_step ops unit_self bool_self),
+-    initial0)) in fun () -> let bool_run = native_before () in ((Soma_effect.loop
++    perform_bool ops unit_self bool_self initial0) in fun () -> let bool_run = native_before () in ((Soma_effect.loop
+                                                                  ((Obj.magic
+                                                                     native_perform_step
+                                                                     ops
+                                                                     unit_self
+                                                                     bool_run),
+                                                                  initial)) ())) in fun () -> let unit_run = native_before () in let bool_run = 
+-    ((Soma_effect.new_callback (fun bool_self initial -> Soma_effect.loop
+-      ((Obj.magic native_perform_step ops unit_run bool_self), initial))) ()) in
++    ((Soma_effect.new_callback (fun bool_self initial -> perform_bool ops unit_run bool_self initial)) ()) in
+     ((loop_then
+         (native_perform_step ops (Obj.magic unit_run) (Obj.magic bool_run))
+         action finish)

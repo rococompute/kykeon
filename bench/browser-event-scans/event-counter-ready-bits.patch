@@ -1,0 +1,11 @@
+--- a/ready_fast.assembly
++++ b/ready_fast.assembly
+@@ -756,7 +756,7 @@
+         Obj.magic select other other other other other (fun rx tx ->
+           from_source (Poll_socketpair ((Obj.magic size (Obj.magic buffer rx)),
+             (Obj.magic writers rx), (Obj.magic size (Obj.magic buffer tx)))) mask)
+-          (fun count -> from_source (Poll_event count) mask) other other other
++          (fun count -> land0 mask (if lt zero count then Uint63.of_int 5 else Uint63.of_int 4)) other other other
+           other other other (Obj.magic kind object0))
+ 
+     (** val soma_main :

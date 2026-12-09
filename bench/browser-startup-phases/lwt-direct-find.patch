@@ -1,0 +1,19 @@
+--- a/unikernel/duniverse/lwt/src/core/lwt.ml
++++ b/unikernel/duniverse/lwt/src/core/lwt.ml
+@@ -778,13 +778,13 @@
+   let empty_storage = Storage_map.empty
+ 
+   let get_from_storage key storage =
+-    match Storage_map.find_opt key.id storage with
+-    | Some refresh ->
++    match Storage_map.find key.id storage with
++    | refresh ->
+       refresh ();
+       let value = key.value in
+       key.value <- None;
+       value
+-    | None -> None
++    | exception Not_found -> None
+ 
+   let modify_storage key value storage =
+     match value with

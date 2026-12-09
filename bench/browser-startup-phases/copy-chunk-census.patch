@@ -1,0 +1,66 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,39 @@
+     return Val_unit;
+ }
+ 
++#include <stdio.h>
++static uint64_t copy_bytes[2][4];
++static uint64_t copy_chunks[2][4];
++static unsigned copy_launch;
++static const unsigned char copy_zero[4096];
++static void count_copy_chunks(unsigned site,const unsigned char *dest,
++                              const unsigned char *src,size_t length)
++{
++    if (!copy_launch) return;
++    for (size_t pos = 0; pos < length;) {
++        size_t n = length-pos < 4096 ? length-pos : 4096;
++        unsigned zero = memcmp(src+pos,copy_zero,n)==0;
++        unsigned same = site==0 && memcmp(src+pos,dest+pos,n)==0;
++        unsigned shape = 2*same+zero;
++        copy_bytes[site][shape]+=n;
++        ++copy_chunks[site][shape];
++        pos+=n;
++    }
++}
++static void copy_marker(struct lx_ctx *ctx)
++{
++    if (((ctx->esr>>26)&63)!=0x15 || ctx->x[8]!=172 || ctx->x[0]!=0x451fcab)
++        return;
++    if (ctx->x[2]==1) { copy_launch=ctx->x[1]; return; }
++    if (ctx->x[2] || !copy_launch) return;
++    for (unsigned i=0;i<2;i++) for (unsigned j=0;j<4;j++) {
++        printf("COPYCONTENT %u %u %u %llu %llu\n",copy_launch,i,j,
++               (unsigned long long)copy_chunks[i][j],(unsigned long long)copy_bytes[i][j]);
++        copy_chunks[i][j]=copy_bytes[i][j]=0;
++    }
++    copy_launch=0;
++}
++
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -586,6 +619,7 @@
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
+         lx_enter_asm(context);
++        copy_marker(context);
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -774,6 +808,7 @@
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
++    count_copy_chunks(0, ADDR(addr), (const uint8_t *)Caml_ba_data_val(ba) + Long_val(off), Long_val(len));
+     memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+@@ -1186,6 +1221,7 @@
+     ++s->used;
+     *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
+     s->pages[p->index] = p;
++    count_copy_chunks(1, NULL, (const uint8_t *)data, 4096);
+     memcpy((void *)snap_address(p), data, 4096);
+     record_snapshot_code(snap_address(p));
+     *head = p;

@@ -1,0 +1,17 @@
+vm,platform,syscall,completed,positive,sum_positive_bytes,mean_positive_bytes
+0,kykeon,sendto,1930,1926,585389,303.94
+0,kykeon,sendmsg,142,142,45437,319.98
+0,kykeon,recvfrom,0,0,0,
+0,kykeon,recvmsg,2100,2077,629593,303.13
+0,apple,sendto,1726,1723,520563,302.13
+0,apple,sendmsg,143,143,39937,279.28
+0,apple,recvfrom,5,3,1472,490.67
+0,apple,recvmsg,1367,1344,559337,416.17
+1,kykeon,sendto,1922,1918,581045,302.94
+1,kykeon,sendmsg,142,142,43565,306.8
+1,kykeon,recvfrom,0,0,0,
+1,kykeon,recvmsg,2090,2067,623201,301.5
+1,apple,sendto,1718,1715,500419,291.79
+1,apple,sendmsg,143,143,41029,286.92
+1,apple,recvfrom,5,3,1472,490.67
+1,apple,recvmsg,1370,1346,540717,401.72

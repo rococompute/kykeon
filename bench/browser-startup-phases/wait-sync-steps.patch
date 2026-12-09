@@ -1,0 +1,22 @@
+--- a/lx/kernel_wait.ml
++++ b/lx/kernel_wait.ml
+@@ -814,13 +814,12 @@
+   | Wait_result value -> wait_reply_promise (Ready value)
+   | Wait_interrupted -> wait_reply_promise Interrupted
+   | Wait_timeout -> wait_reply_promise Timeout
+-  | Wait_condition next ->
+-    Soma_effect.invoke ((Obj.magic condition), (fun found ->
+-      observe_wait_plan ops thread condition restart (Obj.magic next found)))
+-  | Wait_signals next ->
+-    Soma_effect.invoke ((fun _ ->
+-      Obj.magic (Gradual_rt.check ops).signals thread), (fun ready0 ->
+-      observe_wait_plan ops thread condition restart (Obj.magic next ready0)))
++  | Wait_condition next -> (fun () ->
++    let found = condition () in
++    observe_wait_plan ops thread condition restart (next found) ())
++  | Wait_signals next -> (fun () ->
++    let ready = (Gradual_rt.check ops).signals thread in
++    observe_wait_plan ops thread condition restart (next ready) ())
+   | Wait_clock next ->
+     Soma_effect.invoke
+       ((Obj.magic

@@ -1,0 +1,5 @@
+configuration,reported_flags
+apple-default,--no-single-threaded --no-single-threaded-gc
+apple-single,--single-threaded --single-threaded-gc
+kykeon-default,--no-single-threaded --no-single-threaded-gc
+kykeon-single,--single-threaded --single-threaded-gc

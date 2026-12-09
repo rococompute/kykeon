@@ -1,0 +1,27 @@
+--- a/runtime/major_gc.c
++++ b/runtime/major_gc.c
+@@ -1421,6 +1421,8 @@
+ }
+ 
+ uint64_t browser_mark_shape[28];
++uint32_t browser_small_shapes[512];
++static uint32_t browser_shape_seed=32475;
+ Caml_noinline static intnat do_some_marking(struct mark_stack* stk,
+                                             intnat budget) {
+   prefetch_buffer_t pb = { .enqueued = 0, .dequeued = 0,
+@@ -1463,6 +1465,15 @@
+       unsigned bin = category*3 + (size <= 8 ? 0 : size < 128 ? 1 : 2);
+       browser_mark_shape[bin]++;
+       browser_mark_shape[12+bin] += size;
++      if(tag==0 && size>0 && size<=8) {
++        browser_shape_seed=1664525U*browser_shape_seed+1013904223U;
++        if((browser_shape_seed>>24)==0) {
++          unsigned pattern=1U<<size;
++          for (unsigned j=0;j<size;j++)
++            pattern |= (unsigned)Is_long(volatile_load_uninstrumented(Op_val(block)+j))<<j;
++          browser_small_shapes[pattern]++;
++        }
++      }
+ 
+ 
+       if (Tag_hd(hd) == Cont_tag) {

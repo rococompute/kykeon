@@ -1,0 +1,119 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,45 @@
+     return Val_unit;
+ }
+ 
++
++#include <stdio.h>
++static uint64_t split_ticks(void) {
++    uint64_t ticks;
++    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(ticks) :: "memory");
++    return ticks;
++}
++static uint64_t split_kernel[660], split_count[660], split_user, split_previous;
++static unsigned split_event, split_phase;
++static int split_report;
++static const struct {uint64_t start,end;} members[]={{4096,461290296},{461291520,461883905},{461884928,482992007},{482992640,485270608},{485271552,485854222},{485855232,486800607},{486801408,487555600},{487556608,498381184},{498381824,498744696},{498745344,499108232},{499108864,500036800},{500037632,524432352},{524439552,524507224},{524509184,525297840},{525298688,526745952},{526746624,527380888},{527382528,527646896},{527647744,527912240},{527912960,528177416},{528179200,528577960},{528578560,529040744},{529041408,529109000},{529110016,529177608},{529178624,530689672},{530690560,531153344},{531153920,531420616},{531421184,533652944},{533653504,533852168},{533853184,534121000},{534121984,534517400},{534518272,535241184},{535241728,535440584},{535441408,535641048},{535641600,535972064},{535972864,537155136},{537156096,537224032},{537224704,538620048},{538620928,538755696},{538756608,540074056},{540075008,540537296},{540537856,540868296},{540869120,541461080},{541462016,541529616},{541530624,541598248},{541599232,541666960},{541667840,541735704},{541736448,542000880},{542001664,542135432},{542136320,543852936},{543853568,543921368},{543922176,544580128},{544581120,544649208},{544649728,544717408},{544718336,544786048},{544786944,544854616},{544855552,544989152},{544989696,545582384},{545583104,545847528},{545848320,547034680},{547035648,547436192},{547437056,547504928},{547505664,547638952},{547639808,550009088},{550009856,550077608},{550078464,550146192},{550147072,550281048},{550281728,550545928},{550546944,550876608},{550877184,551731368},{551732224,551800304},{551800832,551868696},{551869440,551937096},{551938048,552595488},{552596480,552729872},{552730624,552800256},{552800768,554115464},{554116096,554183888},{554184704,554252672},{554253312,554715168},{554716160,555644976},{555645952,555845384},{555846144,555913656},{555914240,555982888},{555983872,557873736},{557874688,558073432},{558074368,560108040},{560109056,560242192},{560243200,560572936},{560573952,560903688},{560904704,561433920},{561434624,561505208},{561505792,561573576},{561574400,561641912},{561642496,561841344},{561842176,561909688},{561910272,561978152},{561978880,562177760},{562178560,563770704},{563771392,563972736},{563975168,564197241},{564204544,564964264},{564964864,566181168},{566181888,567400952}};
++
++#define MEMBER_COUNT (sizeof members / sizeof members[0])
++static uint64_t file_counts[MEMBER_COUNT+1][2][2];
++static size_t last_member;
++static void record_compare(unsigned site,uint64_t offset,int equal) {
++ if (!split_phase || split_event != 577) return;
++ size_t i=last_member;
++ if(offset<members[i].start || offset+4096>members[i].end) {
++   size_t low=0,high=MEMBER_COUNT;
++   while(low<high){size_t mid=low+(high-low)/2;
++     if(members[mid].end <= offset) low=mid+1; else high=mid;}
++   i=low;
++   if(i==MEMBER_COUNT || offset<members[i].start || offset+4096>members[i].end) i=MEMBER_COUNT;
++   else last_member=i;
++ }
++ file_counts[i][site][equal]++;
++}
++
++static void emit_split(void) {
++    unsigned long hz;
++    __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
++    printf("EXECLEVEL %u %lu %lu\n", split_phase, hz, (unsigned long)split_user);
++    for(unsigned i=0;i<660;i++) if(split_count[i])
++        printf("AFTERTRAP %u %u %lu %lu\n",split_phase,i,(unsigned long)split_count[i],(unsigned long)split_kernel[i]);
++    for(unsigned file=0;file<=MEMBER_COUNT;file++) for(unsigned site=0;site<2;site++)
++      if(file_counts[file][site][0] || file_counts[file][site][1]) printf("FORKFILE %u %u %u %lu %lu\n",split_phase,file,site,file_counts[file][site][0],file_counts[file][site][1]);
++    fflush(stdout);
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +624,31 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t start = split_ticks();
++        if (split_phase) split_kernel[split_event] += start - split_previous;
+         lx_enter_asm(context);
++        uint64_t end = split_ticks();
++        unsigned ec = (context->esr >> 26) & 63;
++        unsigned event = ec == 0x15 ? (context->x[8] < 512 ? context->x[8] : 576) : 512 + ec;
++        if (ec == 0x15 && event == 220) event = (context->x[0] & 0x10000) ? 578 : (context->x[0] & 0x100) ? 579 : 577;
++        if (ec == 0x15 && event == 222) {
++            uint64_t length=context->x[1], prot=context->x[2], flags=context->x[3];
++            unsigned size=length<=4096 ? 0 : length<=65536 ? 1 : length<=1048576 ? 2 : 3;
++            event=580+size+4*((flags&0x20)!=0)+8*((flags&0x10)!=0)+16*(prot==0)+32*((flags&1)!=0);
++        }
++        if (split_phase) {
++            split_user += end - start;
++            split_previous = end;
++            split_event = event;
++            split_count[event]++;
++        }
++        if (ec == 0x15 && context->x[8] == 172 && context->x[0] == 0x451fcab) {
++            if (context->x[2] == 1) {
++                memset(file_counts,0,sizeof file_counts);memset(split_kernel,0,sizeof(split_kernel)); memset(split_count,0,sizeof(split_count));
++                split_phase=context->x[1]; split_previous=end; split_event=event; split_user=0;
++                split_count[event]++;
++            } else if (split_phase) split_report=1;
++        }
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -593,6 +656,7 @@
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
+     ttbr0_switch(lx_default_ttbr);
++    if (split_report) { emit_split(); split_report=0; split_phase=0; }
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
+     return Val_unit;
+@@ -1062,6 +1126,12 @@
+     }
+     return 1;
+ }
++static int archive_compare(unsigned site, uintptr_t offset, const uint64_t *left, const uint64_t *right)
++{
++    int equal = snap_equal(left,right);
++    record_compare(site,offset,equal);
++    return equal;
++}
+ 
+ static uint64_t snap_hash(const uint64_t *data);
+ 
+@@ -1707,7 +1777,7 @@
+             const uint8_t *view = archive_bytes(disk_handle, file_offset, 4096);
+             const uint64_t *bytes = view ? (const uint64_t *)view :
+                 (has_archive_extents() ? disk_page_bytes(file_offset) : NULL);
+-            if (bytes && snap_equal(bytes, (const uint64_t *)phys)) {
++            if (bytes && archive_compare(0, file_offset, bytes, (const uint64_t *)phys)) {
+                 uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+                 /* Preserve permissions. An unaligned file page goes through
+                  * the existing pager when the child first accesses it. */
+@@ -1847,7 +1917,7 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+             (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            !archive_compare(1, offset+i*4096, (const uint64_t *)bytes, (const uint64_t *)va)) break;
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+         record[i] = ((offset + i * 4096) << 1) | 1;

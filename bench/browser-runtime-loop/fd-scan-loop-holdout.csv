@@ -1,0 +1,9 @@
+pair,order,platform,warm_ms,warm_host_instructions_billions,peak_32_mib
+0,1,control,289.03,3.133,689.92
+0,2,direct scan,293.09,3.118,692.36
+1,1,direct scan,292.27,3.11,702.8
+1,2,control,291.6,3.139,700.53
+2,1,direct scan,290.87,3.124,690.77
+2,2,control,293.13,3.133,686.71
+3,1,control,291.31,3.14,702.05
+3,2,direct scan,290.74,3.119,686.35

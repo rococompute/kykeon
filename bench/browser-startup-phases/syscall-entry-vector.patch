@@ -1,0 +1,18 @@
+--- a/lx/kernel_syscall.ml
++++ b/lx/kernel_syscall.ml
+@@ -713,8 +713,14 @@
+ (** val classify :
+     Uint63.t -> (int -> Uint63.t) -> Uint63.t -> syscall_kind **)
+ 
++let common_entries = Array.init 512 (fun number -> lookup (Uint63.of_int number) table)
++
+ let classify high_base arguments number =
+-  let x = lookup number table in
++  let x =
++    if number >= 0 && number < Array.length common_entries
++    then common_entries.(number)
++    else lookup number table
++  in
+   (if Gradual_rt.is_exc_value x
+    then
+      Obj.magic Gradual_rt.propagate

@@ -1,0 +1,23 @@
+--- a/runner.ml
++++ b/runner.ml
+@@ -1,4 +1,5 @@
+ let browser_loop e expires self current () =
++  let finish_syscall = finish in
+   let finish = dispatch e self in
+   let rec run current =
+     match Gradual_rt.check current with
+@@ -27,7 +28,13 @@
+           if not (eq result no_result) && eq (e.get thread config.runtime_pc) pc then
+             e.set thread zero result;
+           run (Runtime_loop (config, thread, sub0 remaining one))
+-        | Runtime_pending | Runtime_failed _ ->
++        | Runtime_pending ->
++          if e.trace () then e.log_block thread number;
++          let resume result =
++            finish_syscall config thread number pc result (Runtime_start (config, thread))
++          in
++          finish (Ready_await (promise, resume)) ()
++        | Runtime_failed _ ->
+           run (dispatch_state config thread remaining number pc promise state)
+       end else begin
+         let far = e.get thread config.runtime_far in

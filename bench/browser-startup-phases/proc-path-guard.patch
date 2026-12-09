@@ -1,0 +1,77 @@
+--- a/soma/kernel_filesystem.soma
++++ b/soma/kernel_filesystem.soma
+@@ -114,15 +114,16 @@
+  |Some object=>Fs_object object(fun view=>match object_type view with
+   |Object_directory _=>continue(Fs_ok(object_path view))
+   |_=>if String.eqb(object_path view)""then continue(Fs_error(sub zero 20%uint63))else continue(Fs_ok(object_path view))end)end).
++Definition proc_path_parts text := if starts "/proc/" text then path_parts text else [] .
+ Definition expand_path {A}(native:filesystem_intrinsics F) process path (continue:string->filesystem_action A):=
+- match path_parts path with
++ match proc_path_parts path with
+  |""::"proc"::_::"fd"::number::tail_head::tail=>match parse_int native number with
+   |None=>continue path|Some number=>Fs_fd process number(fun found=>match found with
+    |None=>continue path|Some object=>Fs_object object(fun view=>if String.eqb(object_path view)""then continue path
+     else continue(object_path view++"/"++String.concat "/"(tail_head::tail)))end)end
+  |_=>continue path end.
+ Definition rewrite_proc(native:filesystem_intrinsics F) full:=
+- if starts "/proc/self/"full then full else match path_parts full with
++ if starts "/proc/self/"full then full else match proc_path_parts full with
+  |""::"proc"::pid::rest=>match parse_int native pid with Some _=>"/"++String.concat "/"("proc"::"self"::rest)|None=>full end
+  |_=>full end.
+ Definition merge_range ranges pair:=let '(low,size):=pair in if le size zero then ranges else match ranges with
+@@ -466,6 +467,6 @@
+ End NativeExecution.
+ Definition main:=(policy_main,@native_result,@native_perform,@native_syscall).
+ 
+-Verification Properties "absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; slash_path_is_absolute; socket_open_returns_enxio; socket_path_descriptor_skips_mode; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
++Verification Properties "proc_prefix_covers_all_matches; absolute_directory_ignores_descriptor; absolute_two_directory_reads_new_second; chdir_reads_cwd_after_path_expansion; empty_map_lines_finish; empty_path_is_relative; empty_path_parts_preserved; empty_stack_list_does_not_read_registers; finish_is_immediate_return; first_positive_map_ends_with_native_add; memfd_creates_node_before_reading_name; missing_fchdir_is_not_directory; mkdir_reads_path_first; negative_range_sorts_before_zero; nonpositive_map_ignored; open_starts_by_normalizing; open_syscall_reads_path_first; proc_descriptor_tail_preserved; proc_self_exe_has_no_synthetic_contents; proc_thread_self_exe_has_no_synthetic_contents; readlink_capacity_precedes_output_pointer; slash_path_is_absolute; socket_open_returns_enxio; socket_path_descriptor_skips_mode; stat_syscall_reads_path_first; statfs_preserves_complete_write_order; symlink_reads_target_first; truncate_reads_descriptor_argument_first; two_directory_arguments_read_old_first; unlink_reads_path_first"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/kernel_filesystem.exp
++++ b/soma/kernel_filesystem.exp
+@@ -102,3 +102,45 @@
+     (fun object => next (Fs_ok object)).
+ Proof. reflexivity. Qed.
+ End OpenSocket.
++
++Local Fixpoint join_previous (previous : list string) (last : string) :=
++ match previous with [] => last | p::rest => join_previous rest (p ++ "/" ++ last) end.
++Local Lemma reverse_join_previous : forall previous last tail,
++ String.concat "/" (List.rev_append previous (last::tail)) =
++ join_previous previous (String.concat "/" (last::tail)).
++Proof. induction previous; intros; simpl; [reflexivity|]. rewrite IHprevious. reflexivity. Qed.
++Local Lemma proc_append_assoc : forall a b c : string, (a++b)++c = a++(b++c).
++Proof. induction a; intros; simpl; congruence. Qed.
++Local Lemma proc_append_empty : forall a : string, a++"" = a.
++Proof. induction a; simpl; congruence. Qed.
++Local Lemma chars_append : forall a b, string_of_list_ascii (List.app a b) =
++ string_of_list_ascii a ++ string_of_list_ascii b.
++Proof. induction a; intros; simpl; congruence. Qed.
++Local Lemma reverse_char_cons : forall c current,
++ string_of_list_ascii (reverse (c::current)) =
++ string_of_list_ascii (reverse current) ++ String c "".
++Proof.
++ intros. unfold reverse. cbn [List.rev_append]. rewrite !List.rev_append_rev.
++ rewrite List.app_nil_r. apply chars_append.
++Qed.
++Local Lemma split_bytes_rejoin : forall cs current previous,
++ String.concat "/" (split_bytes cs current previous) =
++ join_previous previous (string_of_list_ascii (reverse current) ++ string_of_list_ascii cs).
++Proof.
++ induction cs as [|c cs IH]; intros current previous.
++ - cbn [split_bytes string_of_list_ascii]. unfold reverse at 1. cbn [List.rev_append].
++   rewrite reverse_join_previous, proc_append_empty. reflexivity.
++ - cbn [split_bytes]. destruct (Nat.eqb (nat_of_ascii c) 47) eqn:H.
++   + apply Nat.eqb_eq in H. replace c with "/"%char by
++       (rewrite <- (ascii_nat_embedding c), H; reflexivity).
++     rewrite IH. reflexivity.
++   + rewrite IH, reverse_char_cons, proc_append_assoc. reflexivity.
++Qed.
++Theorem proc_prefix_covers_all_matches : forall path number rest,
++ path_parts path = ""::"proc"::number::rest -> starts "/proc/" path = true.
++Proof.
++ intros path number rest H.
++ assert (E : String.concat "/" (path_parts path) = path).
++ { unfold path_parts. rewrite split_bytes_rejoin. simpl. apply string_of_list_ascii_of_string. }
++ rewrite <- E, H. destruct rest as [|x xs]; destruct number; reflexivity.
++Qed.

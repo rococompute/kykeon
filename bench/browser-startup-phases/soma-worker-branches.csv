@@ -1,0 +1,7 @@
+build,symbol,direct_branches_to_apply2,indirect_calls,indirect_tail_branches
+original,camlLx__Soma_effect.advance_1422,1,0,0
+original,camlLx__Soma_effect.advance_1433,2,0,0
+original,camlLx__Soma_effect.run_invoke_1371,1,1,0
+split,camlLx__Soma_effect.advance_1505,0,2,0
+split,camlLx__Soma_effect.advance_1516,1,2,0
+split,camlLx__Soma_effect.run_invoke_1371,0,2,1

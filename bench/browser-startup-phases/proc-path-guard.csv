@@ -1,0 +1,5 @@
+vm,platform,mean_warm_ms,median_warm_ms,host_cpu_ms,instructions_billions,peak_mib
+0,control,299.04,271.61,293.316,2.975,789.38
+0,candidate,292.647,283.542,290.592,2.9547,790.47
+1,control,281.904,279.272,281.697,2.9618,783.27
+1,candidate,283.297,279.412,283.052,2.95,787.35

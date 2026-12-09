@@ -1,0 +1,9 @@
+vm,platform,first_launch,last_launch,mean_browser_ms,mean_host_instructions_billions,end_lifetime_peak_mib
+0,kykeon,2,17,294.76,3.1095,687.41
+0,kykeon,49,64,298.0,3.2505,775.66
+0,apple,2,17,218.55,1.7656,705.6
+0,apple,49,64,204.46,1.7692,781.75
+1,kykeon,2,17,295.44,3.1058,687.5
+1,kykeon,49,64,298.48,3.2444,757.74
+1,apple,2,17,219.08,1.7741,706.24
+1,apple,49,64,205.04,1.7661,781.41

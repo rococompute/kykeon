@@ -1,0 +1,93 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,71 @@
+     return Val_unit;
+ }
+ 
++#include <stdio.h>
++#define PHASE_BINS 1024
++#define USER_TIME 700
++static unsigned phase_disk_fast,phase_shape;
++static uintptr_t phase_context;
++static uint32_t phase_bins[PHASE_BINS][USER_TIME+1];
++static uint64_t phase_first, phase_last, phase_width, phase_hz;
++static unsigned phase_launch, phase_ready, phase_event, phase_overflow;
++static uint64_t phase_ticks(void) {
++    uint64_t ticks;
++    __asm__ volatile("isb; mrs %0,cntvct_el0" : "=r"(ticks) :: "memory");
++    return ticks;
++}
++static void record_span(unsigned event, uint64_t begin, uint64_t end) {
++    while (begin<end) {
++        uint64_t elapsed=begin-phase_first;
++        unsigned bin=elapsed/phase_width;
++        if (bin>=PHASE_BINS) {phase_overflow=1; return;}
++        uint64_t next=phase_first+(bin+1)*phase_width;
++        if (next>end) next=end;
++        phase_bins[bin][event]+=next-begin;
++        begin=next;
++    }
++}
++static void record_transition(struct lx_ctx *ctx,uint64_t enter,uint64_t exit_time) {
++    unsigned ec=(ctx->esr>>26)&63;
++    unsigned event=ec==0x15?(ctx->x[8]<512?ctx->x[8]:576):512+ec;
++    int marker=ec==0x15 && ctx->x[8]==172 && ctx->x[0]==0x451fcab;
++    if (marker && ctx->x[2]==1) {
++        __asm__ volatile("mrs %0,cntfrq_el0":"=r"(phase_hz));
++        phase_width=phase_hz/1000; phase_first=exit_time;
++        phase_launch=ctx->x[1];phase_overflow=0;
++    } else if (phase_launch) {
++        unsigned bucket=phase_event;
++        unsigned switched=phase_context!=(uintptr_t)ctx;
++        if(bucket==22) bucket=580+2*phase_shape+switched;
++        if(bucket==548) bucket=600+phase_shape+2*phase_disk_fast+switched;
++        record_span(bucket,phase_last,enter);
++        record_span(USER_TIME,enter,exit_time);
++        if(marker && !ctx->x[2]) phase_ready=1;
++    }
++    phase_last=exit_time;phase_event=event;phase_context=(uintptr_t)ctx;phase_disk_fast=0;
++    if(event==22) {
++        int32_t timeout=(int32_t)ctx->x[3];
++        phase_shape=timeout==0?0:(timeout<0?1:2);
++    } else if(event==548) {
++        unsigned status=ctx->esr&63;
++        unsigned group=status>=4&&status<=7?0:status>=8&&status<=11?1:status>=12&&status<=15?2:3;
++        phase_shape=((ctx->esr>>6)&1)*16+group*4;
++    }
++}
++static void report_phases(void) {
++    unsigned bins=(phase_last-phase_first)/phase_width+1;
++    printf("TRAPCLOCK %u %llu %llu %llu %u %u\n",phase_launch,
++      (unsigned long long)phase_first,(unsigned long long)phase_hz,
++      (unsigned long long)(phase_last-phase_first),bins,phase_overflow);
++    for(unsigned i=0;i<bins && i<PHASE_BINS;i++){
++        printf("TRAPBIN %u %u",phase_launch,i);
++        for(unsigned e=0;e<=USER_TIME;e++) if(phase_bins[i][e]) {
++            printf(" %u:%u",e,phase_bins[i][e]); phase_bins[i][e]=0;
++        }
++        putchar(10);
++    }
++    fflush(stdout);phase_launch=0;phase_ready=0;
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,14 +650,18 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t entry_time=phase_ticks();
+         lx_enter_asm(context);
++        record_transition(context,entry_time,phase_ticks());
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
++        phase_disk_fast=1;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+            when this address space was entered or last invalidated. */
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
+     ttbr0_switch(lx_default_ttbr);
++    if (phase_ready) report_phases();
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
+     return Val_unit;

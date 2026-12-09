@@ -1,0 +1,22 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -10347,6 +10347,19 @@
+   end in
+   Checked.body
+ 
++
++let original_proc_exit = proc_exit
++let proc_exit process status =
++  original_proc_exit process status;
++  let dead ((thread : Kernel_proc_layout.Layout.thread), _) = not thread.alive in
++  let changes = Hashtbl.fold (fun address waiters changes ->
++    if List.exists dead waiters then
++      (address, List.filter (fun waiter -> not (dead waiter)) waiters) :: changes
++    else changes) futexes [] in
++  List.iter (fun (address, remaining) ->
++    match remaining with
++    | [] -> Hashtbl.remove futexes address
++    | _ -> Hashtbl.replace futexes address remaining) changes
+ 
+ let ((((((((((((browser_ns_ids,browser_ns_pid_for),browser_ns_tids),browser_ns_thread_id),browser_ns_local_child),browser_ns_boot),browser_ns_pending),browser_ns_fresh),browser_ns_initial),browser_ns_lookup),browser_ns_attach),new_proc),proc_exit) =
+   let module Checked : sig

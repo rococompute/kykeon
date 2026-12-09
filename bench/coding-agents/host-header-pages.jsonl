@@ -1,0 +1,3 @@
+{"agent": "prime", "bytes": 534552064, "members": 9451, "header_bytes": 4838912, "host_page_bytes": 16384, "header_pages": 3695, "contiguous_page_groups": 1434, "occupied_header_page_bytes": 60538880}
+{"agent": "opencode", "bytes": 245942272, "members": 19, "header_bytes": 9728, "host_page_bytes": 16384, "header_pages": 8, "contiguous_page_groups": 8, "occupied_header_page_bytes": 131072}
+{"agent": "pi", "bytes": 164390400, "members": 254, "header_bytes": 130048, "host_page_bytes": 16384, "header_pages": 92, "contiguous_page_groups": 31, "occupied_header_page_bytes": 1507328}

@@ -1,0 +1,17 @@
+platform,loader_diagnostic,value
+kykeon,dl_hwcap,0x3fb3f7fb
+kykeon,dl_hwcap2,0x0
+kykeon,dl_hwcap3,0x0
+kykeon,dl_hwcap4,0x0
+kykeon,dl_hwcaps_subdirs,""""""
+kykeon,dl_hwcaps_subdirs_active,0x0
+kykeon,dl_platform,"""aarch64"""
+kykeon,version.version,"""2.41"""
+apple,dl_hwcap,0x2fb3fffb
+apple,dl_hwcap2,0x106181
+apple,dl_hwcap3,0x0
+apple,dl_hwcap4,0x0
+apple,dl_hwcaps_subdirs,""""""
+apple,dl_hwcaps_subdirs_active,0x0
+apple,dl_platform,"""aarch64"""
+apple,version.version,"""2.41"""

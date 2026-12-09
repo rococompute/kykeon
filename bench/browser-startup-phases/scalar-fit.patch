@@ -1,0 +1,86 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -114,28 +114,30 @@
+   let '(rs, rl) := run in
+   let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+   if le rs addr then Some addr else None.
+-Definition allocation align size xs :=
+-  let rounded := round_up size in
+-  let choose := fun found base length =>
+-    let addr := PrimInt63.land (sub (add base length) rounded) (mask align) in
+-    if le base addr then
+-      match found with
+-      | Some (_, best) => if le length best then Some (addr, length) else found
+-      | None => Some (addr, length)
+-      end
+-    else found in
+-  let fix scan ranges base length found :=
+-    match ranges with
+-    | [] => choose found base length
++Definition fit_scan align rounded :=
++  let bits := mask align in
++  let fix scan (xs : list range) base length (valid : bool) best (address : PrimInt63.int) :=
++    let finish := fun _ : unit =>
++      if negb valid || le length best then
++        let candidate := PrimInt63.land (sub (add base length) rounded) bits in
++        if le base candidate then Some candidate else if valid then Some address else None
++      else if valid then Some address else None in
++    match xs with
++    | [] => finish tt
+     | r :: rest =>
+       if eq (add base length) (start r)
+-      then scan rest base (add length (len r)) found
+-      else scan rest (start r) (len r) (choose found base length)
+-    end in
++      then scan rest base (add length (len r)) valid best address
++      else if negb valid || le length best then
++        let candidate := PrimInt63.land (sub (add base length) rounded) bits in
++        if le base candidate then scan rest (start r) (len r) true length candidate
++        else scan rest (start r) (len r) valid best address
++      else scan rest (start r) (len r) valid best address
++    end in scan.
++Definition allocation align size xs :=
+   match xs with
+   | [] => None
+-  | r :: rest => match scan rest (start r) (len r) None with
+-                 | Some (addr, _) => Some addr | None => None end
++  | r :: rest => fit_scan align (round_up size) rest (start r) (len r)
++                   false 0%uint63 0%uint63
+   end.
+ Definition is_free addr size xs :=
+   existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -228,6 +228,22 @@
+ Qed.
+ End StreamFitProof.
+ 
++Lemma scalar_fit_scan_exact align rounded : forall xs base length (valid:bool) best address,
++  fit_scan align rounded xs base length valid best address =
++  match scan_ranges align rounded xs base length
++    (if valid then Some (address,best) else None) with
++  | Some (a,_) => Some a | None => None end.
++Proof.
++ induction xs as [|r rest IH]; intros base length valid best address.
++ - cbn [fit_scan scan_ranges]. unfold fit_step.
++   destruct valid, (le length best),
++     (le base (PrimInt63.land (sub (add base length) rounded) (mask align))); reflexivity.
++ - cbn [fit_scan scan_ranges]. destruct (eq (add base length) (start r)).
++   + apply IH.
++   + unfold fit_step. destruct valid, (le length best),
++       (le base (PrimInt63.land (sub (add base length) rounded) (mask align))); apply IH.
++Qed.
++
+ Theorem streaming_best_fit_matches_reference : forall align size xs,
+  allocation align size xs = allocation_reference align size xs.
+ Proof.
+@@ -244,8 +260,7 @@
+        reflexivity. }
+  rewrite eqfold. unfold runs, reverse. rewrite <- rev_alt.
+  destruct xs as [|r xs]; [reflexivity|].
+- match goal with |- _ = ?rhs => change (match scan_ranges align rounded xs (start r) (len r) None with
+-         | Some (addr,_) => Some addr | None => None end = rhs) end.
++ unfold allocation. rewrite scalar_fit_scan_exact. fold rounded.
+  pose proof (scan_ranges_fold align rounded xs (start r) (len r) []) as E.
+  cbn [rev fold_left] in E. rewrite E. reflexivity.
+ Qed.

@@ -1,0 +1,13 @@
+experiment,waiters,implementation,mean_ns_per_wait,allocated_bytes_per_wait
+broadcast-detached-queue,1,control,68.63,1096.0
+broadcast-detached-queue,1,candidate,81.41,1000.0
+broadcast-detached-queue,4,control,64.79,1006.0
+broadcast-detached-queue,4,candidate,66.39,964.0
+broadcast-detached-queue,16,control,62.7,983.5
+broadcast-detached-queue,16,candidate,59.94,955.0
+broadcast-small-queue,1,control,69.0,1096.0
+broadcast-small-queue,1,candidate,63.2,952.0
+broadcast-small-queue,4,control,65.22,1006.0
+broadcast-small-queue,4,candidate,67.76,964.0
+broadcast-small-queue,16,control,63.41,983.5
+broadcast-small-queue,16,candidate,61.11,955.0

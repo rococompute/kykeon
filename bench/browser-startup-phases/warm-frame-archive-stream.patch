@@ -1,0 +1,51 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -771,10 +771,11 @@
+ 
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ #include <caml/bigarray.h>
++static void archive_stream(void *,const void *,size_t);
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
+-    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
++    archive_stream(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+ }
+@@ -1950,3 +1951,35 @@
+         *(volatile unsigned long *)(vdso_frame + 4096) = browser_ticks() + browser_frequency() / 200;
+     }
+ }
++
++/* Use the archive's validated view as the source. All other Bigarrays use
++ * the ordinary copy routine. Keep unaligned ends on the ordinary path. */
++static void archive_stream(void *dst, const void *src, size_t n)
++{
++    uintptr_t source = (uintptr_t)src;
++    if (n < 131072 || !open_snapshot_disk()) {
++        memcpy(dst, src, n);
++        return;
++    }
++    uintptr_t base = (uintptr_t)archive_bytes(disk_handle, 0, 1);
++    uintptr_t offset = source - base;
++    if (!base || source < base || offset > disk_info.capacity ||
++        n > disk_info.capacity - offset) {
++        memcpy(dst, src, n);
++        return;
++    }
++    unsigned char *d = dst;
++    const unsigned char *s = src;
++    size_t prefix = (-(uintptr_t)d) & 63;
++    memcpy(d, s, prefix);
++    s += prefix; d += prefix; n -= prefix;
++    while (n >= 64) {
++        __asm__ volatile("ldp q0, q1, [%0]\n\t"
++                         "ldp q2, q3, [%0, #32]\n\t"
++                         "stnp q0, q1, [%1]\n\t"
++                         "stnp q2, q3, [%1, #32]"
++                         : : "r"(s), "r"(d) : "v0","v1","v2","v3","memory");
++        s += 64; d += 64; n -= 64;
++    }
++    memcpy(d, s, n);
++}

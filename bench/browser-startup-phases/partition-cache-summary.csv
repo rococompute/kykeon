@@ -1,0 +1,17 @@
+experiment,vm,case,mean_ms,median_ms,mean_cpu_ms,billion_instructions,final_peak_mib,launches_over_one_second,launches_with_network_restart,both
+large-thread-cache,0,control/default,294.3442,292.8826,294.0868,2.95,789.0021,0,0,0
+large-thread-cache,0,apple/small,224.8442,220.4712,222.0239,1.7786,781.408,0,0,0
+large-thread-cache,0,control/large,297.2834,295.5713,297.0519,2.9383,785.0177,0,0,0
+large-thread-cache,0,apple/large,225.0652,221.4565,221.9415,1.7775,782.3298,0,0,0
+large-thread-cache,0,control/small,1523.5376,334.5782,333.7432,2.9722,797.0958,5,5,5
+large-thread-cache,0,apple/default,244.1884,243.0239,243.0453,1.7779,781.533,0,0,0
+large-thread-cache,1,apple/default,259.3306,255.9888,258.7198,1.779,781.236,0,0,0
+large-thread-cache,1,control/small,1292.4311,338.4012,340.787,2.9661,775.8927,4,4,4
+large-thread-cache,1,apple/large,247.1038,243.9933,245.0168,1.7755,781.1111,0,0,0
+large-thread-cache,1,control/large,330.2993,328.9665,329.6496,2.9471,791.0334,0,0,0
+large-thread-cache,1,apple/small,243.4218,240.1433,242.6381,1.7748,781.158,0,0,0
+large-thread-cache,1,control/default,324.58,320.779,324.1961,2.948,793.8615,0,0,0
+thread-cache-control,0,control/placebo,1041.6645,326.3438,328.0685,2.9641,785.0177,3,3,3
+thread-cache-control,0,control/default,342.6921,339.2122,341.529,2.9544,774.8927,0,0,0
+thread-cache-control,1,control/default,342.1478,340.4508,340.9834,2.9526,782.8146,0,0,0
+thread-cache-control,1,control/placebo,817.0956,338.4598,341.1121,2.9623,792.5177,2,2,2

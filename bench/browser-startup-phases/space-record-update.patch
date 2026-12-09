@@ -1,0 +1,99 @@
+--- a/lx/kernel_memory.ml
++++ b/lx/kernel_memory.ml
+@@ -519,7 +519,8 @@
+     'a1 space_state -> (Uint63.t * Uint63.t) list -> 'a1 space_state **)
+ 
+ let space_with_resv state value =
+-  { space_resv = value; space_pages = (Gradual_rt.check state).space_pages;
++  if Gradual_rt.is_exc_value state then
++    { space_resv = value; space_pages = (Gradual_rt.check state).space_pages;
+     space_chunks =
+     (if Gradual_rt.is_exc_value state
+      then
+@@ -584,12 +585,14 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_resv = value }
+ 
+ (** val space_with_chunks :
+     'a1 space_state -> (Uint63.t * Uint63.t) list -> 'a1 space_state **)
+ 
+ let space_with_chunks state value =
+-  { space_resv =
++  if Gradual_rt.is_exc_value state then
++    { space_resv =
+     (if Gradual_rt.is_exc_value state
+      then
+        Obj.magic Gradual_rt.propagate
+@@ -654,11 +657,13 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_chunks = value }
+ 
+ (** val space_with_cur : 'a1 space_state -> Uint63.t -> 'a1 space_state **)
+ 
+ let space_with_cur state value =
+-  { space_resv =
++  if Gradual_rt.is_exc_value state then
++    { space_resv =
+     (if Gradual_rt.is_exc_value state
+      then
+        Obj.magic Gradual_rt.propagate
+@@ -740,12 +745,14 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_cur = value }
+ 
+ (** val space_with_cur_end :
+     'a1 space_state -> Uint63.t -> 'a1 space_state **)
+ 
+ let space_with_cur_end state value =
+-  { space_resv =
++  if Gradual_rt.is_exc_value state then
++    { space_resv =
+     (if Gradual_rt.is_exc_value state
+      then
+        Obj.magic Gradual_rt.propagate
+@@ -827,12 +834,14 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_cur_end = value }
+ 
+ (** val space_with_spare :
+     'a1 space_state -> Uint63.t list -> 'a1 space_state **)
+ 
+ let space_with_spare state value =
+-  { space_resv =
++  if Gradual_rt.is_exc_value state then
++    { space_resv =
+     (if Gradual_rt.is_exc_value state
+      then
+        Obj.magic Gradual_rt.propagate
+@@ -906,12 +915,14 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_spare = value }
+ 
+ (** val space_with_next_va :
+     'a1 space_state -> Uint63.t -> 'a1 space_state **)
+ 
+ let space_with_next_va state value =
+-  { space_resv =
++  if Gradual_rt.is_exc_value state then
++    { space_resv =
+     (if Gradual_rt.is_exc_value state
+      then
+        Obj.magic Gradual_rt.propagate
+@@ -993,6 +1004,7 @@
+          state
+      else state.space_cow);
+     space_parent_pages = (Gradual_rt.check state).space_parent_pages }
++  else { state with space_next_va = value }
+ 
+ (** val space_fork :
+     Uint63.t -> Uint63.t -> Uint63.t -> Uint63.t -> 'a1 -> 'a1 space_state

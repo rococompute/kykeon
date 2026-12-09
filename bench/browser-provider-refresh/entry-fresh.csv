@@ -1,0 +1,73 @@
+round,task,case,ms,peak_mib
+0,headful,refreshed providers,1092.472584,0.0
+0,headful,shared dispatch,331.556125,0.0
+0,headful,Apple,341.578542,0.0
+0,headless,refreshed providers,1084.3,0.0
+0,headless,shared dispatch,352.8,0.0
+0,headless,Apple,334.681125,0.0
+1,headless,Apple,251.970292,0.0
+1,headless,refreshed providers,354.9,0.0
+1,headless,shared dispatch,358.7,0.0
+1,headful,Apple,329.549625,0.0
+1,headful,refreshed providers,338.606542,0.0
+1,headful,shared dispatch,328.771959,0.0
+2,headful,shared dispatch,322.63525,0.0
+2,headful,Apple,337.812875,0.0
+2,headful,refreshed providers,340.498625,0.0
+2,headless,shared dispatch,359.7,0.0
+2,headless,Apple,330.043584,0.0
+2,headless,refreshed providers,357.0,0.0
+3,headless,Apple,343.120625,0.0
+3,headless,shared dispatch,355.8,0.0
+3,headless,refreshed providers,356.1,0.0
+3,headful,Apple,331.919584,0.0
+3,headful,shared dispatch,338.177583,0.0
+3,headful,refreshed providers,340.865792,0.0
+4,headful,shared dispatch,330.60675,0.0
+4,headful,refreshed providers,310.199459,0.0
+4,headful,Apple,338.212083,0.0
+4,headless,shared dispatch,356.1,0.0
+4,headless,refreshed providers,355.3,0.0
+4,headless,Apple,248.35325,0.0
+5,headless,refreshed providers,357.6,0.0
+5,headless,Apple,341.57125,0.0
+5,headless,shared dispatch,349.9,0.0
+5,headful,refreshed providers,326.036916,0.0
+5,headful,Apple,328.139792,0.0
+5,headful,shared dispatch,508.024959,0.0
+6,headful,shared dispatch,331.156666,547.7360458374023
+6,headful,Apple,327.602541,989.7675933837891
+6,headful,refreshed providers,345.6465,557.9704208374023
+6,headless,shared dispatch,351.9,532.6421585083008
+6,headless,Apple,330.055417,961.2675476074219
+6,headless,refreshed providers,353.9,532.1421813964844
+7,headless,Apple,330.332917,961.4707183837891
+7,headless,refreshed providers,354.6,531.5640335083008
+7,headless,shared dispatch,359.9,532.7984313964844
+7,headful,Apple,329.543875,991.0020141601562
+7,headful,refreshed providers,328.36025,550.5797729492188
+7,headful,shared dispatch,331.078458,542.2828750610352
+8,headful,Apple,331.471458,991.5488433837891
+8,headful,shared dispatch,322.749417,538.9547500610352
+8,headful,refreshed providers,346.109333,554.8922729492188
+8,headless,Apple,342.491166,961.6269226074219
+8,headless,shared dispatch,353.8,530.9546585083008
+8,headless,refreshed providers,357.3,532.7827835083008
+9,headless,shared dispatch,357.4,530.7515335083008
+9,headless,refreshed providers,354.7,526.9702835083008
+9,headless,Apple,333.395208,961.6425933837891
+9,headful,shared dispatch,336.190875,551.6891708374023
+9,headful,refreshed providers,333.981959,554.0641479492188
+9,headful,Apple,341.855041,989.7207412719727
+10,headful,refreshed providers,388.94925,570.9079666137695
+10,headful,shared dispatch,340.214833,550.7516708374023
+10,headful,Apple,325.563958,989.4238433837891
+10,headless,refreshed providers,359.7,532.8140563964844
+10,headless,shared dispatch,366.4,532.1734313964844
+10,headless,Apple,252.347458,961.9863433837891
+11,headless,refreshed providers,371.6,533.3765335083008
+11,headless,Apple,353.289458,960.7831954956055
+11,headless,shared dispatch,352.7,531.7359085083008
+11,headful,refreshed providers,322.796625,543.5485000610352
+11,headful,Apple,332.143083,990.9082412719727
+11,headful,shared dispatch,443.097917,574.5329895019531

@@ -1,0 +1,7 @@
+task,platform,timing_runs,median_ms,footprint_runs,median_peak_mib
+headless,prepared,6,353.8,6,550.85
+headless,committed-kykeon,6,343.3,6,542.14
+headless,apple,6,319.85,6,961.44
+headful,prepared,6,434.29,6,607.06
+headful,committed-kykeon,6,334.67,6,601.42
+headful,apple,6,326.3,6,990.28

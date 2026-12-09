@@ -1,0 +1,37 @@
+--- a/lx/kernel_file_providers.ml
++++ b/lx/kernel_file_providers.ml
+@@ -1226,10 +1226,30 @@
+     -> seconds stat_value -> unit **)
+ 
+ let stat_for write mode inode size device time convert stat statx legacy address value =
+-  write (fun _ -> convert (time value))
+-    (if legacy
+-     then stat address (mode value) (inode value) (size value) (device value)
+-     else statx address (mode value) (inode value) (size value) (device value))
++  if legacy then begin
++    let device = device value in
++    let size = size value in
++    let inode = inode value in
++    let mode = mode value in
++    let at offset = Uint63.add address (Uint63.of_int offset) in
++    Guest.memset address 0 128;
++    Guest.set_u64 address 2049;
++    Guest.set_u64 (at 8) inode;
++    Guest.set_u32 (at 16) mode;
++    Guest.set_u32 (at 20) 1;
++    Guest.set_u32 (at 24) 1000;
++    Guest.set_u32 (at 28) 1000;
++    Guest.set_u64 (at 32) device;
++    Guest.set_u64 (at 48) size;
++    Guest.set_u32 (at 56) 4096;
++    Guest.set_u64 (at 64) (Kernel_abi.blocks size);
++    let timestamp = convert (time value) in
++    Guest.set_u64 (at 72) timestamp;
++    Guest.set_u64 (at 88) timestamp;
++    Guest.set_u64 (at 104) timestamp
++  end else
++    write (fun _ -> convert (time value))
++      (statx address (mode value) (inode value) (size value) (device value))
+ 
+ (** val read_cell :
+     ('a1 Soma_handles.reference -> 'a1) -> 'a1 Soma_handles.reference -> unit

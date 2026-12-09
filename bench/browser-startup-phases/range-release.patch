@@ -1,0 +1,58 @@
+--- a/allocator.soma
++++ b/allocator.soma
+@@ -50,10 +50,26 @@
+                  else a :: merge_from b rest
+   end.
+ Definition merge xs := match xs with [] => [] | a :: rest => merge_from a rest end.
++Fixpoint release_pending (pending fresh : range) (xs : list range) : list range :=
++  match xs with
++  | [] => merge_from pending [fresh]
++  | b :: rest =>
++    if le (ending b) (start fresh) then
++      if coalesces pending b then
++        release_pending (Range (start pending) (add (len pending) (len b)) (dirty pending)) fresh rest
++      else pending :: release_pending b fresh rest
++    else merge_from pending (fresh :: xs)
++  end.
++Definition release_range fresh xs :=
++  match xs with
++  | [] => [fresh]
++  | a :: rest => if le (ending a) (start fresh)
++                 then release_pending a fresh rest else merge_from fresh xs
++  end.
+ Definition release addr size xs :=
+   let size := round_up size in
+   if lt 0%uint63 size
+-  then merge (insert_range (Range (round_down addr) size true) xs) else xs.
++  then release_range (Range (round_down addr) size true) xs else xs.
+ 
+ (** A cut returns the remaining free ranges and the intersecting pieces.
+     Both accumulators have the same order as the original OCaml ref lists;
+@@ -131,5 +147,5 @@
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+ Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+-  Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
++  Invariants "release_range_exact; invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/allocator.exp
++++ b/allocator.exp
+@@ -173,3 +173,18 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Lemma release_pending_exact : forall xs pending fresh,
++  release_pending pending fresh xs = merge_from pending (insert_range fresh xs).
++Proof.
++  induction xs as [|b rest IH]; intros pending fresh; [reflexivity|].
++  cbn [release_pending insert_range]. destruct (le (ending b) (start fresh)); [|reflexivity].
++  cbn [merge_from]. destruct (coalesces pending b); [apply IH|].
++  f_equal. apply IH.
++Qed.
++Theorem release_range_exact : forall xs fresh,
++  release_range fresh xs = merge (insert_range fresh xs).
++Proof.
++  intros [|a rest] fresh; [reflexivity|].
++  cbn [release_range insert_range]. destruct (le (ending a) (start fresh)); [apply release_pending_exact|reflexivity].
++Qed.

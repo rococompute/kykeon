@@ -1,0 +1,9 @@
+{"case": "aliases", "same": true, "files": 4, "digest": "696c9091c26e172acad7da4335b58ccc779976b6da3214ed8dab640e84da2322"}
+{"case": "changed_content", "same": true, "files": 4, "digest": "d8fed4c1d281307b6ddcce0ccfc93793ae457c0b496456bdbf9fcda3278f3a4d"}
+{"case": "changed_mode", "same": true, "files": 4, "digest": "bbe95730b8a0be3674e7478e5331ea8f901497cfa707c84a5543454d17458a3c"}
+{"case": "rename", "same": true, "files": 4, "digest": "1e1ef907cb00e3420230df29de7dd313196236255d27d8437907e9a83686aba5"}
+{"case": "empty_file", "same": true, "files": 5, "digest": "3130e2ac66d15529a7efec6a3ec178d04523e2281491125258cde4aef6b95831"}
+{"case": "external_edit", "same": true, "files": 5, "digest": "a32ad90f3c44b4e829f4cabd0e3024e4b03cb859e79425dcddd1f8b292c11396"}
+{"case": "dangling", "portable_error": true, "native_fallback": true}
+{"case": "directory_cycle", "portable_error": true, "native_fallback": true}
+{"case": "non_ascii", "portable_hash": true, "native_fallback": true}

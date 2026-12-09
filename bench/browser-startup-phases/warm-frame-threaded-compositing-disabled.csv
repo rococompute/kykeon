@@ -1,0 +1,16 @@
+platform,launch,verifier_result,launch_end_observed
+kykeon,1,miss,1
+kykeon,2,miss,1
+kykeon,3,miss,1
+kykeon,4,miss,1
+kykeon,5,miss,1
+kykeon,6,miss,1
+kykeon,7,miss,0
+apple,1,miss,1
+apple,2,miss,1
+apple,3,miss,1
+apple,4,miss,1
+apple,5,miss,1
+apple,6,miss,1
+apple,7,miss,1
+apple,8,miss,1

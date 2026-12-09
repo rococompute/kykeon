@@ -1,0 +1,33 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1288,12 +1288,18 @@
+ 
+ (** val deadline : instant Soma_effect.t **)
+ 
+-let deadline =
+-  fun () -> let now = (Obj.magic clock) (Obj.magic ()) in
++let deadline_after interval () = let now = (Obj.magic clock) (Obj.magic ()) in
+     let widen = (Obj.magic ticks) (Obj.magic ()) in
+     let plus = (Obj.magic after) (Obj.magic ()) in
+     (Obj.magic plus (Obj.magic now ())
+-      (Obj.magic widen (Uint63.of_int (250000))))
++      (Obj.magic widen interval))
++
++let deadline () = deadline_after (Uint63.of_int 250000) ()
++
++let resumed_deadline thread =
++  let t : Kernel_proc_layout.Layout.thread = Obj.magic thread in
++  let ns = if eq t.tid t.proc.process_state.proc_pid then 1500000 else 250000 in
++  deadline_after (Uint63.of_int ns) ()
+ 
+ (** val browser_step :
+     ('a1, 'a2) effects -> instant Soma_handles.reference -> (('a1, 'a2)
+@@ -1320,7 +1326,7 @@
+              else resume remaining) ())
+     else resume remaining
+   | Runtime_start (config, thread) ->
+-    let native_before = Obj.magic deadline in fun () -> let next = native_before () in let _ = 
++    let native_before = Obj.magic (fun () -> resumed_deadline thread) in fun () -> let next = native_before () in let _ = 
+       ((Soma_effect.write_reference ((Obj.magic expires), next)) ()) in
+       ((continue (start config thread)) ())
+   | _ -> execute_step e self current

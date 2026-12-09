@@ -1,0 +1,161 @@
+configuration,round,launch,relative_path
+control,0,9,.
+control,0,9,BrowserMetrics
+control,0,9,BrowserMetrics/BrowserMetrics-6B14D4ED-2C7.pma
+control,0,9,GPUPersistentCache
+control,0,9,GPUPersistentCache/GPUCache
+control,0,9,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3
+control,0,9,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db
+control,0,9,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db-wal
+control,0,9,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.journal
+control,0,9,Last Version
+control,0,9,Local State
+control,0,9,NativeMessagingHosts
+control,0,9,SingletonCookie
+control,0,9,SingletonLock
+control,0,9,SingletonSocket
+control,0,9,Variations
+control,0,9,component_crx_cache
+control,0,9,component_crx_cache/metadata.json
+control,0,10,.
+control,0,10,BrowserMetrics
+control,0,10,BrowserMetrics/BrowserMetrics-6B14D4FC-2FC.pma
+control,0,10,GPUPersistentCache
+control,0,10,GPUPersistentCache/GPUCache
+control,0,10,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3
+control,0,10,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db
+control,0,10,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db-wal
+control,0,10,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.journal
+control,0,10,Last Version
+control,0,10,Local State
+control,0,10,NativeMessagingHosts
+control,0,10,SingletonCookie
+control,0,10,SingletonLock
+control,0,10,SingletonSocket
+control,0,10,Variations
+control,0,10,component_crx_cache
+control,0,10,component_crx_cache/metadata.json
+control,0,11,.
+control,0,11,ActorSafetyLists
+control,0,11,AmountExtractionHeuristicRegexes
+control,0,11,BrowserMetrics
+control,0,11,BrowserMetrics/BrowserMetrics-6B14D50B-331.pma
+control,0,11,CaptchaProviders
+control,0,11,CertificateRevocation
+control,0,11,Crowd Deny
+control,0,11,Default
+control,0,11,Default/Affiliation Database
+control,0,11,Default/Affiliation Database-journal
+control,0,11,Default/Cache
+control,0,11,Default/Cache/Cache_Data
+control,0,11,Default/Cache/No_Vary_Search
+control,0,11,Default/ClientCertificates
+control,0,11,Default/ClientCertificates/LOCK
+control,0,11,Default/ClientCertificates/LOG
+control,0,11,Default/Code Cache
+control,0,11,Default/Code Cache/js
+control,0,11,Default/Code Cache/js/index
+control,0,11,Default/Code Cache/js/index-dir
+control,0,11,Default/Code Cache/js/index-dir/the-real-index
+control,0,11,Default/Code Cache/wasm
+control,0,11,Default/Code Cache/wasm/index
+control,0,11,Default/Code Cache/wasm/index-dir
+control,0,11,Default/Code Cache/wasm/index-dir/the-real-index
+control,0,11,Default/Extension Rules
+control,0,11,Default/Extension Rules/000003.log
+control,0,11,Default/Extension Rules/CURRENT
+control,0,11,Default/Extension Rules/LOCK
+control,0,11,Default/Extension Rules/LOG
+control,0,11,Default/Extension Rules/MANIFEST-000001
+control,0,11,Default/Extension Scripts
+control,0,11,Default/Extension Scripts/000003.log
+control,0,11,Default/Extension Scripts/CURRENT
+control,0,11,Default/Extension Scripts/LOCK
+control,0,11,Default/Extension Scripts/LOG
+control,0,11,Default/Extension Scripts/MANIFEST-000001
+control,0,11,Default/Favicons
+control,0,11,Default/Favicons-journal
+control,0,11,Default/History
+control,0,11,Default/History-journal
+control,0,11,Default/LOCK
+control,0,11,Default/LOG
+control,0,11,Default/PersistentOriginTrials
+control,0,11,Default/PersistentOriginTrials/LOCK
+control,0,11,Default/PersistentOriginTrials/LOG
+control,0,11,Default/README
+control,0,11,Default/Segmentation Platform
+control,0,11,Default/Segmentation Platform/SegmentInfoDB
+control,0,11,Default/Segmentation Platform/SegmentInfoDB/LOCK
+control,0,11,Default/Segmentation Platform/SegmentInfoDB/LOG
+control,0,11,Default/Segmentation Platform/SignalDB
+control,0,11,Default/Segmentation Platform/SignalDB/LOCK
+control,0,11,Default/Segmentation Platform/SignalDB/LOG
+control,0,11,Default/Segmentation Platform/SignalStorageConfigDB
+control,0,11,Default/Segmentation Platform/SignalStorageConfigDB/LOCK
+control,0,11,Default/Segmentation Platform/SignalStorageConfigDB/LOG
+control,0,11,Default/ServerCertificate
+control,0,11,Default/ServerCertificate-journal
+control,0,11,Default/Sessions
+control,0,11,Default/Shared Dictionary
+control,0,11,Default/Site Characteristics Database
+control,0,11,Default/Site Characteristics Database/000003.log
+control,0,11,Default/Site Characteristics Database/CURRENT
+control,0,11,Default/Site Characteristics Database/LOCK
+control,0,11,Default/Site Characteristics Database/LOG
+control,0,11,Default/Site Characteristics Database/MANIFEST-000001
+control,0,11,Default/Sync Data
+control,0,11,Default/Sync Data/LevelDB
+control,0,11,Default/Sync Data/LevelDB/CURRENT
+control,0,11,Default/Sync Data/LevelDB/LOCK
+control,0,11,Default/Sync Data/LevelDB/LOG
+control,0,11,Default/Sync Data/LevelDB/MANIFEST-000001
+control,0,11,Default/chrome_cart_db
+control,0,11,Default/chrome_cart_db/LOCK
+control,0,11,Default/chrome_cart_db/LOG
+control,0,11,Default/commerce_subscription_db
+control,0,11,Default/commerce_subscription_db/LOCK
+control,0,11,Default/commerce_subscription_db/LOG
+control,0,11,Default/declarative_performance_observer.db
+control,0,11,Default/declarative_performance_observer.db-journal
+control,0,11,Default/discount_infos_db
+control,0,11,Default/discount_infos_db/LOCK
+control,0,11,Default/discount_infos_db/LOG
+control,0,11,Default/discounts_db
+control,0,11,Default/discounts_db/LOCK
+control,0,11,Default/discounts_db/LOG
+control,0,11,Default/parcel_tracking_db
+control,0,11,Default/parcel_tracking_db/LOCK
+control,0,11,Default/parcel_tracking_db/LOG
+control,0,11,GPUPersistentCache
+control,0,11,GPUPersistentCache/GPUCache
+control,0,11,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3
+control,0,11,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db
+control,0,11,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.db-wal
+control,0,11,GPUPersistentCache/GPUCache/DOZVSIMZACCOVWO46PWMD5Q2373E2IP3/cache.journal
+control,0,11,Last Version
+control,0,11,Local State
+control,0,11,MEIPreload
+control,0,11,NativeMessagingHosts
+control,0,11,OnDeviceHeadSuggestModel
+control,0,11,OptimizationHints
+control,0,11,OriginTrials
+control,0,11,PKIMetadata
+control,0,11,PrivacySandboxAttestationsPreloaded
+control,0,11,SSLErrorAssistant
+control,0,11,SafetyTips
+control,0,11,SingletonCookie
+control,0,11,SingletonLock
+control,0,11,SingletonSocket
+control,0,11,Subresource Filter
+control,0,11,Subresource Filter/Unindexed Rules
+control,0,11,TrustTokenKeyCommitments
+control,0,11,Variations
+control,0,11,WasmTtsEngine
+control,0,11,WidevineCdm
+control,0,11,ZxcvbnData
+control,0,11,component_crx_cache
+control,0,11,component_crx_cache/metadata.json
+control,0,11,hyphen-data
+control,0,11,segmentation_platform
+control,0,11,segmentation_platform/ukm_db
+control,0,11,segmentation_platform/ukm_db-wal

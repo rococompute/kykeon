@@ -1,0 +1,17 @@
+--- a/soma/kernel_events.soma
++++ b/soma/kernel_events.soma
+@@ -275,12 +275,9 @@
+ Arguments sleep{P O H E C M} _ _.
+ End NativeBindings.
+ Definition native_invoke {Owner A B:Type}(current:Owner)(primitive:unit->A)
+- (next:A->Native.program B):=Native.Invoke
+- (fun _=>let value:=primitive tt in Native.opaque(current,value))
+- (fun reply=>let '(_,value):=reply in next value).
++ (next:A->Native.program B):=Native.Borrowed_scope current (Native.tail_invoke primitive) next.
+ Definition native_borrow {Owner A B:Type}(current:Owner)(body:Native.program A)
+- (next:A->Native.program B):=Native.Bind body(fun value=>
+- Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in next value)).
++ (next:A->Native.program B):=Native.Borrowed_scope current body next.
+ Definition native_apply {A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+  Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
+ Section NativeExecution.

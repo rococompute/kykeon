@@ -1,0 +1,14 @@
+[
+ "mkdir -p bench/src && printf 'alpha\\nbeta\\ngamma\\n' > bench/src/a.txt && cat bench/src/a.txt",
+ "ls bench/src",
+ "for i in 1 2 3 4 5 6 7 8 9 10; do printf 'line %s\\n' $i > bench/src/f$i.txt; done; ls bench/src | wc -l",
+ "cat bench/src/f*.txt | wc -l",
+ "grep -n beta bench/src/a.txt",
+ "head -n 1 bench/src/a.txt; tail -n 1 bench/src/a.txt",
+ "cp bench/src/a.txt bench/b.txt && cat bench/b.txt",
+ "printf 'delta\\n' >> bench/b.txt && wc -l bench/b.txt",
+ "mv bench/b.txt bench/c.txt && ls bench",
+ "cat bench/c.txt bench/src/a.txt | grep -c a",
+ "jj --version",
+ "rm bench/c.txt && echo BENCH-OK"
+]

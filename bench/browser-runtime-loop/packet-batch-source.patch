@@ -1,0 +1,91 @@
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -72,6 +72,51 @@
+     _ <- (if lt 0 count then Native.tail_invoke (fun _ => put addr data (add offset pos) count)
+           else Native.Return tt) ;;
+     copy_out put data offset size (add pos count) rest end.
++Definition eligible nr flags := eq nr 212 && eq (PrimInt63.land flags (PrimInt63.lxor 0x40000040 0x7fffffffffffffff)) 0.
++Definition page_room address capacity := minimum capacity (sub 4096 (PrimInt63.land address 4095)).
++Definition plain (rights : list obj) := match rights with [] => true | _ => false end.
++Definition receive_batch (notify : unit -> unit) ep rx nr msg flags (ranges : list (word * word)) := 
++ match ranges with
++ | [(address,capacity)] =>
++ if negb (eligible nr flags) then Native.Return None else
++ stream <- get stream_of ep ;; if negb stream then Native.Return None else
++ ch <- get receiver ep ;; pass <- get passcred_of ch ;; if pass then Native.Return None else
++ q <- get messages ch ;; count <- get queue_size tt ;; if negb (lt 1 (count q)) then Native.Return None else
++ peek <- get front tt ;; first <- Native.Invoke (fun _ => peek q) Native.Return ;;
++ match first with None => Native.Return None | Some head =>
++ rights <- get descriptors head ;; if negb (plain rights) then Native.Return None else
++ text <- get contents head ;; offset <- get skipped head ;; length <- get string_size tt ;;
++ let available := sub (length text) offset in let limit := page_room address capacity in
++ if negb (lt 0 available && lt available limit) then Native.Return None else
++ identify <- get global_id tt ;; first_pid <- get sender head ;; let id := identify first_pid in
++ start <- get sequence tt ;; next <- get next_item tt ;; put <- get poke tt ;; bytes <- get as_bytes tt ;;
++ result <- Native.Loop (fun state => let '(seq,packets,copied) := state in
++   if eq packets 16 || eq copied limit then Native.Return (Native.Finish (packets,copied,0)) else
++   match next seq with None => Native.Return (Native.Finish (packets,copied,0)) | Some (pkt,rest) =>
++   attached <- get descriptors pkt ;; pid <- get sender pkt ;;
++   if negb (plain attached && eq (identify pid) id) then Native.Return (Native.Finish (packets,copied,0)) else
++   data <- get contents pkt ;; skip <- get skipped pkt ;; let n := sub (length data) skip in
++   if negb (lt 0 n) then Native.Return (Native.Finish (packets,copied,0)) else
++   let chunk := minimum n (sub limit copied) in
++   _ <- Native.Invoke (fun _ => put (add address copied) (bytes data) skip chunk) Native.Return ;;
++   let total := add copied chunk in
++   if lt chunk n then Native.Return (Native.Finish (packets,total,chunk))
++   else Native.Return (Native.Continue (rest,add packets 1,total)) end) (start q,0,0) ;;
++ let '(packets,copied,partial) := result in
++ finish <- get finish_message tt ;; _ <- Native.Invoke (fun _ => finish msg) Native.Return ;;
++ remove <- get pop tt ;; _ <- Native.Loop (fun left =>
++   if eq left 0 then Native.Return (Native.Finish tt) else
++   _ <- Native.Invoke (fun _ => remove q) Native.Return ;; Native.Return (Native.Continue (sub left 1))) packets ;;
++ _ <- (if lt 0 partial then
++   pkt <- Native.Invoke (fun _ => peek q) Native.Return ;;
++   match pkt with Some p => old <- get skipped p ;; get skip (p,add old partial) | None => Native.Return tt end
++   else Native.Return tt) ;;
++ used <- get queued_bytes ch ;; _ <- get set_bytes (ch,sub used copied) ;;
++ buf <- get buffer_of rx ;; trim <- get truncate tt ;; _ <- Native.Invoke (fun _ => trim buf (count q)) Native.Return ;;
++ g <- get generation rx ;; _ <- get publish_generation (rx,add g 1) ;;
++ _ <- Native.Invoke notify Native.Return ;; Native.Return (Some copied) end
++ | _ => Native.Return None end.
++
+ Definition try_receive (close : obj -> unit) notify (pid_for : pid -> word) ids install ep rx nr msg flags ctrl capacity ranges : Native.program (option word) :=
+   ch <- get receiver ep ;; q <- get messages ch ;; peek <- get front tt ;; found <-! peek q ;;
+   match found with None => n <- get writers rx ;; if eq n 0 then
+@@ -135,7 +180,10 @@
+       await_ready wait file flags (fun _ => ch <- get transmitter ep ;; try_send watched lookup hold notify ch tx pkt size)
+   else control <- (if eq nr 212 then capacity <-! word_at (add msg 40) ;; addr <-! word_at (add msg 32) ;;
+          Native.Return (addr,capacity) else Native.Return (0,0)) ;;
+-    await_ready wait file flags (fun _ => try_receive close notify pid_for ids install ep rx nr msg flags (fst control) (snd control) ranges)).
++    await_ready wait file flags (fun _ =>
++      batch <- receive_batch notify ep rx nr msg flags ranges ;;
++      match batch with Some _ => Native.Return batch | None =>
++        try_receive close notify pid_for ids install ep rx nr msg flags (fst control) (snd control) ranges end)).
+ Definition cached_endpoint recent (lookup : obj -> option endpoint) fd file :=
+   let index := PrimInt63.land fd 127 in slot <- Native.Vector_get recent index ;;
+   cached <- (match slot with None => Native.Return None | Some cell =>
+@@ -177,5 +225,5 @@
+   else fallback tt).
+ Definition main := (sweep,io,handle).
+ OCaml Native Public Modules main With [Module "Layout" := browser_packet_native.endpoint].
+-Verification Properties "empty_message_has_no_rights" Invariants "descriptor_is_tracked"
++Verification Properties "empty_message_has_no_rights; peek_stays_ordinary" Invariants "descriptor_is_tracked; rights_stop_batch"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_packet.exp
++++ b/soma/browser_packet.exp
+@@ -2,3 +2,5 @@
+ Proof. reflexivity. Qed.
+ Theorem descriptor_is_tracked : forall (o : obj) rest, has_rights (o::rest) = true.
+ Proof. reflexivity. Qed.
++Theorem peek_stays_ordinary : eligible 212 2 = false. Proof. reflexivity. Qed.
++Theorem rights_stop_batch : forall o rest, plain (o::rest) = false. Proof. reflexivity. Qed.
+--- a/soma/browser_packet_native.definition
++++ b/soma/browser_packet_native.definition
+@@ -80,3 +80,7 @@
+ OCaml Native External Value put_string : word -> string -> unit := "Guest.poke".
+ OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+ OCaml Native External Value require_fd : option fd -> fd := "Option.get".
++OCaml Native External Type cursor (A : Type) := "Seq.t".
++OCaml Native External Value sequence : queue packet -> cursor packet := "Queue.to_seq".
++OCaml Native External Value next_item : cursor packet -> option (packet * cursor packet) := "Seq.uncons".
++OCaml Native External Value global_id : pid -> PrimInt63.int := "Browser_identity.global_pid".

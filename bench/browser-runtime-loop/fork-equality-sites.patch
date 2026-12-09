@@ -1,0 +1,117 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,27 @@
+     return Val_unit;
+ }
+ 
++
++#include <stdio.h>
++static uint64_t split_ticks(void) {
++    uint64_t ticks;
++    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(ticks) :: "memory");
++    return ticks;
++}
++static uint64_t split_kernel[660], split_count[660], split_user, split_previous;
++static unsigned split_event, split_phase;
++static int split_report;
++static uint64_t equality[3][66];
++static void emit_split(void) {
++    unsigned long hz;
++    __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
++    printf("EXECLEVEL %u %lu %lu\n", split_phase, hz, (unsigned long)split_user);
++    for(unsigned i=0;i<660;i++) if(split_count[i])
++        printf("AFTERTRAP %u %u %lu %lu\n",split_phase,i,(unsigned long)split_count[i],(unsigned long)split_kernel[i]);
++    for(unsigned site=0;site<3;site++) for(unsigned bucket=0;bucket<66;bucket++)
++      if(equality[site][bucket]) printf("EQUALITY %u %u %u %lu\n",split_phase,site,bucket,equality[site][bucket]);
++    fflush(stdout);
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +606,31 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t start = split_ticks();
++        if (split_phase) split_kernel[split_event] += start - split_previous;
+         lx_enter_asm(context);
++        uint64_t end = split_ticks();
++        unsigned ec = (context->esr >> 26) & 63;
++        unsigned event = ec == 0x15 ? (context->x[8] < 512 ? context->x[8] : 576) : 512 + ec;
++        if (ec == 0x15 && event == 220) event = (context->x[0] & 0x10000) ? 578 : (context->x[0] & 0x100) ? 579 : 577;
++        if (ec == 0x15 && event == 222) {
++            uint64_t length=context->x[1], prot=context->x[2], flags=context->x[3];
++            unsigned size=length<=4096 ? 0 : length<=65536 ? 1 : length<=1048576 ? 2 : 3;
++            event=580+size+4*((flags&0x20)!=0)+8*((flags&0x10)!=0)+16*(prot==0)+32*((flags&1)!=0);
++        }
++        if (split_phase) {
++            split_user += end - start;
++            split_previous = end;
++            split_event = event;
++            split_count[event]++;
++        }
++        if (ec == 0x15 && context->x[8] == 172 && context->x[0] == 0x451fcab) {
++            if (context->x[2] == 1) {
++                memset(equality,0,sizeof equality);memset(split_kernel,0,sizeof(split_kernel)); memset(split_count,0,sizeof(split_count));
++                split_phase=context->x[1]; split_previous=end; split_event=event; split_user=0;
++                split_count[event]++;
++            } else if (split_phase) split_report=1;
++        }
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -593,6 +638,7 @@
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
+     ttbr0_switch(lx_default_ttbr);
++    if (split_report) { emit_split(); split_report=0; split_phase=0; }
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
+     return Val_unit;
+@@ -1052,15 +1098,15 @@
+ 
+ /* Both inputs are aligned to a 64-bit word. Compare a cache line at a time so equal pages
+  * do not pay a branch for every byte in the freestanding libc memcmp. */
+-static int snap_equal(const uint64_t *a, const uint64_t *b)
++static int snap_equal(unsigned site, const uint64_t *a, const uint64_t *b)
+ {
+     for (size_t i = 0; i < 512; i += 8) {
+         uint64_t different = 0;
+         for (size_t j = 0; j < 8; ++j)
+             different |= a[i + j] ^ b[i + j];
+-        if (different) return 0;
+-    }
+-    return 1;
++        if (different) { if (split_phase && split_event==577) equality[site][i/8]++; return 0; }
++    }
++    if (split_phase && split_event==577) equality[site][a==b ? 65 : 64]++; return 1;
+ }
+ 
+ static uint64_t snap_hash(const uint64_t *data);
+@@ -1144,7 +1190,7 @@
+         head = &snap_full_table[hash % SNAP_BUCKETS];
+     }
+     for (struct snap_page *p = *head; p; p = p->next) {
+-        if (p->hash == hash && snap_equal((const uint64_t *)snap_address(p), data))
++        if (p->hash == hash && snap_equal(0, (const uint64_t *)snap_address(p), data))
+             return p;
+         ++probes;
+     }
+@@ -1707,7 +1753,7 @@
+             const uint8_t *view = archive_bytes(disk_handle, file_offset, 4096);
+             const uint64_t *bytes = view ? (const uint64_t *)view :
+                 (has_archive_extents() ? disk_page_bytes(file_offset) : NULL);
+-            if (bytes && snap_equal(bytes, (const uint64_t *)phys)) {
++            if (bytes && snap_equal(1, bytes, (const uint64_t *)phys)) {
+                 uint64_t attrs = (*src & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+                 /* Preserve permissions. An unaligned file page goes through
+                  * the existing pager when the child first accesses it. */
+@@ -1847,7 +1893,7 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+             (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            !snap_equal(2, (const uint64_t *)bytes, (const uint64_t *)va)) break;
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+         record[i] = ((offset + i * 4096) << 1) | 1;

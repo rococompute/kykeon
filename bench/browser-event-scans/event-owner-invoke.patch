@@ -1,0 +1,19 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -1627,9 +1627,13 @@
+ (** val native_invoke :
+     'a1 -> (unit -> 'a2) -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)
+ 
+-let native_invoke current primitive next =
+-  Soma_effect.invoke ((Obj.magic primitive), (fun value -> Soma_effect.invoke
+-    ((fun _ -> opaque (Obj.magic current)), (fun _ -> Obj.magic next value))))
++let[@inline never] run_event_primitive current primitive next =
++  let value = primitive () in
++  ignore (Sys.opaque_identity current);
++  next value ()
++
++let native_invoke current primitive next () =
++  run_event_primitive current primitive next
+ 
+ (** val native_borrow :
+     'a1 -> 'a2 Soma_effect.t -> ('a2 -> 'a3 Soma_effect.t) -> 'a3

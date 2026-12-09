@@ -1,0 +1,3 @@
+{"mode": "ordinary", "guests": 3, "host_page": 16384, "file_offset": 32768, "segment_filesz": 163840, "segment_memsz": 163840, "image_sha256": "80ca1b486140cb48095f9c7a2b7e023fed5ba637b0af5b188f1ca9cbda1dc1f2"}
+{"mode": "whole", "guests": 3, "host_page": 16384, "file_offset": 32768, "segment_filesz": 163840, "segment_memsz": 163840, "image_sha256": "80ca1b486140cb48095f9c7a2b7e023fed5ba637b0af5b188f1ca9cbda1dc1f2"}
+{"mode": "whole_map", "guests": 3, "host_page": 16384, "file_offset": 32768, "segment_filesz": 163840, "segment_memsz": 163840, "image_sha256": "80ca1b486140cb48095f9c7a2b7e023fed5ba637b0af5b188f1ca9cbda1dc1f2"}

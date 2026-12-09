@@ -1,0 +1,37 @@
+--- a/unikernel/lx/lx_stubs.c
++++ b/unikernel/lx/lx_stubs.c
+@@ -700,6 +700,25 @@
+ }
+ #endif
+ 
++static const unsigned char empty_copy_chunk[4096];
++
++static void copy_to_guest(unsigned char *dest, const unsigned char *src, size_t len)
++{
++    const size_t chunk = sizeof(empty_copy_chunk);
++    size_t begin = 0;
++    for (size_t pos = 0; len - pos >= chunk; pos += chunk) {
++        if (src[pos] || src[pos + chunk - 1] ||
++            memcmp(src + pos, empty_copy_chunk, chunk) ||
++            memcmp(dest + pos, empty_copy_chunk, chunk))
++            continue;
++        if (pos > begin)
++            memcpy(dest + begin, src + begin, pos - begin);
++        begin = pos + chunk;
++    }
++    if (begin < len)
++        memcpy(dest + begin, src + begin, len - begin);
++}
++
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+@@ -711,7 +730,7 @@
+     done = stream_root_pages(dest, src, count);
+ #endif
+     if (done < count)
+-        memcpy(dest + done, src + done, count - done);
++        copy_to_guest(dest + done, src + done, count - done);
+     return Val_unit;
+ }
+ 

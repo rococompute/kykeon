@@ -1,0 +1,13 @@
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -69,8 +69,8 @@
+   let dispatch := data (namespaces (fun t n => call (thread_fn inner t) n)) in
+   run <- Native.New_callback2 (fun _ => syscall dispatch) ;;
+   config <- get gc_config tt ;; previous <- Native.Invoke config Native.Return ;; bits <- get word_bits tt ;;
+-  updated <- get nursery (previous,PrimInt63.div 16777216 (PrimInt63.div bits 8)) ;;
+-  configured <- get overhead (updated,300) ;; apply <- get set_gc tt ;; _ <-! apply configured ;; Native.Return run).
++  updated <- get nursery (previous,PrimInt63.div 4194304 (PrimInt63.div bits 8)) ;;
++  configured <- get overhead (updated,60) ;; apply <- get set_gc tt ;; _ <-! apply configured ;; Native.Return run).
+ Definition main := driver.
+ OCaml Native Assembly driver As "syscall".
+ Verification Properties "memfd_accepts_cloexec" Invariants "memfd_rejects_unsupported_flags"

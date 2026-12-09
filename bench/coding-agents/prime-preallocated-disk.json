@@ -1,0 +1,1 @@
+{"agent": "prime", "sha256": "d332354949cc7dfdba4533537cde429751c90593872266e767a0ade6b8018312", "bytes": 534552064, "baseline_extents": 1332, "requested_preallocation": 534552064, "before_punch_extents": 3567, "after_punch_extents": 4729, "seconds": 0.528144208015874, "allocated_before": 534552576, "allocated_after": 509386752}

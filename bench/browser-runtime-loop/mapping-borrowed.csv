@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,286.55,286.31,3.197,776.3
+0,borrowed-scope,288.26,288.02,3.182,766.81
+0,apple,206.86,202.37,1.771,781.35
+1,control,291.1,290.9,3.194,772.08
+1,borrowed-scope,289.9,289.67,3.191,769.72
+1,apple,207.45,203.27,1.769,782.08

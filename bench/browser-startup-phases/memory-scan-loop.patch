@@ -1,0 +1,27 @@
+--- a/bench/browser-page-lookup/memory-direct-step.ml
++++ b/bench/browser-page-lookup/memory-direct-step.ml
+@@ -13,7 +13,7 @@
+     | Memory_copy (dest, source, length, next) -> ops.raw_memmove dest source length; run next
+     | Memory_allocate (alignment, length, next) -> run (next (ops.allocate alignment length))
+     | Memory_scan (owner, space, page, stop, next) ->
+-      run (scan_step owner space page stop next)
++      scan owner space page stop next
+     | Memory_publish (owner, space, page, frame, result) ->
+       if ops.space_map space page frame then begin
+         ops.store_page owner page frame;
+@@ -33,6 +33,15 @@
+       match perform_step ops other () with
+       | Soma_effect.Continue next -> run next
+       | Soma_effect.Finish value -> value
++  and scan owner space page stop next =
++    if lt page stop then
++      let found = ops.lookup owner page in
++      let following = add0 page memory_page in
++      match found with
++      | None -> scan owner space following stop next
++      | Some frame ->
++        run (drop_frame owner space page frame (Memory_scan (owner, space, following, stop, next)))
++    else run next
+   in
+   if Gradual_rt.is_exc_value ops then
+     ((Soma_effect.loop ((Obj.magic perform_step ops), (Obj.magic plan))) ())

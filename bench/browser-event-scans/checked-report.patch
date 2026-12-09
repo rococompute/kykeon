@@ -1,0 +1,71 @@
+--- a/kernel_ready.soma
++++ b/kernel_ready.soma
+@@ -196,8 +196,7 @@
+   Native.Export (perform_then (poll_start object (fun value => Done value))
+     (fun result => let '((can_read,can_write),hangup) := result in
+       Native.Return (Native.Triple can_read can_write hangup))).
+-Definition mask_for object mask :=
+-  Native.Export (
++Definition sample_mask object mask :=
+     Native.Invoke (fun _ => kind_of ops object) (fun kind =>
+       let apply := fun result => let '((r,w),h) := result in
+         Native.Return (kernel_policy.ready_mask r w h mask) in
+@@ -214,15 +213,35 @@
+           Native.Invoke (fun _ => pipe_size ops rx) (fun rx_size =>
+             finish (Poll_socketpair rx_size writers tx_size))))
+       | other => perform_then (poll_kind other (fun result => Done result)) apply
+-      end)).
+-Definition gen_of object :=
+-  perform (generation_start object (fun value => Done value)).
++      end).
++Definition mask_for object mask := Native.Export (sample_mask object mask).
++
++Definition sample_generation object :=
++  Native.Invoke (fun _ => kind_of ops object) (fun kind =>
++    match kind with
++    | Event _ generation => Native.Invoke generation Native.Return
++    | Reader pipe | Pair pipe _ => Native.Invoke (fun _ => pipe_generation ops pipe) Native.Return
++    | Socket socket => Native.Invoke (fun _ => socket_generation ops socket) Native.Return
++    | Terminal terminal => Native.Invoke (fun _ => terminal_generation ops terminal) Native.Return
++    | _ => Native.Return zero
++    end).
++Definition gen_of object := Native.Export (sample_generation object).
++
+ Definition epi_events entry :=
+-  perform (report_start entry (fun value => Done value)).
++  Native.Export (
++    Native.Invoke (fun _ => entry_mask ops entry) (fun first_mask =>
++    Native.Invoke (fun _ => entry_object ops entry) (fun first_object =>
++    Native.Bind (sample_mask first_object first_mask) (fun current =>
++    Native.Invoke (fun _ => entry_lastgen ops entry) (fun previous_generation =>
++    Native.Invoke (fun _ => entry_object ops entry) (fun object =>
++    Native.Bind (sample_generation object) (fun generation =>
++    Native.Invoke (fun _ => entry_last ops entry) (fun previous =>
++    Native.Invoke (fun _ => entry_mask ops entry) (fun mask =>
++    Native.Return (kernel_policy.epoll_events mask current previous generation previous_generation)))))))))).
+ End Execution.
+ 
+ Definition main := (policy_entries, @perform, @poll_obj, @mask_for, @gen_of, @epi_events).
+ 
+-Verification Properties "direct_event_mask_reads_live_count; direct_pair_mask_reads_live_queues; always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
++Verification Properties "direct_report_reads_mask_first; direct_generation_reads_kind; direct_event_mask_reads_live_count; direct_pair_mask_reads_live_queues; always_uses_existing_poll_policy; completed_action_yields_the_same_value; epoll_fold_short_circuits_only_callback_body; fold_boundary_carries_original_owner_and_callback; generation_rereads_kind; pipe_reader_reads_writers_before_size; poll_observes_kind_first; ready_uses_existing_mask_policy; report_reads_initial_mask_before_object; report_rereads_mask_after_generation; socketpair_reads_tx_before_rx_writers_and_size; timer_captures_ticks_then_deadline; writer_generation_is_zero"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/kernel_ready.exp
++++ b/kernel_ready.exp
+@@ -67,3 +67,15 @@
+         let '((r,w),h) := kernel_policy.poll_state (Poll_socketpair queued_rx writers queued_tx) in
+         Native.Return (kernel_policy.ready_mask r w h mask)))).
+ Proof. intros. eexists. split; reflexivity. Qed.
++
++Theorem direct_report_reads_mask_first : forall O T P H S E
++  (ops : @operations O T P H S E) entry,
++  exists next, epi_events ops entry =
++    Native.Export (Native.Invoke (fun _ => entry_mask ops entry) next).
++Proof. intros. eexists. reflexivity. Qed.
++
++Theorem direct_generation_reads_kind : forall O T P H S E
++  (ops : @operations O T P H S E) object,
++  exists next, gen_of ops object =
++    Native.Export (Native.Invoke (fun _ => kind_of ops object) next).
++Proof. intros. eexists. reflexivity. Qed.

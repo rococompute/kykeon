@@ -1,0 +1,5 @@
+Theorem event_mask_uses_counter : forall count mask, from_source (Poll_event count) mask = ready_mask (lt zero count) true false mask.
+Proof. reflexivity. Qed.
+Theorem pair_mask_uses_queues : forall rx writers tx mask, from_source (Poll_socketpair rx writers tx) mask =
+ ready_mask (orb (lt zero rx) (eq writers zero)) (lt tx pipe_capacity) (eq writers zero) mask.
+Proof. reflexivity. Qed.

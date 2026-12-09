@@ -1,0 +1,22 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native ready_fast_native kernel_policy.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q)) (at level 100,p at next level,right associativity).
+Definition from_source source mask := let '((r,w),h) := poll_state source in ready_mask r w h mask.
+Definition build := Native.Export (
+ kind <- Native.Call_callback object_kind tt ;;
+ select <- Native.Call_callback (dispatch word) tt ;;
+ buffer <- Native.Call_callback pipe_buffer tt ;;
+ writers <- Native.Call_callback pipe_writers tt ;;
+ size <- Native.Call_callback length tt ;;
+ Native.Return (fun (fallback : obj -> word -> word) object mask =>
+   let other := fun _ : unit => fallback object mask in
+   select other other other other other
+      (fun rx tx => from_source (Poll_socketpair (size (buffer rx)) (writers rx) (size (buffer tx))) mask)
+      (fun count => from_source (Poll_event count) mask)
+      other other other other other other (kind object))).
+Definition main := build.
+OCaml Native Assembly build As "fast_mask".
+Verification Properties "event_mask_uses_counter" Invariants "pair_mask_uses_queues"
+ Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".

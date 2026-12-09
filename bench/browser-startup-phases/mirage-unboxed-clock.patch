@@ -1,0 +1,45 @@
+--- a/duniverse/mirage-mtime/solo5/mirage_mtime.ml
++++ b/duniverse/mirage-mtime/solo5/mirage_mtime.ml
+@@ -15,6 +15,7 @@
+  *)
+ 
+ (* C stub implemented in mirage-solo5 *)
+-external elapsed_ns : unit -> int64 = "caml_get_monotonic_time"
++external elapsed_ns : unit -> (int64 [@unboxed]) =
++  "caml_get_monotonic_time" "mirage_monotonic_unboxed" [@@noalloc]
+ 
+ let period_ns () = None
+--- a/duniverse/mirage-sleep/solo5/mirage_sleep.ml
++++ b/duniverse/mirage-sleep/solo5/mirage_sleep.ml
+@@ -1,4 +1,5 @@
+-external time : unit -> int64 = "caml_get_monotonic_time"
++external time : unit -> (int64 [@unboxed]) =
++  "caml_get_monotonic_time" "mirage_monotonic_unboxed" [@@noalloc]
+ 
+ type t = { time : int64; mutable canceled : bool; thread : unit Lwt.u }
+ 
+--- a/duniverse/mirage-solo5/lib/time.ml
++++ b/duniverse/mirage-solo5/lib/time.ml
+@@ -23,7 +23,8 @@
+  * 02111-1307, USA.
+  *)
+ 
+-external time : unit -> int64 = "caml_get_monotonic_time"
++external time : unit -> (int64 [@unboxed]) =
++  "caml_get_monotonic_time" "mirage_monotonic_unboxed" [@@noalloc]
+ 
+ type t = int64
+ 
+--- a/duniverse/mirage-solo5/lib/bindings/clock_stubs.c
++++ b/duniverse/mirage-solo5/lib/bindings/clock_stubs.c
+@@ -30,3 +30,10 @@
+   CAMLparam1(v_unit);
+   CAMLreturn(caml_copy_int64(solo5_clock_monotonic()));
+ }
++
++/* Native-only unboxed return. Bytecode uses caml_get_monotonic_time. */
++CAMLprim int64_t mirage_monotonic_unboxed(value v_unit)
++{
++    (void)v_unit;
++    return (int64_t)solo5_clock_monotonic();
++}

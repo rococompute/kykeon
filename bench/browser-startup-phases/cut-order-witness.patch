@@ -1,0 +1,26 @@
+--- a/lx/allocator_policy.ml
++++ b/lx/allocator_policy.ml
+@@ -1043,8 +1043,21 @@
+         let clip0 = (Obj.magic clip) (Obj.magic ()) in
+         let same = (Obj.magic same_tail) (Obj.magic ()) in
+         let base = (Obj.magic baseline) (Obj.magic ()) in
+-        (choose (Obj.magic first0) (Obj.magic stop0) (Obj.magic clip0)
+-          (Obj.magic same) (Obj.magic base))
++        let certified = Weak.create 1 in
++        let first = Obj.magic first0 and stop = Obj.magic stop0 in
++        let clip = Obj.magic clip0 and same = Obj.magic same in
++        let fallback = Obj.magic base in
++        fun lo hi items ->
++          if not (ltsb lo hi) then fallback lo hi items
++          else
++            let known = match Weak.get certified 0 with
++              | Some previous -> previous == items
++              | None -> false in
++            if known || ordered first stop (Uint63.of_int 0) items then begin
++              let remaining, _ as result = remove first stop clip same lo hi [] items in
++              Weak.set certified 0 (Some remaining);
++              result
++            end else fallback lo hi items
+ 
+     (** val soma_main :
+         unit -> (Uint63.t -> Uint63.t -> item list -> item list * item list)

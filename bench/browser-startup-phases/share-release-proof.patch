@@ -1,0 +1,78 @@
+--- a/soma/allocator.soma
++++ b/soma/allocator.soma
+@@ -50,10 +50,31 @@
+                  else a :: merge_from b rest
+   end.
+ Definition merge xs := match xs with [] => [] | a :: rest => merge_from a rest end.
++(** A positive identity check must imply equal ranges. A false result
++    may forgo sharing and leaves the range values unchanged. *)
++Fixpoint merge_shared_from (same : list range -> list range -> bool)
++  (whole : list range) (a : range) (xs : list range) : list range :=
++  match xs with
++  | [] => whole
++  | b :: rest =>
++    if coalesces a b then
++      let merged := Range (start a) (add (len a) (len b)) (dirty a) in
++      merge_shared_from same (merged :: rest) merged rest
++    else
++      let tail := merge_shared_from same xs b rest in
++      if same tail xs then whole else a :: tail
++  end.
++Definition merge_shared same xs :=
++  match xs with [] => [] | a :: rest => merge_shared_from same xs a rest end.
+ Definition release addr size xs :=
+   let size := round_up size in
+   if lt 0%uint63 size
+   then merge (insert_range (Range (round_down addr) size true) xs) else xs.
++
++Definition release_shared same addr size xs :=
++  let size := round_up size in
++  if lt 0%uint63 size then merge_shared same
++    (insert_range (Range (round_down addr) size true) xs) else xs.
+ 
+ (** A cut returns the remaining free ranges and the intersecting pieces.
+     Both accumulators have the same order as the original OCaml ref lists;
+@@ -126,10 +147,10 @@
+ 
+ (** Extraction roots; the generated module exposes the named operations too. *)
+ Definition main :=
+-  (page, initial, round_up, round_down, total_free, release, reserve_at,
++  (release_shared, page, initial, round_up, round_down, total_free, release, reserve_at,
+    runs, allocation, is_free, reserve_free_in).
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
++Verification Properties "release_shared_exact; merge_shared_exact; coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+   Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/soma/allocator.exp
++++ b/soma/allocator.exp
+@@ -173,3 +173,28 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Lemma merge_shared_from_exact : forall same,
++  (forall l r, same l r = true -> l = r) ->
++  forall xs a, merge_shared_from same (a :: xs) a xs = merge_from a xs.
++Proof.
++  intros same sound xs; induction xs as [|b rest IH]; intros a; [reflexivity|].
++  cbn [merge_shared_from merge_from].
++  destruct (coalesces a b); [apply IH|].
++  rewrite IH.
++  destruct (same (merge_from b rest) (b :: rest)) eqn:E; [|reflexivity].
++  apply sound in E. rewrite E. reflexivity.
++Qed.
++Theorem merge_shared_exact : forall same,
++  (forall l r, same l r = true -> l = r) ->
++  forall xs, merge_shared same xs = merge xs.
++Proof. intros same sound [|a rest]; [reflexivity|]. apply merge_shared_from_exact; exact sound. Qed.
++
++
++Theorem release_shared_exact : forall same,
++  (forall l r, same l r = true -> l = r) ->
++  forall addr size xs, release_shared same addr size xs = release addr size xs.
++Proof.
++  intros same sound addr size xs. unfold release_shared, release.
++  destruct (lt 0%uint63 (round_up size)); [apply merge_shared_exact; exact sound|reflexivity].
++Qed.

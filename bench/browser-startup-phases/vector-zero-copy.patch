@@ -1,0 +1,53 @@
+--- a/unikernel/lx/lx_stubs.c
++++ b/unikernel/lx/lx_stubs.c
+@@ -700,6 +700,41 @@
+ }
+ #endif
+ 
++static int copy_chunk_is_zero(const unsigned char *data)
++{
++    typedef unsigned char lanes __attribute__((vector_size(16)));
++    for (size_t pos = 0; pos < 4096; pos += 64) {
++        lanes a, b, c, d;
++        __builtin_memcpy(&a, data + pos, 16);
++        __builtin_memcpy(&b, data + pos + 16, 16);
++        __builtin_memcpy(&c, data + pos + 32, 16);
++        __builtin_memcpy(&d, data + pos + 48, 16);
++        lanes bits = a | b | c | d;
++        uint64_t words[2];
++        __builtin_memcpy(words, &bits, sizeof(words));
++        if (words[0] | words[1])
++            return 0;
++    }
++    return 1;
++}
++
++static void copy_to_guest(unsigned char *dest, const unsigned char *src, size_t len)
++{
++    const size_t chunk = 4096;
++    size_t begin = 0;
++    for (size_t pos = 0; len - pos >= chunk; pos += chunk) {
++        if (src[pos] || src[pos + chunk - 1] ||
++            !copy_chunk_is_zero(src + pos) ||
++            !copy_chunk_is_zero(dest + pos))
++            continue;
++        if (pos > begin)
++            memcpy(dest + begin, src + begin, pos - begin);
++        begin = pos + chunk;
++    }
++    if (begin < len)
++        memcpy(dest + begin, src + begin, len - begin);
++}
++
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+@@ -711,7 +746,7 @@
+     done = stream_root_pages(dest, src, count);
+ #endif
+     if (done < count)
+-        memcpy(dest + done, src + done, count - done);
++        copy_to_guest(dest + done, src + done, count - done);
+     return Val_unit;
+ }
+ 

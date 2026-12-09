@@ -1,0 +1,7 @@
+task,platform,median_guest_ms,median_host_peak_mib
+headless,committed-kykeon,349.9,541.13
+headless,grouped checks,348.2,541.79
+headless,apple,326.02,961.28
+headful,committed-kykeon,333.65,585.45
+headful,grouped checks,381.85,592.22
+headful,apple,327.88,990.09

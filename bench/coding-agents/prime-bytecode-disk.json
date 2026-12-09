@@ -1,0 +1,17 @@
+{
+  "files": 741,
+  "bytes": 21659170,
+  "oci_compressed_layer_delta": 7993890,
+  "linux_source_tree_sha256": "1ae41f98603c24d2f94488bf074938f87689dd465ecc2571fe35a9d8394e92f1",
+  "linux_verified_bytecode": 741,
+  "cache_baseline": {
+    "logical": 534552064,
+    "allocated": 534552576,
+    "private": 8192
+  },
+  "cache_bytecode": {
+    "logical": 556793344,
+    "allocated": 556793856,
+    "private": 556793856
+  }
+}

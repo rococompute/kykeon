@@ -1,0 +1,87 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -682,7 +682,7 @@
+ 
+ /* prior is the immutable backing recorded by the parent. A read-only PTE
+  * qualifies for copy-on-write only if that backing still matches it. */
+-static value snapshot_page(value parent, value child, value address, value prior, int deferred)
++static value snapshot_page(value parent, value child, value address, value prior, int deferred, int try_archive)
+ {
+     uintptr_t page = Long_val(address);
+     uintptr_t *record = NULL;
+@@ -722,7 +722,7 @@
+         return Val_long(0);
+     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+     if (!dst) return Val_long(-1);
+-    if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
++    if (try_archive && record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
+         const uintptr_t *origin = origin_slot(phys, 0);
+         if (origin && *origin && open_snapshot_disk()) {
+             uintptr_t file_offset = *origin - 1;
+@@ -790,7 +790,7 @@
+ 
+ value browser_snapshot_page(value parent, value child, value address, value prior)
+ {
+-    return snapshot_page(parent, child, address, prior, 0);
++    return snapshot_page(parent, child, address, prior, 0, 1);
+ }
+ 
+ /* Unchanged file leaves borrow immutable archive storage. They have no
+@@ -832,7 +832,7 @@
+                 page += 4096 * n;
+                 continue;
+             }
+-            if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1)) <= 0)
++            if (Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 1, 1)) <= 0)
+                 return Val_false;
+             uintptr_t *record = low_slot(Long_val(child), page, 0);
+             if (!record || !*record) segment.all_recorded = 0;
+@@ -847,7 +847,7 @@
+ /* A low identity-mapped run can share equal immutable archive pages without
+  * repeating page-table and origin-band lookups for every leaf. */
+ static size_t snapshot_archive_band(uintptr_t parent, uintptr_t child,
+-                                    uintptr_t page, uintptr_t stop)
++                                    uintptr_t page, uintptr_t stop, uintptr_t *different)
+ {
+     if (page < lx_lo || stop > lx_hi || stop - page < 8 * 4096) return 0;
+     const uintptr_t *origin = origin_slot(page, 0);
+@@ -868,8 +868,11 @@
+         uintptr_t va = page + i * 4096;
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+-            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        if (!snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
++            *different = va;
++            break;
++        }
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+         record[i] = ((offset + i * 4096) << 1) | 1;
+@@ -884,6 +887,7 @@
+ value browser_snapshot_run(value parent, value child, value first, value end)
+ {
+     uintptr_t page = Long_val(first), stop = Long_val(end);
++    uintptr_t different = stop;
+     struct snap_root *dest = snap_root_for(Long_val(child), 0);
+     while (page < stop) {
+         uintptr_t recorded = recorded_stop(dest, page);
+@@ -901,12 +905,15 @@
+             page += 4096 * count;
+             continue;
+         }
+-        size_t borrowed = snapshot_archive_band(Long_val(parent), Long_val(child), page, stop);
++        /* A run can stop on a byte mismatch. Use the private snapshot path
++         * for that page when the walk reaches it. */
++        size_t borrowed = page == different ? 0 :
++            snapshot_archive_band(Long_val(parent), Long_val(child), page, stop, &different);
+         if (borrowed) {
+             page += borrowed * 4096;
+             continue;
+         }
+-        long result = Long_val(browser_snapshot_page(parent, child, Val_long(page), Val_long(0)));
++        long result = Long_val(snapshot_page(parent, child, Val_long(page), Val_long(0), 0, page != different));
+         if (result < 0) return Val_long(-1);
+         if (!result) break;
+         page += 4096;

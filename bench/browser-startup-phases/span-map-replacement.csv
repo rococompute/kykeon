@@ -1,0 +1,5 @@
+round,variant,mean_warm_ms,median_warm_ms,host_cpu_ms,host_instructions_billions,lifetime_peak_mib
+0,control,281.052,276.431,280.778,2.9608,787.08
+0,candidate,281.216,277.786,280.902,2.9483,796.86
+1,control,281.248,277.524,280.974,2.9538,776.81
+1,candidate,281.018,277.295,280.727,2.9602,783.02

@@ -1,0 +1,36 @@
+BrowserMetrics
+Default
+Default/Cache
+Default/ClientCertificates
+Default/Code Cache
+Default/Code Cache/js
+Default/Code Cache/js/index-dir
+Default/Code Cache/wasm
+Default/Code Cache/wasm/index-dir
+Default/DawnGraphiteCache
+Default/DawnWebGPUCache
+Default/Extension Rules
+Default/Extension Scripts
+Default/Extension State
+Default/GPUCache
+Default/PersistentOriginTrials
+Default/Segmentation Platform
+Default/Segmentation Platform/SegmentInfoDB
+Default/Segmentation Platform/SignalDB
+Default/Segmentation Platform/SignalStorageConfigDB
+Default/Shared Dictionary
+Default/Shared Dictionary/cache
+Default/Shared Dictionary/cache/index-dir
+Default/Site Characteristics Database
+Default/Sync Data
+Default/Sync Data/LevelDB
+Default/WebStorage
+Default/chrome_cart_db
+Default/commerce_subscription_db
+Default/discount_infos_db
+Default/discounts_db
+Default/parcel_tracking_db
+Default/shared_proto_db
+Default/shared_proto_db/metadata
+Subresource Filter
+segmentation_platform

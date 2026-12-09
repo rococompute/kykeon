@@ -1,0 +1,4 @@
+platform,round,launch,frame_ms,launch_begin_ms,renderer_main_ms,render_thread_init_ms,render_thread_init_end_ms,initialize_renderer_ms,launch_to_main_ms,main_to_thread_init_ms,thread_init_duration_ms,init_end_to_initialize_renderer_ms,launcher_span_ms
+kykeon,0,1,1394.433291,7.787,101.716,162.315,354.216,355.178,93.929,60.599,191.901,0.962,80.3
+kykeon,0,2,405.679125,2.965,39.158,39.441,200.679,200.936,36.193,0.283,161.238,0.257,49.601
+kykeon,0,3,403.653625,2.406,12.874,13.467,25.356,25.669,10.468,0.593,11.889,0.313,62.135

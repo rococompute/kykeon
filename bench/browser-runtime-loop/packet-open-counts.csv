@@ -1,0 +1,65 @@
+platform,vm,path,result,calls
+Apple,0,Vulkan search,ENOENT,66
+Apple,0,chromium,ENOENT,2
+Apple,0,chromium,success,29
+Apple,0,etc,ENOENT,2
+Apple,0,etc,success,22
+Apple,0,library directory,ENOENT,17
+Apple,0,library directory,success,327
+Apple,0,other absolute,ENOENT,32
+Apple,0,other absolute,success,50
+Apple,0,proc,ENOENT,2
+Apple,0,proc,other error,8
+Apple,0,proc,success,245
+Apple,0,relative,ENOENT,1
+Apple,0,relative,success,14
+Apple,0,tmp,ENOENT,46
+Apple,0,tmp,success,289
+Apple,1,Vulkan search,ENOENT,66
+Apple,1,chromium,ENOENT,2
+Apple,1,chromium,success,29
+Apple,1,etc,ENOENT,2
+Apple,1,etc,success,22
+Apple,1,library directory,ENOENT,17
+Apple,1,library directory,success,327
+Apple,1,other absolute,ENOENT,32
+Apple,1,other absolute,success,49
+Apple,1,proc,ENOENT,2
+Apple,1,proc,other error,8
+Apple,1,proc,success,246
+Apple,1,relative,ENOENT,1
+Apple,1,relative,success,14
+Apple,1,tmp,ENOENT,46
+Apple,1,tmp,success,289
+Kykeon,0,Vulkan search,ENOENT,66
+Kykeon,0,chromium,ENOENT,2
+Kykeon,0,chromium,success,24
+Kykeon,0,etc,ENOENT,11
+Kykeon,0,etc,success,6
+Kykeon,0,library directory,ENOENT,22
+Kykeon,0,library directory,success,247
+Kykeon,0,other absolute,ENOENT,34
+Kykeon,0,other absolute,success,113
+Kykeon,0,path unavailable,ENOENT,33
+Kykeon,0,path unavailable,success,116
+Kykeon,0,proc,ENOENT,35
+Kykeon,0,proc,success,61
+Kykeon,0,relative,ENOENT,1
+Kykeon,0,tmp,ENOENT,48
+Kykeon,0,tmp,success,291
+Kykeon,1,Vulkan search,ENOENT,66
+Kykeon,1,chromium,ENOENT,2
+Kykeon,1,chromium,success,24
+Kykeon,1,etc,ENOENT,11
+Kykeon,1,etc,success,6
+Kykeon,1,library directory,ENOENT,22
+Kykeon,1,library directory,success,247
+Kykeon,1,other absolute,ENOENT,34
+Kykeon,1,other absolute,success,118
+Kykeon,1,path unavailable,ENOENT,33
+Kykeon,1,path unavailable,success,116
+Kykeon,1,proc,ENOENT,40
+Kykeon,1,proc,success,62
+Kykeon,1,relative,ENOENT,1
+Kykeon,1,tmp,ENOENT,48
+Kykeon,1,tmp,success,293

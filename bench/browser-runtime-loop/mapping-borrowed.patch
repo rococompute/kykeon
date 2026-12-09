@@ -1,0 +1,13 @@
+--- a/soma/kernel_mapping.soma
++++ b/soma/kernel_mapping.soma
+@@ -190,8 +190,8 @@
+ Definition perform_step (ops : effects) (self : Native.callback (mapping_action Node) pending)
+  current : Native.program pending :=
+  let invoke {A} (before : unit -> A) (next : A -> mapping_action Node) :=
+-   Native.Invoke (fun _ => let value := before tt in Native.opaque (current,value))
+-     (fun '(_,value) => Native.Call_callback self (next value)) in
++   Native.Borrowed_scope current (Native.tail_invoke before)
++     (fun value => Native.Call_callback self (next value)) in
+  let continue {A} (before : unit -> A) (next : mapping_action Node) :=
+    invoke before (fun _ => next) in
+  match current with

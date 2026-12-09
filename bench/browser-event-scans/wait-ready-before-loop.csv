@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,298.88,298.69,3.166,769.69
+0,deferred loop,301.81,301.58,3.173,771.92
+0,apple,209.3,205.15,1.778,782.94
+1,control,297.79,297.64,3.176,773.16
+1,deferred loop,297.51,297.32,3.162,770.13
+1,apple,208.92,204.1,1.773,781.81

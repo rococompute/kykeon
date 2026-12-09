@@ -1,0 +1,32 @@
+--- a/soma/browser_entry.soma
++++ b/soma/browser_entry.soma
+@@ -31,13 +31,7 @@
+   serve_member <- get member tt ;; run <- get serve tt ;; path <- get normalize tt ;;
+   proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
+   cb2 <- get (borrow (unit -> string) _) tt ;; cb3 <- get (borrow (unit -> option string) result) tt ;;
+-  Native.New_callback2 (fun _ (th : thread) (nr : word) =>
+-  if PrimInt63.eqb nr 178 then
+-    p <- get process_of th ;; member_ns <- Native.Invoke (fun _ => find p) Native.Return ;;
+-    match member_ns with Some _ => Native.Promise_return (tid th)
+-    | None => Native.tail_invoke (fun _ => fallback th nr) end
+-  else
+-  let dispatch := fun raw normalized proc_path =>
++  let dispatch := fun (th : thread) (nr : word) raw normalized proc_path =>
+   let a := args th in p <- get process_of th ;;
+   member_ns <- Native.Invoke (fun _ => find p) Native.Return ;; rooted <- rooted member_ns ;;
+   let cow_ok := fun _ : unit => allowed (cow cow_state e p) in
+@@ -61,7 +55,13 @@
+   let call_member := fun ns => serve_member entries (fun _ => ids p) ns th nr fallback rooted (fun _ => text cwd (state state_of p))
+     normalized proc_path fork (report log) (fun _ => render (local local_of (ids p)) (basename (text exe (state state_of p))) 0 0 0) in
+   Native.tail_invoke (fun _ => run entries nr a member_ns raw base call_member route) in
+-  route <- Native.lexical_callback3 (fun raw normalized held => dispatch raw normalized held) ;;
++  Native.New_callback2 (fun _ (th : thread) (nr : word) =>
++  if PrimInt63.eqb nr 178 then
++    p <- get process_of th ;; member_ns <- Native.Invoke (fun _ => find p) Native.Return ;;
++    match member_ns with Some _ => Native.Promise_return (tid th)
++    | None => Native.tail_invoke (fun _ => fallback th nr) end
++  else
++  route <- Native.lexical_callback3 (fun raw normalized held => dispatch th nr raw normalized held) ;;
+   Native.tail_invoke (fun _ => paths nr (args th) (path th) (proc_fd th) (fun a b c => cb3 (cb2 (cb1 route a) b) c)))).
+ Definition main := handle.
+ OCaml Native Assembly handle As "browser_handle".

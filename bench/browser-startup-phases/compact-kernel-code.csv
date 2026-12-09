@@ -1,0 +1,13 @@
+build,text_bytes,helper,direct_branch_sites
+original,20750392,caml_alloc1,551
+original,20750392,caml_alloc2,691
+original,20750392,caml_alloc3,88
+original,20750392,caml_allocN,2113
+original,20750392,caml_c_call,1
+original,20750392,caml_call_gc,98765
+compact,19339320,caml_alloc1,20439
+compact,19339320,caml_alloc2,12144
+compact,19339320,caml_alloc3,3569
+compact,19339320,caml_allocN,46529
+compact,19339320,caml_c_call,1
+compact,19339320,caml_call_gc,19527

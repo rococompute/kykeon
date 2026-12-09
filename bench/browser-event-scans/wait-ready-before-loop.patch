@@ -1,0 +1,37 @@
+--- a/soma/kernel_wait.soma
++++ b/soma/kernel_wait.soma
+@@ -169,11 +169,31 @@
+       wait_finish
+   end.
+ 
++(** Allocate the recursive callback when a wait reaches its ordinary
++    action interpreter. The checked policy chooses all initial outcomes. *)
++Definition resume_wait (ops : wait_operations) (action : wait_plan) :=
++  Native.Bind
++    (Native.New_callback (fun self action => Native.Loop (wait_step ops self) action))
++    (fun self => Native.Call_callback self action).
++
++Definition start_wait_plan (ops : wait_operations) thread deadline condition
++    (plan : kernel_policy.wait_plan V) :=
++  match plan with
++  | kernel_policy.Wait_result value =>
++      Native.Bind (wait_value (Ready value)) Native.Promise_return
++  | kernel_policy.Wait_dead =>
++      Native.Bind (wait_value Dead) Native.Promise_return
++  | other => resume_wait ops (lift_wait thread deadline condition other)
++  end.
++
+ Definition wait_until (ops : wait_operations) deadline thread condition :=
+   let deadline := match deadline with None => kernel_policy.signed_max | Some value => value end in
+-  Native.Export (Native.Bind
+-    (Native.New_callback (fun self action => Native.Loop (wait_step ops self) action))
+-    (fun self => Native.Call_callback self (wait_start thread deadline condition))).
++  Native.Export (Native.Invoke (fun _ => alive ops thread)
++    (fun live => match kernel_policy.wait_step live deadline with
++      | kernel_policy.Wait_condition next =>
++          Native.Invoke condition (fun found => start_wait_plan ops thread deadline condition (next found))
++      | plan => start_wait_plan ops thread deadline condition plan
++      end)).
+ End WaitExecution.
+ 
+ Definition interrupt_program {U} (wake_later : U -> unit -> unit) initial :=

@@ -1,0 +1,25 @@
+vm,previously_scanned,additional_broadcasts_before_retry_observation,found_over_15_warm_launches,empty_over_15_warm_launches
+0,event counter,none,0,9871
+0,event counter,unattributed,2,1341
+0,event counter,other pipe,0,8515
+0,event counter,unattributed + other pipe,123,17135
+0,socket pair and event counter,none,0,4979
+0,socket pair and event counter,unattributed,64,780
+0,socket pair and event counter,watched pipe,17,59
+0,socket pair and event counter,unattributed + watched pipe,166,23
+0,socket pair and event counter,other pipe,0,3963
+0,socket pair and event counter,unattributed + other pipe,234,7102
+0,socket pair and event counter,watched pipe + other pipe,81,68
+0,socket pair and event counter,unattributed + watched pipe + other pipe,1235,320
+1,event counter,none,0,9379
+1,event counter,unattributed,2,1406
+1,event counter,other pipe,0,8682
+1,event counter,unattributed + other pipe,124,17053
+1,socket pair and event counter,none,0,4588
+1,socket pair and event counter,unattributed,69,808
+1,socket pair and event counter,watched pipe,23,56
+1,socket pair and event counter,unattributed + watched pipe,164,22
+1,socket pair and event counter,other pipe,0,4130
+1,socket pair and event counter,unattributed + other pipe,221,7234
+1,socket pair and event counter,watched pipe + other pipe,76,82
+1,socket pair and event counter,unattributed + watched pipe + other pipe,1274,341

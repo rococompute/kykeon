@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,297.41,297.26,3.195,775.31
+0,direct high-address fault,296.03,295.84,3.177,760.92
+0,apple,209.69,205.17,1.776,782.75
+1,control,302.05,301.91,3.195,764.53
+1,direct high-address fault,296.72,296.52,3.191,768.94
+1,apple,208.2,203.7,1.774,781.44

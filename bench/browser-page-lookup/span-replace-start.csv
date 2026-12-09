@@ -1,0 +1,7 @@
+vm,arm,warm_browser_ms,warm_host_instructions_billions,lifetime_peak_mib
+0,Settled syscall control,302.92,3.275,787.64
+0,Candidate,301.17,3.265,760.1
+0,Apple,208.66,1.765,781.92
+1,Settled syscall control,302.51,3.27,751.71
+1,Candidate,300.88,3.258,771.5
+1,Apple,208.75,1.769,781.25

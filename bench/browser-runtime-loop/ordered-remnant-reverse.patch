@@ -1,0 +1,74 @@
+--- a/soma/allocator.soma
++++ b/soma/allocator.soma
+@@ -76,12 +76,14 @@
+   | [] => true
+   | r :: rest => negb (RangeOrder.leb r prev) && increasing_after r rest
+   end.
++Fixpoint prepend_remnants (original pending : list range) (head : range) (tail : list range) :=
++  match pending with
++  | [] => head :: tail
++  | r :: rest => if RangeOrder.leb head r then RangeSort.sort original
++                 else prepend_remnants original rest r (head :: tail)
++  end.
+ Definition order_remnants out :=
+-  let forward := rev_append out [] in
+-  match forward with
+-  | [] => []
+-  | r :: rest => if increasing_after r rest then forward else RangeSort.sort out
+-  end.
++  match out with [] => [] | r :: rest => prepend_remnants out rest r [] end.
+ Definition cut lo hi xs :=
+   let '(out, taken) := fold_left (cut_one lo hi) xs ([], []) in
+   (order_remnants out, taken).
+--- a/soma/allocator.exp
++++ b/soma/allocator.exp
+@@ -48,14 +48,47 @@
+       * rewrite Backward in Order. discriminate.
+ Qed.
+ 
++Definition strictly_ordered xs :=
++  match xs with [] => true | r :: tail => increasing_after r tail end.
++
++Lemma prepend_preserves_disorder : forall pending head tail,
++  increasing_after head tail = false ->
++  strictly_ordered (rev_append pending (head :: tail)) = false.
++Proof.
++  induction pending as [|r rest IH]; intros head tail H.
++  - exact H.
++  - cbn [rev_append]. apply IH. cbn [increasing_after]. now rewrite H, andb_false_r.
++Qed.
++
++Lemma prepend_remnants_spec : forall pending original head tail,
++  increasing_after head tail = true ->
++  prepend_remnants original pending head tail =
++    let forward := rev_append pending (head :: tail) in
++    if strictly_ordered forward then forward else RangeSort.sort original.
++Proof.
++  induction pending as [|r rest IH]; intros original head tail H.
++  - cbn [rev_append prepend_remnants strictly_ordered]. now rewrite H.
++  - cbn [rev_append prepend_remnants]. destruct (RangeOrder.leb head r) eqn:Order.
++    + rewrite prepend_preserves_disorder; [reflexivity|].
++      cbn [increasing_after]. now rewrite Order.
++    + apply IH. cbn [increasing_after]. now rewrite Order.
++Qed.
++
++Theorem order_remnants_matches_reverse : forall out,
++  order_remnants out = let forward := rev_append out [] in
++  if strictly_ordered forward then forward else RangeSort.sort out.
++Proof.
++  intros [|r rest]; [reflexivity|]. apply prepend_remnants_spec. reflexivity.
++Qed.
++
+ Theorem cut_keeps_ranges_sorted : forall lo hi xs,
+   Sorted.Sorted (fun a b => RangeOrder.leb a b = true) (fst (cut lo hi xs)).
+ Proof.
+   intros lo hi xs. unfold cut.
+   destruct (fold_left (cut_one lo hi) xs ([], [])) as [out taken].
+-  cbn [fst]. unfold order_remnants.
++  cbn [fst]. rewrite order_remnants_matches_reverse.
+   destruct (rev_append out []) as [|r rest]; [constructor|].
+-  destruct (increasing_after r rest) eqn:Order.
++  cbn [strictly_ordered]. destruct (increasing_after r rest) eqn:Order.
+   - now apply increasing_after_sorted.
+   - apply RangeSort.Sorted_sort.
+ Qed.

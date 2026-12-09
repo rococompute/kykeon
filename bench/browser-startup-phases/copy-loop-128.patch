@@ -1,0 +1,27 @@
+--- a/runtime/aarch64/memcpy.c
++++ b/runtime/aarch64/memcpy.c
+@@ -9,7 +9,23 @@
+         return __real_memcpy(dest, src, bytes);
+     unsigned char *out = dest;
+     const unsigned char *in = src;
+-    while (bytes >= 64) {
++    while (bytes >= 128) {
++        __asm__ volatile (
++            "ldp q0, q1, [%[in]]\n"
++            "ldp q2, q3, [%[in], #32]\n"
++            "ldp q4, q5, [%[in], #64]\n"
++            "ldp q6, q7, [%[in], #96]\n"
++            "stp q0, q1, [%[out]]\n"
++            "stp q2, q3, [%[out], #32]\n"
++            "stp q4, q5, [%[out], #64]\n"
++            "stp q6, q7, [%[out], #96]"
++            : : [in]"r"(in), [out]"r"(out)
++            : "v0","v1","v2","v3","v4","v5","v6","v7","memory");
++        in += 128;
++        out += 128;
++        bytes -= 128;
++    }
++    if (bytes >= 64) {
+         __asm__ volatile (
+             "ldp q0, q1, [%[in]]\n"
+             "ldp q2, q3, [%[in], #32]\n"

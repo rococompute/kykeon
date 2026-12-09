@@ -1,0 +1,120 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -1627,18 +1627,24 @@
+ (** val native_invoke :
+     'a1 -> (unit -> 'a2) -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)
+ 
++let[@inline never] run_event_scope owner before next =
++  let value = before () in
++  ignore (Sys.opaque_identity owner);
++  next value ()
++
++let retained_scope (owner,before,next) () = run_event_scope owner before next
++
+ let native_invoke current primitive next =
+-  Soma_effect.invoke ((Obj.magic primitive), (fun value -> Soma_effect.invoke
+-    ((fun _ -> opaque (Obj.magic current)), (fun _ -> Obj.magic next value))))
++  retained_scope ((Obj.magic current),
++    (Soma_effect.tail_invoke (Obj.magic primitive)), (Obj.magic next))
+ 
+ (** val native_borrow :
+     'a1 -> 'a2 Soma_effect.t -> ('a2 -> 'a3 Soma_effect.t) -> 'a3
+     Soma_effect.t **)
+ 
+ let native_borrow current body next =
+-  let native_before = Obj.magic body in fun () -> let value = native_before () in 
+-    ((Soma_effect.invoke ((fun _ -> opaque (Obj.magic current)), (fun _ ->
+-      Obj.magic next value))) ())
++  retained_scope ((Obj.magic current), (Obj.magic body),
++    (Obj.magic next))
+ 
+ (** val native_apply :
+     ('a1 -> 'a2) -> 'a1 -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)
+--- a/lx/kernel_io.ml
++++ b/lx/kernel_io.ml
+@@ -835,11 +835,10 @@
+     Soma_effect.t **)
+ 
+ let perform_step mem ops self current =
+-  let invoke = fun before next -> Soma_effect.invoke ((fun _ ->
+-    let value = before () in opaque (Obj.magic (current, value))),
+-    (fun pat ->
+-    let (_, value) = Obj.magic pat in
+-    Soma_effect.call_callback ((Obj.magic self), (next value))))
++  let invoke before next () =
++    let value = before () in
++    ignore (Sys.opaque_identity current);
++    Soma_effect.call_callback ((Obj.magic self), (next value)) ()
+   in
+   let continue = fun before next -> invoke before (fun _ -> next) in
+   (if Gradual_rt.is_exc_value current
+--- a/lx/kernel_mapping.ml
++++ b/lx/kernel_mapping.ml
+@@ -974,11 +974,10 @@
+     Soma_handles.promise Soma_effect.t **)
+ 
+ let perform_step ops self current =
+-  let invoke = fun before next -> Soma_effect.invoke ((fun _ ->
+-    let value = before () in opaque (Obj.magic (current, value))),
+-    (fun pat ->
+-    let (_, value) = Obj.magic pat in
+-    Soma_effect.call_callback ((Obj.magic self), (next value))))
++  let invoke before next () =
++    let value = before () in
++    ignore (Sys.opaque_identity current);
++    Soma_effect.call_callback ((Obj.magic self), (next value)) ()
+   in
+   let continue = fun before next -> invoke before (fun _ -> next) in
+   (if Gradual_rt.is_exc_value current
+--- a/lx/kernel_filesystem.ml
++++ b/lx/kernel_filesystem.ml
+@@ -4183,12 +4183,13 @@
+     filesystem_action) -> (('a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a9)
+     filesystem_action, 'a8) Soma_effect.progress Soma_effect.t **)
+ 
+-let native_invoke current primitive next =
+-  Soma_effect.invoke ((fun _ ->
+-    let value = primitive () in opaque (Obj.magic (current, value))),
+-    (fun reply ->
+-    let (_, value) = Obj.magic reply in
+-    Soma_effect.return (Soma_effect.Continue (next value))))
++let[@inline never] run_retained current primitive next =
++  let value = primitive () in
++  ignore (Sys.opaque_identity current);
++  Soma_effect.Continue (next value)
++
++let native_invoke current primitive next () =
++  run_retained current primitive next
+ 
+ (** val native_step :
+     ('a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7) NativeBindings.effects -> ('a1, 'a2,
+--- a/lx/kernel_process_calls.ml
++++ b/lx/kernel_process_calls.ml
+@@ -1465,19 +1465,19 @@
+ (** val native_invoke :
+     'a1 -> (unit -> 'a2) -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)
+ 
+-let native_invoke current primitive next =
+-  Soma_effect.invoke ((fun _ ->
+-    let value = primitive () in opaque (Obj.magic (current, value))),
+-    (fun reply0 -> let (_, value) = Obj.magic reply0 in next value))
++let[@inline never] run_retained current primitive next =
++  let value = primitive () in
++  ignore (Sys.opaque_identity current);
++  next value ()
++
++let native_invoke current primitive next () =
++  run_retained current primitive next
+ 
+ (** val native_borrow :
+     'a1 -> 'a2 Soma_effect.t -> ('a2 -> 'a3 Soma_effect.t) -> 'a3
+     Soma_effect.t **)
+ 
+-let native_borrow current body next =
+-  Soma_effect.bind ((Obj.magic body), (fun value -> Soma_effect.invoke
+-    ((fun _ -> opaque (Obj.magic (current, value))), (fun reply0 ->
+-    let (_, value0) = Obj.magic reply0 in next value0))))
++let native_borrow current body next () = run_retained current body next
+ 
+ (** val native_apply :
+     ('a1 -> 'a2) -> 'a1 -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)

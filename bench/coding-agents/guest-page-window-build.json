@@ -1,0 +1,87 @@
+{
+  "source_inputs": [
+    {
+      "file": "guest_memory.soma",
+      "sha256": "8c1a5a973bb5fb8330bef275a780935ca2fa8eb4cf4e26588bedb100b0b747b1"
+    },
+    {
+      "file": "guest_memory.exp",
+      "sha256": "fca23d0c84a10416e442d7c68948bb40b69e878e5bba87add9c2ababc90d9dc4"
+    },
+    {
+      "file": "guest_memory.ext",
+      "sha256": "absent"
+    }
+  ],
+  "properties": 26,
+  "invariants": 4,
+  "trusted": [
+    "Corelib.Numbers.Cyclic.Int63.PrimInt63.int",
+    "Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec"
+  ],
+  "used_assumptions": [
+    "Corelib.Numbers.Cyclic.Int63.PrimInt63.int",
+    "Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z",
+    "Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec"
+  ],
+  "independent_extraction_matches": true,
+  "differential_tests": [
+    "PASS: 57250 Guest translation/piece/string-length comparisons; 11 observed page-wrap corrections; other legacy words, snapshots, callbacks, reentry and fault prefixes preserved.",
+    "PASS: 66790 total Guest scalar/buffer/C-string/vector policy comparisons preserve primitives, aliases, reentry, bytes and ordered faults.",
+    "PASS: 67066 total Guest comparisons include complete bounded nonprogress fault prefixes and live space rereads after allocation.",
+    "PASS: frozen raw buffer and captured address-space Weak traces, Lwt context and exact faults.",
+    "PASS: 57250 Guest translation/piece/string-length comparisons; 11 observed page-wrap corrections; other legacy words, snapshots, callbacks, reentry and fault prefixes preserved.",
+    "PASS: 66790 total Guest scalar/buffer/C-string/vector policy comparisons preserve primitives, aliases, reentry, bytes and ordered faults.",
+    "PASS: 67066 total Guest comparisons include complete bounded nonprogress fault prefixes and live space rereads after allocation.",
+    "PASS: frozen raw buffer and captured address-space Weak traces, Lwt context and exact faults.",
+    "PASS: 1000000 translated pieces and string-length chunks preserve offsets/results with bounded stack.",
+    "PASS: 57250 Guest translation/piece/string-length comparisons; 11 observed page-wrap corrections; other legacy words, snapshots, callbacks, reentry and fault prefixes preserved.",
+    "PASS: 66790 total Guest scalar/buffer/C-string/vector policy comparisons preserve primitives, aliases, reentry, bytes and ordered faults.",
+    "PASS: 1000000 C-string vector pointers/values preserve order and terminate with bounded stack."
+  ],
+  "control": {
+    "sha256": "c7a94638c88a3ed1f6e88a0399ef7b9007a76bd11ee2d6f5548772d7d843ccd1",
+    "bytes": 29033552
+  },
+  "prototype": {
+    "sha256": "048c7f91f2346b17be0710f5162d01dbefffb3f0ca06eb08d3001787b33ebdcc",
+    "bytes": 29033552
+  },
+  "control_ml": {
+    "sha256": "1f0c095d5d2b7ad9af9efc8067ff283dedc328da8db472b245b7d9eec79f998b",
+    "bytes": 94172
+  },
+  "release_ml": {
+    "sha256": "9ce55bf0e9c6a3c7c307a4f7cbcb3375469d8b31a4be0fb1857eed71b81bb8fe",
+    "bytes": 62556
+  },
+  "production": {
+    "sha256": "578f092a3defcfe29be238f9b094b3df05cb7a96ab53d2e8a67a9478334583be",
+    "logical": 29000784,
+    "allocated": 29003776,
+    "private": 29003776
+  },
+  "source_modules_extracted": 388,
+  "independently_linked_image_matches": true
+}

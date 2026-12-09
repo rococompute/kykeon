@@ -1,0 +1,35 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -2002,24 +2002,14 @@
+     'a4, 'a5, 'a6, 'a7) event_action -> ('a7 -> 'a8 Soma_effect.t) -> 'a8
+     Soma_effect.t **)
+ 
+-let native_perform_then_program ops action finish =
+-  let native_before = Soma_effect.new_callback (fun unit_self initial ->
+-    let native_before = Soma_effect.new_callback (fun bool_self initial0 ->
+-    Soma_effect.loop
+-    ((Obj.magic native_perform_step ops unit_self bool_self),
+-    initial0)) in fun () -> let bool_run = native_before () in ((Soma_effect.loop
+-                                                                 ((Obj.magic
+-                                                                    native_perform_step
+-                                                                    ops
+-                                                                    unit_self
+-                                                                    bool_run),
+-                                                                 initial)) ())) in fun () -> let unit_run = native_before () in let bool_run = 
+-    ((Soma_effect.new_callback (fun bool_self initial -> Soma_effect.loop
+-      ((Obj.magic native_perform_step ops unit_run bool_self), initial))) ()) in
+-    ((loop_then
+-        (native_perform_step ops (Obj.magic unit_run) (Obj.magic bool_run))
+-        action finish)
+-      ())
++let native_perform_then_program ops action finish () =
++  let rec unit_run initial =
++    Soma_effect.loop (Obj.magic native_perform_step ops unit_run bool_run, initial) ()
++  and bool_run initial =
++    Soma_effect.loop (Obj.magic native_perform_step ops unit_run bool_run, initial) () in
++  loop_then (native_perform_step ops (Obj.magic unit_run) (Obj.magic bool_run))
++    action finish ()
++
+ 
+ (** val native_perform_program :
+     ('a1, 'a2, 'a3, 'a4, 'a5, 'a6) NativeBindings.effects -> ('a1, 'a2, 'a3,

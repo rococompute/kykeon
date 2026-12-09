@@ -1,0 +1,13 @@
+{
+  "candidate_text_sha256": "2c846e602f007fa49d49f62c2f3da0ed8a3ffe0e5abf00bda932ef480809cc49",
+  "production_text_sha256": "653af2f0ddaa55eca5b0f6580fb79cdb70b937815d287facc494f8d34454d9f2",
+  "changed_disassembly": [
+    "--- \n",
+    "+++ \n",
+    "@@ -6244,3 +6244,3 @@\n",
+    " 00000001000066bc\tadd\tx3, x3, #0x846 ; literal pool for: \"elf_filename == *argv\"",
+    "-00000001000066c0\tmov\tw2, #0x1f7",
+    "+00000001000066c0\tmov\tw2, #0x1fd",
+    " 00000001000066c4\tbl\t0x100006f4c ; symbol stub for: ___assert_rtn"
+  ]
+}

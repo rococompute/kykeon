@@ -1,0 +1,100 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -771,10 +771,11 @@
+ 
+ /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+ #include <caml/bigarray.h>
++static void copy_private_interior(void *,const void *,size_t);
+ value lx_poke_ba(value addr, value ba, value off, value len)
+ {
+     CHECK(addr, Long_val(len));
+-    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
++    copy_private_interior(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+            Long_val(len));
+     return Val_unit;
+ }
+@@ -1950,3 +1951,29 @@
+         *(volatile unsigned long *)(vdso_frame + 4096) = browser_ticks() + browser_frequency() / 200;
+     }
+ }
++
++static void copy_private_interior(void *destination, const void *source, size_t size)
++{
++    uintptr_t dst = (uintptr_t)destination, src = (uintptr_t)source;
++    if (size >= 65536 && dst >= lx_lo && dst < lx_hi && size <= lx_hi - dst &&
++        open_snapshot_disk()) {
++        uintptr_t base = (uintptr_t)archive_bytes(disk_handle, 0, 1);
++        uintptr_t off = src - base;
++        if (base && src >= base && off <= disk_info.capacity &&
++            size <= disk_info.capacity - off && ((dst ^ off) & 16383) == 0) {
++            size_t prefix = (-dst) & 16383;
++            size_t body = (size - prefix) & ~(size_t)16383;
++            volatile struct hvt_hc_block_read rd = {
++                .handle = disk_handle, .offset = off + prefix,
++                .data = (uint8_t *)destination + prefix, .len = body
++            };
++            hvt_do_hypercall(HVT_HYPERCALL_BLOCK_READ, &rd);
++            if (rd.ret == SOLO5_R_OK && rd.len == body) {
++                memcpy(destination, source, prefix);
++                memcpy((void *)(dst+prefix+body), (const void *)(src+prefix+body), size-prefix-body);
++                return;
++            }
++        }
++    }
++    memcpy(destination, source, size);
++}
+--- a/tenders/hvt/hvt_module_blk.c
++++ b/tenders/hvt/hvt_module_blk.c
+@@ -106,6 +106,39 @@
+     wr->ret = SOLO5_R_OK;
+ }
+ 
++#ifdef __APPLE__
++static uint64_t rebound, rebind_calls;
++static void report_rebind(void) {
++    fprintf(stderr,"PRIVATE_REBIND %llu %llu\n",(unsigned long long)rebind_calls,(unsigned long long)rebound);
++}
++static bool try_private(struct hvt *hvt, int fd, void *dest, off_t pos, size_t size) {
++    uint64_t ipa = (uint8_t *)dest - (uint8_t *)hvt->mem;
++    size_t g = hvt->b->ipa_granule;
++    if (size < 49152 || ((ipa | pos | size) & (getpagesize()-1)) ||
++        ((ipa | size) & (g-1)) || ipa >= hvt->guest_mem_size || size > hvt->guest_mem_size-ipa)
++        return false;
++    bool granted = false;
++    for (unsigned i=0; i<host_mft->entries; i++) {
++        const struct mft_entry *e = &host_mft->e[i];
++        if (e->type!=MFT_USER_MEMORY || !e->attached || ipa<e->u.user_memory.address) continue;
++        uint64_t delta=ipa-e->u.user_memory.address;
++        if (delta <= e->u.user_memory.size && size <= e->u.user_memory.size-delta) { granted=true; break; }
++    }
++    if (!granted) return false;
++    const uint8_t flags = hvt->b->ram_flags[ipa/g];
++    for (size_t i=0;i<size/g;i++)
++        if (hvt->b->ram_flags[ipa/g+i]!=flags) return false;
++    if (hv_vm_unmap(ipa,size)!=HV_SUCCESS) return false;
++    void *mapped=mmap(dest,size,PROT_READ|PROT_WRITE,MAP_FIXED|MAP_PRIVATE,fd,pos);
++    if (mapped==MAP_FAILED && mmap(dest,size,PROT_READ|PROT_WRITE,MAP_FIXED|MAP_PRIVATE|MAP_ANON,-1,0)==MAP_FAILED)
++        err(1,"restore anonymous block destination");
++    if (hv_vm_map(dest,ipa,size,flags)!=HV_SUCCESS) errx(1,"restore block destination mapping");
++    if (mapped==MAP_FAILED) return false;
++    if (!rebind_calls) atexit(report_rebind);
++    rebind_calls++; rebound+=size;
++    return true;
++}
++#endif
+ static void hypercall_block_read(struct hvt *hvt, hvt_gpa_t gpa)
+ {
+     struct hvt_hc_block_read *rd =
+@@ -135,6 +168,12 @@
+     int fd = e->b.hostfd;
+ #ifdef __APPLE__
+     const uint8_t *map = block_maps[e - host_mft->e];
++    if (map && e==readonly_block && prefix_fd < 0 && getenv("TEST_PRIVATE_REBIND") &&
++        (gpa+sizeof(*rd)<=rd->data || rd->data+rd->len<=gpa) &&
++        try_private(hvt,fd,dest,pos,rd->len)) {
++        rd->ret=SOLO5_R_OK;
++        return;
++    }
+     if (map && rd->len < HVT_BLOCK_STREAM_MIN) {
+         memcpy(dest, map + pos, rd->len);
+         rd->ret = SOLO5_R_OK;

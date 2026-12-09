@@ -1,0 +1,23 @@
+--- a/runtime/major_gc.c
++++ b/runtime/major_gc.c
+@@ -1483,6 +1483,20 @@
+         continue;
+       }
+ 
++      /* A five-field record of immediate values has no child to enqueue. */
++      if (Tag_hd(hd) == 0 && Wosize_hd(hd) == 5 && budget >= 5) {
++        value_ptr p = Op_val(block);
++        value flags = volatile_load_uninstrumented(p);
++        flags &= volatile_load_uninstrumented(p + 1);
++        flags &= volatile_load_uninstrumented(p + 2);
++        flags &= volatile_load_uninstrumented(p + 3);
++        flags &= volatile_load_uninstrumented(p + 4);
++        if (Is_long(flags)) {
++          budget -= 5;
++          continue;
++        }
++      }
++
+       me.start = Op_val(block);
+       me.end = me.start + Wosize_hd(hd);
+ 

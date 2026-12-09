@@ -1,0 +1,12 @@
+{
+  "control": {
+    "sha256": "f52c367d96efa3904425cc4badb6044e1f11f59d33c7c628be35d8a0a9198e64",
+    "logical_bytes": 28738640,
+    "allocated_bytes": 28741632
+  },
+  "large": {
+    "sha256": "4d5662ded9934975454c4ded59aca983adc12f728e7e67967c62cc2b8d18e1f1",
+    "logical_bytes": 28738640,
+    "allocated_bytes": 28741632
+  }
+}

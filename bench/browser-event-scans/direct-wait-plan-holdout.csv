@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,294.511,294.18,3.118,712.439
+0,direct plan,292.093,291.698,3.092,700.049
+1,direct plan,291.677,291.275,3.098,689.377
+1,control,293.518,293.167,3.122,694.158
+2,direct plan,290.104,289.836,3.093,691.455
+2,control,291.184,290.862,3.104,690.127
+3,control,292.998,292.666,3.113,693.768
+3,direct plan,290.12,289.745,3.091,686.393

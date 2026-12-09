@@ -1,0 +1,32 @@
+--- a/soma/kernel_wait.soma
++++ b/soma/kernel_wait.soma
+@@ -149,14 +149,26 @@
+   end.
+ 
+ Definition wait_plan := wait_action T (unit -> option V) (promise unit) V.
++(** Finish a ready wait directly. Other actions retain their ordinary interpreter step. *)
++Definition wait_result_step (action : wait_plan) :=
++  match action with
++  | Wait_done result => Native.Bind (wait_value result) (fun value =>
++      Native.Bind (Native.Promise_return value) wait_finish)
++  | other => Native.Return (Native.Continue other)
++  end.
++
+ Definition wait_step (ops : wait_operations)
+     (self : Native.callback wait_plan (promise (reply V))) (action : wait_plan) :=
+   match action with
+-  | Wait_done result => Native.Bind (wait_value result) (fun value =>
+-      Native.Bind (Native.Promise_return value) wait_finish)
++  | Wait_done _ => wait_result_step action
+   | Wait_more thread deadline condition =>
+       Native.Return (Native.Continue (wait_start thread deadline condition))
+-  | Wait_alive thread next => wait_continue (fun _ => alive ops thread) next
++  | Wait_alive thread next => Native.Invoke (fun _ => alive ops thread)
++      (fun live => match next live with
++       | Condition_poll condition after =>
++           Native.Invoke condition (fun found => wait_result_step (after found))
++       | other => wait_result_step other
++       end)
+   | Condition_poll condition next => wait_continue condition next
+   | Signals_poll thread next => wait_continue (fun _ => signals ops thread) next
+   | Clock_poll next => wait_continue (clock ops) next

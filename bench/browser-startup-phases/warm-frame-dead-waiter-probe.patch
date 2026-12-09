@@ -1,0 +1,20 @@
+--- a/census.ml
++++ b/census.ml
+@@ -3,6 +3,17 @@
+ let before_cleanup_snapshot = syscall
+ let syscall th nr =
+   if nr <> 9994 then begin
++    (if nr = 98 && List.mem (reg th 1 land 127) [1;10] then begin
++      let key = Guest.tr (reg th 0) in
++      match Hashtbl.find_opt futexes key with
++      | None -> ()
++      | Some ws ->
++        let live = List.filter (fun ((t : Kernel_proc_layout.Layout.thread),_) -> t.alive) ws in
++        if List.length live <> List.length ws then begin
++          Printf.printf "DEAD_PURGE %d %d %d\n" key (List.length ws - List.length live) (List.length live);
++          if live=[] then Hashtbl.remove futexes key else Hashtbl.replace futexes key live
++        end
++    end);
+     let wake =
+       if nr = 98 && Hashtbl.length pending_wakes > 0 then
+         let command = reg th 1 land 127 in

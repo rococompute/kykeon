@@ -1,0 +1,26 @@
+--- a/bench/browser-page-lookup/memory-direct-step.ml
++++ b/bench/browser-page-lookup/memory-direct-step.ml
+@@ -12,6 +12,23 @@
+     | Memory_zero (address, length, next) -> ops.raw_memset address zero length; run next
+     | Memory_copy (dest, source, length, next) -> ops.raw_memmove dest source length; run next
+     | Memory_allocate (alignment, length, next) -> run (next (ops.allocate alignment length))
++    | Memory_scan (owner, space, page, stop, next) ->
++      run (scan_step owner space page stop next)
++    | Memory_publish (owner, space, page, frame, result) ->
++      if ops.space_map space page frame then begin
++        ops.store_page owner page frame;
++        result
++      end else raise ops.fault
++    | Memory_source (root, address, parent, next) ->
++      let snapshot = low_snapshot (root, address) in
++      let inherited = eq snapshot zero && parent && inherits () root address in
++      run (next snapshot inherited)
++    | Memory_clear_fresh (address, next) ->
++      if clean_chunk () then run next
++      else begin
++        ops.raw_memset address zero memory_page;
++        run next
++      end
+     | other ->
+       match perform_step ops other () with
+       | Soma_effect.Continue next -> run next

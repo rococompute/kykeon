@@ -1,0 +1,5 @@
+platform,xvfb_disable_glx,glx_advertised,render_advertised
+kykeon,0,0,1
+kykeon,1,0,1
+apple,0,0,1
+apple,1,0,1

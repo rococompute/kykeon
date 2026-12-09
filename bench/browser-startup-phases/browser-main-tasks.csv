@@ -1,0 +1,1329 @@
+vm,platform,innermost_complete_event,microseconds
+0,control,CreateNetworkContextInNetworkService,508.79200744628906
+0,control,BrowserProcessImpl::PreMainMessageLoopRun,122
+0,control,ChromeBrowserMainParts::PreMainMessageLoopRunImpl,3054
+0,control,ChromeBrowserMainParts::PreProfileInit,23974
+0,control,ChromeBrowserMainParts::CreateProfile,192
+0,control,Profile::CreateProfile,841
+0,control,ProfileImpl::ctor,12736
+0,control,ExtensionPrefs::InitPrefStore,4
+0,control,ExtensionPrefs::InitExtensionControlledPrefs,2
+0,control,HostContentSettingsMap::HostContentSettingsMap,228
+0,control,PolicyProvider::PolicyProvider,53
+0,control,PrefProvider::PrefProvider,226
+0,control,DefaultProvider::DefaultProvider,96
+0,control,HistoryService::Init,64
+0,control,ProfileNetworkContextService::ctor,12
+0,control,ProfileNetworkContextService::ConfigureNetworkContextParamsInternal,96
+0,control,ExtensionManagementFactory::BuildServiceInstanceFor,4
+0,control,ExtensionManagement::ExtensionManagement::ctor,11
+0,control,ExtensionManagement::Refresh,8
+0,control,FontSettingsEventRouter::ctor,3
+0,control,StorageFrontend::Init,6834
+0,control,extensions::FeatureProvider::FeatureProviderStatic,60
+0,control,ChromeExtensionSystem::InitForRegularProfile,3
+0,control,ChromeExtensionSystem::Shared::Init,53
+0,control,ExtensionService::ExtensionService::ctor,12
+0,control,ExternalProviderImpl::CreateExternalProviders,10
+0,control,extensions::InstallVerifier::Init,2
+0,control,ExtensionService::Init,31
+0,control,ComponentLoader::LoadAll,560
+0,control,InstalledLoader::LoadAllExtensions,10
+0,control,RecordExtensionsMetrics,92
+0,control,ExtensionService::EnabledReloadableExtensions,2
+0,control,DelayedInstallManager::FinishInstallationsDelayedByShutdown,2
+0,control,ExtensionService::SetReadyAndNotifyListeners,4
+0,control,ExternalProviderManager::CheckForExternalUpdates,4
+0,control,SafeBrowsingVerdictHandler::Init,1
+0,control,ChromeBrowserMainParts::PostProfileInit,3
+0,control,ChromeBrowserMainParts::PreBrowserStart,30
+0,control,StartupBrowserCreator::Start,2
+0,control,StartupBrowserCreator::ProcessCmdLineImpl,17956
+0,control,ThrottlingURLLoader::ThrottlingURLLoader,3
+0,control,ThrottlingURLLoader::Start,68
+0,control,ResourceRequest::TrustedParams.copy,12
+0,control,CookieAccessObserver.copy,7
+0,control,TrustTokenAccessObserver.copy,4
+0,control,URLLoaderNetworkServiceObserver.copy,4
+0,control,DevToolsObserver.copy,4
+0,control,DeviceBoundSessionAccessObserver.copy,6
+0,control,AcceptCHFrameObserver.copy,5
+0,control,SharedDictionaryAccessObserver.copy,6
+0,control,ThrottlingURLLoader::StartNow,23
+0,control,ChromeBrowserMainParts::PostBrowserStart,50
+0,control,ChromeBrowserMainParts::PreMainMessageLoopRun,17
+0,control,BrowserMainLoop::PreMainMessageLoopRun,11
+0,control,BrowserMainLoop::CreateStartupTasks,2
+0,control,BrowserMainRunnerImpl::Initialize,1
+0,control,(no complete event),91300
+0,control,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableTaskQueue,5
+0,control,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableAllExceptBestEffortQueues,4
+0,control,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc Notify,6265
+0,control,SimpleWatcher::OnHandleReady unknown,1008
+0,control,Receive mojo reply storage.mojom.ServiceWorkerStorageControl,1295
+0,control,ThreadControllerImpl::RunTask mojo/public/cpp/bindings/lib/connector.cc PostDispatchNextMessageFromPipe,249
+0,control,Receive mojo message network.mojom.AcceptCHFrameObserver,5
+0,control,ThreadControllerImpl::RunTask chrome/browser/accessibility/accessibility_prefs/android/accessibility_prefs_controller.cc AccessibilityPrefsController,4
+0,control,ThreadControllerImpl::RunTask ui/base/pointer/touch_ui_controller.cc TouchUiController,4
+0,control,ThreadControllerImpl::RunTask content/browser/device/device_service.cc GetDeviceService,13
+0,control,ThreadControllerImpl::RunTask chrome/browser/metrics/network_quality_estimator_provider_impl.cc PostReplyOnNetworkQualityChanged,13
+0,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc ConnectToSignal,6
+0,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc StartAsyncMethodCall,557
+0,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc WaitForServiceToBeAvailableInternal,3
+0,control,ThreadControllerImpl::RunTask services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.cc MemoryInstrumentation,14
+0,control,ThreadControllerImpl::RunTask components/update_client/update_client.cc CleanupStaleDownloads,2
+0,control,ThreadControllerImpl::RunTask base/threading/sequence_bound_internal.h Construct,2
+0,control,Receive mojo message media_session.mojom.MediaControllerManager,3
+0,control,ThreadControllerImpl::RunTask components/ukm/ukm_service.cc OnRecorderParametersChanged,11
+0,control,ThreadControllerImpl::RunTask components/network_time/network_time_tracker.cc QueueCheckTime,15
+0,control,Receive mojo message cert_verifier.mojom.CertVerifierServiceFactory,1887
+0,control,ThreadControllerImpl::RunTask content/browser/field_trial_synchronizer.cc VariationIdsHeaderUpdated,72
+0,control,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/perfetto_tracing_backend.cc ConnectConsumer,468
+0,control,ThreadControllerImpl::RunTask components/viz/host/persistent_cache_sandboxed_file_factory.cc CreateFilesAsync,3
+0,control,ThreadControllerImpl::RunTask net/dns/system_dns_config_change_notifier.cc OnNotifyThreadsafe,6
+0,control,ThreadControllerImpl::RunTask content/browser/child_process_launcher_helper.cc PostLaunchOnLauncherThread,678
+0,control,ThreadControllerImpl::RunTask content/browser/network_sandbox.cc GrantSandboxAccessOnThreadPool,9
+0,control,CreateNetworkContextInternal,90
+0,control,Receive mojo message content.mojom.ChildProcessHost,528
+0,control,Receive mojo reply metrics.mojom.ChildHistogramFetcher,18
+0,control,Receive mojo reply network.mojom.NetworkService,4
+0,control,Receive mojo message network.mojom.NetLogProxySource,2
+0,control,Receive mojo message network.mojom.NetworkQualityEstimatorManagerClient,9
+0,control,Receive mojo message IPC.mojom.Channel,72
+0,control,Receive mojo message viz.mojom.GpuHost,62
+0,control,Receive mojo message viz.mojom.GpuLogging,5
+0,control,Receive mojo reply viz.mojom.GpuService,75
+0,control,ThreadControllerImpl::RunTask content/browser/browser_context_impl.cc BrowserContextImpl,2
+0,control,ThreadControllerImpl::RunTask services/preferences/tracked/pref_hash_filter.cc FinalizeFilterOnLoad,104
+0,control,Closed mojo endpoint prefs.mojom.ResetOnLoadObserver,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/bookmarks/chrome_bookmark_client.cc Init,3
+0,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_op_scheduler.cc MaybeRunOperation,16
+0,control,ThreadControllerImpl::RunTask base/memory_coordinator/async_memory_consumer_registration.cc AsyncMemoryConsumerRegistration,3
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc SetInMemoryBackend,3
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc DBLoaded,2
+0,control,ThreadControllerImpl::RunTask components/visitedlink/browser/partitioned_visitedlink_writer.cc OnVisitedLinkComplete,90
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc DoneRun,10
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc ~QueuedHistoryDBTask,7
+0,control,ThreadControllerImpl::RunTask components/server_certificate_database/server_certificate_database_service.cc GetAllCertificates,7
+0,control,ThreadControllerImpl::RunTask base/memory/memory_pressure_listener.cc AsyncMemoryPressureListenerRegistration,2
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc DataTypeStoreServiceImpl,6
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc CreateDataTypeStoreOnFrontendSequence,27
+0,control,Receive mojo message network.mojom.NetworkChangeManagerClient,13
+0,control,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldPreloadModel,2
+0,control,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldUnloadModelOnComplete,1
+0,control,ThreadControllerImpl::RunTask chrome/browser/enterprise/browser_management/browser_management_service.cc BrowserManagementService,8
+0,control,ThreadControllerImpl::RunTask components/history/metrics/domain_diversity_reporter.cc DomainDiversityReporter,15
+0,control,ThreadControllerImpl::RunTask chrome/browser/enterprise/signin/profile_management_disclaimer_service.cc ProfileManagementDisclaimerService,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc LowTrustPolicyInstallBlockManager,2
+0,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/shared_proto_database_provider.cc GetDBInstance,21
+0,control,ThreadControllerImpl::RunTask content/browser/declarative_performance_observer/declarative_performance_observer_store.cc LoadPoliciesOnDbSequence,2
+0,control,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetPSLExtensions,4
+0,control,Receive mojo message media_router.mojom.MediaRouteProvider,4
+0,control,ThreadControllerImpl::RunTask components/commerce/core/metrics/scheduled_metrics_manager.cc ScheduledMetricsManager,9
+0,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionLoaded,4
+0,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionInstalledAndLoaded,21
+0,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc RuntimeAPI,3
+0,control,ThreadControllerImpl::RunTask extensions/browser/process_manager.cc ProcessManager,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/extension_url_overrides_registrar.cc ExtensionUrlOverridesRegistrar,4
+0,control,ThreadControllerImpl::RunTask extensions/browser/manifest_v2_handler.cc ManifestV2Handler,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc ExtensionTracker,6
+0,control,ThreadControllerImpl::RunTask chrome/browser/themes/theme_service.cc Init,3
+0,control,ThreadControllerImpl::RunTask extensions/browser/api/protocol_handlers/protocol_handlers_manager.cc ProtocolHandlersManager,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/background/background_contents_service.cc StartObserving,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/signin/signin_policy_service.cc SigninPolicyService,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/activity_log/activity_log.cc ActivityLog,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/toolbar/toolbar_actions_model.cc ToolbarActionsModel,11
+0,control,ThreadControllerImpl::RunTask chrome/browser/apps/app_service/publishers/extension_apps_base.cc Initialize,4
+0,control,ThreadControllerImpl::RunTask extensions/browser/api/declarative/rules_cache_delegate.cc Init,5
+0,control,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_application_list_model.cc BackgroundApplicationListModel,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_mode_manager.cc RegisterProfile,2
+0,control,ThreadControllerImpl::RunTask extensions/browser/install_verifier.cc Init,4
+0,control,ThreadControllerImpl::RunTask extensions/browser/extension_user_script_loader.cc ExtensionUserScriptLoader,2
+0,control,ThreadControllerImpl::RunTask components/policy/core/common/policy_service_impl.cc OnUpdatePolicy,89
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetNextDownloadId,3
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryDownloads,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/external_pref_loader.cc LoadOnFileThread,10
+0,control,ThreadControllerImpl::RunTask components/component_updater/component_installer.cc RegisterWithInfo,78
+0,control,ThreadControllerImpl::RunTask chrome/browser/media/router/logger_list.cc Log,5
+0,control,Receive mojo message media_router.mojom.MediaRouter,19
+0,control,ThreadControllerImpl::RunTask components/sessions/core/command_storage_manager.cc GetLastSessionCommands,5
+0,control,ThreadControllerImpl::RunTask chrome/browser/component_updater/aim_eligibility_component_installer.cc OnCustomUninstall,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/bookmarks/bookmark_merged_surface_ordering_storage.cc LoadOnBackgroundThread,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/search_integrity/search_integrity.cc CheckSearchEngines,3
+0,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduleRequestNewLayerTreeFrameSink,47
+0,control,Receive mojo message media_session.mojom.AudioFocusManager,14
+0,control,ThreadControllerImpl::RunTask chrome/browser/media/router/mojo/media_router_desktop.cc RegisterMediaRoutesObserver,18
+0,control,Receive mojo message global_media_controls.mojom.DevicePickerProvider,4
+0,control,ThreadControllerImpl::RunTask ui/views/layout/animating_layout_manager.cc PostQueuedActions,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc Init,2
+0,control,ThreadControllerImpl::RunTask content/browser/tracing/background_tracing_manager_impl.cc ActivateForProcess,27
+0,control,ThreadControllerImpl::RunTask components/performance_manager/scenarios/browser_performance_scenarios.cc SetScenarioValue,7
+0,control,Receive mojo message network.mojom.CookieAccessObserver,6
+0,control,Receive mojo message network.mojom.TrustTokenAccessObserver,3
+0,control,Receive mojo message network.mojom.URLLoaderNetworkServiceObserver,4
+0,control,Receive mojo message network.mojom.DevToolsObserver,4
+0,control,Receive mojo message network.mojom.DeviceBoundSessionAccessObserver,5
+0,control,Receive mojo message network.mojom.SharedDictionaryAccessObserver,2
+0,control,Receive mojo message network.mojom.URLLoaderFactory,186
+0,control,Closed mojo endpoint network.mojom.URLLoader,2
+0,control,Closed mojo endpoint network.mojom.AcceptCHFrameObserver,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/profiles/profile_activity_metrics_recorder.cc OnBrowserActivated,37
+0,control,ThreadControllerImpl::RunTask content/browser/background_fetch/storage/database_task.cc Finished,11
+0,control,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc ArmOrNotify,5162
+0,control,Receive mojo message device.mojom.DeviceService,59
+0,control,ThreadControllerImpl::RunTask components/performance_manager/resource_attribution/queries.cc NotifyObservers,3
+0,control,Receive mojo message media_session.mojom.MediaController,6
+0,control,ThreadControllerImpl::RunTask chrome/browser/performance_manager/metrics/metrics_provider_desktop.cc PostDiskMetricsTask,2
+0,control,Receive mojo reply cert_verifier.mojom.CertVerifierServiceFactory,2
+0,control,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnStart,41
+0,control,Receive mojo message ukm.mojom.UkmRecorderFactory,3
+0,control,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc NotifyGpuInfoUpdate,27
+0,control,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc UpdateGpuExtraInfo,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc CleanupBlockedCacheAndExtensionsWhenReady,10
+0,control,ThreadControllerImpl::RunTask base/system/sys_info.cc GetHardwareInfo,2
+0,control,ThreadControllerImpl::RunTask components/sync_device_info/local_device_info_util.cc GetLocalDeviceNameInfo,5
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllData,27
+0,control,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc LoadSchemasOnFileTaskRunner,5
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllDataAndPreprocess,10
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFavicon,5
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetDomainDiversity,21
+0,control,Receive mojo message viz.mojom.CompositorFrameSinkClient,129
+0,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc InitDidGetDataFromBackend,3
+0,control,Closed mojo endpoint network.mojom.SharedDictionaryAccessObserver,8
+0,control,Closed mojo endpoint network.mojom.DeviceBoundSessionAccessObserver,11
+0,control,Closed mojo endpoint network.mojom.DevToolsObserver,9
+0,control,Closed mojo endpoint network.mojom.URLLoaderNetworkServiceObserver,9
+0,control,Closed mojo endpoint network.mojom.TrustTokenAccessObserver,8
+0,control,Closed mojo endpoint network.mojom.CookieAccessObserver,8
+0,control,Receive mojo message device.mojom.BatteryMonitor,5
+0,control,Receive mojo message media_session.mojom.MediaControllerObserver,7
+0,control,Receive mojo message cert_verifier.mojom.CertVerifierService,13
+0,control,Receive mojo message cert_verifier.mojom.CertVerifierServiceUpdater,2475
+0,control,Receive mojo message network.mojom.URLLoaderClient,13
+0,control,ThrottlingURLLoader::OnReceiveResponse,816
+0,control,UkmRecorderImpl::NotifyObserversWithNewEntry,30
+0,control,ThrottlingURLLoader::~ThrottlingURLLoader,2
+0,control,Receive mojo message memory_instrumentation.mojom.CoordinatorConnector,39
+0,control,Receive mojo message performance_manager.mojom.ChildProcessCoordinationUnit,510
+0,control,Receive mojo message content.mojom.ThreadTypeSwitcher,33
+0,control,Closed mojo endpoint ukm.mojom.UkmRecorderFactory,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/notifications/notification_platform_bridge_message_center.cc GetDisplayed,7
+0,control,Receive mojo reply media_session.mojom.AudioFocusManager,3
+0,control,Receive mojo reply device.mojom.BatteryMonitor,4
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllMetadata,129
+0,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc CommitWriteBatch,7
+0,control,ThreadControllerImpl::RunTask components/bookmarks/browser/model_loader.cc Load,59
+0,control,Closed mojo endpoint network.mojom.URLLoaderFactory,27
+0,control,Closed mojo endpoint memory_instrumentation.mojom.CoordinatorConnector,6
+0,control,Receive mojo message device.mojom.PowerMonitor,25
+0,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduledActionSendBeginMainFrame,17296
+0,control,cc::TaskGraphWorkQueue::ScheduleTasks,23
+0,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc FireReadyEventsImpl,7
+0,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/extensions/extensions_manager_impl.cc OnExtensionSystemReady,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc Start,16
+0,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/locks/partitioned_lock_manager.cc AcquireNextLockOrPostCompletion,4136
+0,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_app_publisher_helper.cc Init,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_apps.cc Initialize,5
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_metrics.cc WebAppMetrics,3
+0,control,ThreadControllerImpl::RunTask components/sync_bookmarks/bookmark_data_type_processor.cc ModelReadyToSync,3
+0,control,ThreadControllerImpl::RunTask components/commerce/core/subscriptions/subscriptions_manager.cc GetAllSubscriptions,8
+0,control,Closed mojo endpoint device.mojom.PowerMonitor,18
+0,control,ThreadControllerImpl::RunTask chrome/browser/lookalikes/lookalike_url_service.cc ForceUpdateEngagedSites,10946
+0,control,KeepAliveURLLoaderFactories::BindFactory,14
+0,control,FetchLaterLoaderFactories::BindFactory,6
+0,control,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/ukm_database_impl.cc InitDatabase,2
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/top_sites_backend.cc GetMostVisitedSites,52
+0,control,Receive mojo reply network.mojom.NetworkContext,71
+0,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc OnEncryptorReceived,202
+0,control,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnTimerTick,133
+0,control,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc TaskSetFinished,25
+0,control,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc RunOnWorkerThread,11
+0,control,ThreadControllerImpl::RunTask services/service_manager/public/cpp/interface_binder.h BindInterface,111
+0,control,ThreadControllerImpl::RunTask ipc/ipc_channel_proxy.cc OnChannelConnected,2601
+0,control,Receive mojo reply storage.mojom.LocalStorageControl,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/lookalikes/lookalike_url_navigation_throttle.cc PrewarmLookalikeCheckAsync,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/web_app_command_manager.cc OnCommandComplete,2
+0,control,Receive mojo message network.mojom.CrossOriginEmbedderPolicyReporter,6
+0,control,Receive mojo message network.mojom.DocumentIsolationPolicyReporter,6
+0,control,ThreadControllerImpl::RunTask components/webdata/common/web_database_service.cc DBLoaded,8
+0,control,ThreadControllerImpl::RunTask components/webdata/common/web_data_request_manager.cc RequestCompleted,500
+0,control,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc ScheduleBeginImplFrameDeadline,17061
+0,control,ThreadControllerImpl::RunTask cc/base/unique_notifier.cc Schedule,92
+0,control,Receive mojo message viz.mojom.Gpu,78
+0,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc PostTask,24
+0,control,Closed mojo endpoint network.mojom.CrossOriginEmbedderPolicyReporter,5
+0,control,Closed mojo endpoint network.mojom.DocumentIsolationPolicyReporter,4
+0,control,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc PostPendingBeginFrameTask,10
+0,control,Receive mojo message device.mojom.TimeZoneMonitor,21
+0,control,Closed mojo endpoint device.mojom.TimeZoneMonitor,7
+0,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc ProvideSwapFileForRenderer,63
+0,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAutofillableLoginsAsync,27
+0,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAllLoginsAsync,24
+0,control,ThreadControllerImpl::RunTask components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.cc DedupePersonalContextEntities,2
+0,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_selector.cc RunInitCallbackOnTaskRunner,38
+0,control,Receive mojo message media.mojom.InterfaceFactory,54
+0,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc BindHostReceiver,21
+0,control,Receive mojo message blink.mojom.BrowserInterfaceBroker,80
+0,control,ThreadControllerImpl::RunTask components/saved_tab_groups/internal/tab_group_sync_service_impl.cc SavedTabGroupModelLoaded,37
+0,control,Receive mojo message content.mojom.ChildMemoryConsumerRegistryHost,38
+0,control,ThreadControllerImpl::RunTask components/omnibox/browser/aim_eligibility_service.cc ScheduleServerEligibilityRequest,7
+0,control,ThreadControllerImpl::RunTask extensions/browser/state_store.cc StateStore,6
+0,control,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetGroupingInfo,17
+0,control,ThreadControllerImpl::RunTask components/value_store/value_store_frontend.cc Get,2
+0,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.h ParseLoadedEntries,495
+0,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunDestroyCallback,5
+0,control,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/segment_info_database.cc GetSegmentInfoForSegments,4
+0,control,ThreadControllerImpl::RunTask components/download/internal/common/in_progress_download_manager.cc OnDownloadsInitialized,4
+0,control,ThreadControllerImpl::RunTask content/browser/download/download_manager_impl.cc PostInitialization,17
+0,control,ThreadControllerImpl::RunTask components/origin_trials/browser/leveldb_persistence_provider.cc OnDbLoad,10
+0,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartWeakCheck,8
+0,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartReuseCheck,12
+0,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunUpdateCallback,43
+0,control,Receive mojo message viz.mojom.FrameSinkManagerClient,24
+0,control,Receive mojo message viz.mojom.DisplayClient,2
+0,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc DidReceiveCompositorFrameAckOnImplThread,9
+0,control,Receive mojo message tracing.mojom.TracedProcess,11
+0,control,Closed mojo endpoint tracing.mojom.TracedProcess,3
+0,control,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/metadata_data_source.cc OnStart,1126
+0,control,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc Accept,396
+0,control,Receive mojo message blink.mojom.AssociatedInterfaceProvider,53
+0,control,Receive mojo message blink.mojom.LocalFrameHost,295
+0,control,Receive mojo message content.mojom.FrameHost,190
+0,control,ThreadControllerImpl::RunTask services/metrics/public/cpp/delegating_ukm_recorder.cc AddEntry,23
+0,control,Receive mojo message blink.mojom.DomStorageProvider,16
+0,control,Closed mojo endpoint blink.mojom.KeepAliveHandleFactory,6
+0,control,Closed mojo endpoint blink.mojom.AnchorElementInteractionHost,3
+0,control,Closed mojo endpoint blink.mojom.BrowserInterfaceBroker,1
+0,control,Receive mojo message performance_manager.mojom.ProcessCoordinationUnit,25
+0,control,Receive mojo reply content.mojom.NavigationClient,2185
+0,control,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc NotifyEndpointOfError,6
+0,control,Closed mojo endpoint media.mojom.InterfaceFactory,8
+0,control,Receive mojo message blink.mojom.FrameWidgetHost,6
+0,control,Receive mojo message blink.mojom.BackForwardCacheControllerHost,8
+0,control,ThreadControllerImpl::RunTask components/ukm/ukm_recorder_impl.cc NotifyAllObservers,18
+0,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_frame_host_impl.cc TakeNewDocumentPropertiesFromNavigation,8
+0,control,Receive mojo message blink.mojom.DevicePostureProvider,10
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryURL,15
+0,control,Receive mojo reply blink.mojom.Widget,6
+0,control,Receive mojo message language_detection.mojom.ContentLanguageDetectionDriver,4
+0,control,Receive mojo message blink.mojom.WidgetHost,40
+0,control,Receive mojo message blink.mojom.DevToolsSessionHost,13847
+0,control,ThreadControllerImpl::RunTask components/devtools/simple_devtools_protocol_client/simple_devtools_protocol_client.cc DispatchProtocolMessage,25
+0,control,ThreadControllerImpl::RunTask cc/trees/layer_tree_host_impl.cc DidPresentCompositorFrame,7
+0,control,ThreadControllerImpl::RunTask components/download/internal/background_service/navigation_monitor_impl.cc ScheduleBackupTask,3
+0,control,ThreadControllerImpl::RunTask ui/views/accessibility/view_ax_platform_node_delegate.cc PostFlushEventQueueTaskIfNecessary,20
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/lens/lens_search_contextualization_controller.cc CreatePageContextEligibilityAPI,2
+0,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_window_controller.cc OnWebContentsAttached,36
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/page_action/page_action_view.cc NotifyIsChipShowingChange,102
+0,control,Closed mojo endpoint media_session.mojom.AudioFocusManager,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc UpdateUi,2
+0,control,ThreadControllerImpl::RunTask components/optimization_guide/content/browser/page_context_eligibility_observer.cc StartApiLoading,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc ActorUiTabController,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/frame/browser_view.cc UpdateLoadingAnimations,8
+0,control,MetricsWebContentsObserver::MaybeRestorePageLoadTrackerForBackForwardCache,12
+0,control,MetricsWebContentsObserver::MaybeActivatePageLoadTracker,8
+0,control,Receive mojo message page_load_metrics.mojom.PageLoadMetrics,4
+0,control,MetricsWebContentsObserver::UpdateTiming,4
+0,control,ThreadControllerImpl::RunTask chrome/browser/ui/contextual_search/tab_contextualization_controller.cc DidFinishNavigation,2
+0,control,ThreadControllerImpl::RunTask components/permissions/permission_request_manager.cc ScheduleDequeueRequestIfNeeded,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/sync/glue/sync_start_util.cc StartSyncProxy,3
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFaviconsForURL,4
+0,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetMostRecentVisitsForGurl,3
+0,control,ThreadControllerImpl::RunTask chrome/browser/download/download_offline_content_provider.cc OnDownloadsInitialized,2
+0,control,Receive mojo message cc.mojom.RenderFrameMetadataObserverClient,16
+0,control,Receive mojo message translate.mojom.ContentTranslateDriver,55
+0,control,Receive mojo message blink.mojom.LocalMainFrameHost,4
+0,control,PrefetchURLLoaderInterceptor::MaybeCreateLoader,15
+0,control,PrefetchURLLoaderInterceptor::GetPrefetch,8
+0,control,PrefetchMatchResolver::FindPrefetch,8
+0,control,PrefetchMatchResolver::FindPrefetchInternal2,3
+0,control,PrefetchMatchResolver::UnblockForNoCandidates,4
+0,control,PrefetchMatchResolver::UnblockInternal,25
+0,control,PrefetchMatchResolver::UnblockInternal2,3
+0,control,PrefetchURLLoaderInterceptor::OnGetPrefetchComplete,3
+0,control,SearchPrefetchURLLoaderInterceptor::MaybeCreateLoader,33.5
+0,apple,ChromeBrowserMainParts::PreMainMessageLoopRunImpl,4142.791999999899
+0,apple,ChromeBrowserMainParts::CreateProfile,186
+0,apple,Profile::CreateProfile,2578
+0,apple,ProfileImpl::ctor,10967
+0,apple,ExtensionPrefs::InitPrefStore,6232
+0,apple,ExtensionPrefs::InitExtensionControlledPrefs,1
+0,apple,HostContentSettingsMap::HostContentSettingsMap,216
+0,apple,PolicyProvider::PolicyProvider,50
+0,apple,PrefProvider::PrefProvider,201
+0,apple,DefaultProvider::DefaultProvider,84
+0,apple,HistoryService::Init,1185
+0,apple,ProfileNetworkContextService::ctor,11
+0,apple,ProfileNetworkContextService::ConfigureNetworkContextParamsInternal,119
+0,apple,CreateNetworkContextInNetworkService,2060
+0,apple,ExtensionManagementFactory::BuildServiceInstanceFor,2
+0,apple,ExtensionManagement::ExtensionManagement::ctor,5
+0,apple,ExtensionManagement::Refresh,10
+0,apple,FontSettingsEventRouter::ctor,2
+0,apple,StorageFrontend::Init,4
+0,apple,extensions::FeatureProvider::FeatureProviderStatic,56
+0,apple,ChromeExtensionSystem::InitForRegularProfile,1
+0,apple,ChromeExtensionSystem::Shared::Init,796
+0,apple,ExtensionService::ExtensionService::ctor,8
+0,apple,ExternalProviderImpl::CreateExternalProviders,11
+0,apple,extensions::InstallVerifier::Init,4
+0,apple,ExtensionService::Init,28
+0,apple,ComponentLoader::LoadAll,3641
+0,apple,InstalledLoader::LoadAllExtensions,9
+0,apple,RecordExtensionsMetrics,87
+0,apple,ExtensionService::EnabledReloadableExtensions,1
+0,apple,DelayedInstallManager::FinishInstallationsDelayedByShutdown,2
+0,apple,ExtensionService::SetReadyAndNotifyListeners,3
+0,apple,ExternalProviderManager::CheckForExternalUpdates,4
+0,apple,SafeBrowsingVerdictHandler::Init,1
+0,apple,ChromeBrowserMainParts::PostProfileInit,2
+0,apple,ChromeBrowserMainParts::PreBrowserStart,27
+0,apple,StartupBrowserCreator::Start,1
+0,apple,StartupBrowserCreator::ProcessCmdLineImpl,19639
+0,apple,ThrottlingURLLoader::ThrottlingURLLoader,2
+0,apple,ThrottlingURLLoader::Start,18
+0,apple,ResourceRequest::TrustedParams.copy,3
+0,apple,CookieAccessObserver.copy,5
+0,apple,TrustTokenAccessObserver.copy,3
+0,apple,URLLoaderNetworkServiceObserver.copy,3
+0,apple,DevToolsObserver.copy,2
+0,apple,DeviceBoundSessionAccessObserver.copy,4
+0,apple,AcceptCHFrameObserver.copy,3
+0,apple,SharedDictionaryAccessObserver.copy,2
+0,apple,ThrottlingURLLoader::StartNow,11
+0,apple,ChromeBrowserMainParts::PostBrowserStart,36
+0,apple,ChromeBrowserMainParts::PreMainMessageLoopRun,3854
+0,apple,BrowserMainLoop::PreMainMessageLoopRun,7
+0,apple,BrowserMainLoop::CreateStartupTasks,1
+0,apple,BrowserMainRunnerImpl::Initialize,1
+0,apple,(no complete event),1872.25
+0,apple,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableTaskQueue,4
+0,apple,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableAllExceptBestEffortQueues,2
+0,apple,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc Notify,3737
+0,apple,SimpleWatcher::OnHandleReady unknown,4766
+0,apple,Receive mojo reply storage.mojom.ServiceWorkerStorageControl,30
+0,apple,ThreadControllerImpl::RunTask mojo/public/cpp/bindings/lib/connector.cc PostDispatchNextMessageFromPipe,6814
+0,apple,Receive mojo message network.mojom.AcceptCHFrameObserver,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/accessibility/accessibility_prefs/android/accessibility_prefs_controller.cc AccessibilityPrefsController,4
+0,apple,ThreadControllerImpl::RunTask ui/base/pointer/touch_ui_controller.cc TouchUiController,5
+0,apple,ThreadControllerImpl::RunTask content/browser/device/device_service.cc GetDeviceService,11
+0,apple,ThreadControllerImpl::RunTask chrome/browser/metrics/network_quality_estimator_provider_impl.cc PostReplyOnNetworkQualityChanged,5
+0,apple,ThreadControllerImpl::RunTask net/dns/system_dns_config_change_notifier.cc OnNotifyThreadsafe,3
+0,apple,ThreadControllerImpl::RunTask components/update_client/update_client.cc CleanupStaleDownloads,1
+0,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc ConnectToSignal,5
+0,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc StartAsyncMethodCall,2285
+0,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc WaitForServiceToBeAvailableInternal,2
+0,apple,ThreadControllerImpl::RunTask services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.cc MemoryInstrumentation,12
+0,apple,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/perfetto_tracing_backend.cc ConnectConsumer,67
+0,apple,ThreadControllerImpl::RunTask base/threading/sequence_bound_internal.h Construct,3
+0,apple,Receive mojo message media_session.mojom.MediaControllerManager,3
+0,apple,ThreadControllerImpl::RunTask components/ukm/ukm_service.cc OnRecorderParametersChanged,7
+0,apple,ThreadControllerImpl::RunTask components/network_time/network_time_tracker.cc QueueCheckTime,4
+0,apple,Receive mojo message cert_verifier.mojom.CertVerifierServiceFactory,1260
+0,apple,ThreadControllerImpl::RunTask content/browser/field_trial_synchronizer.cc VariationIdsHeaderUpdated,55
+0,apple,ThreadControllerImpl::RunTask content/browser/network_sandbox.cc GrantSandboxAccessOnThreadPool,3
+0,apple,CreateNetworkContextInternal,65
+0,apple,ThreadControllerImpl::RunTask content/browser/child_process_launcher_helper.cc PostLaunchOnLauncherThread,635
+0,apple,ThreadControllerImpl::RunTask components/viz/host/persistent_cache_sandboxed_file_factory.cc CreateFilesAsync,2
+0,apple,ThreadControllerImpl::RunTask content/browser/browser_context_impl.cc BrowserContextImpl,2
+0,apple,ThreadControllerImpl::RunTask services/preferences/tracked/pref_hash_filter.cc FinalizeFilterOnLoad,89
+0,apple,Closed mojo endpoint prefs.mojom.ResetOnLoadObserver,3
+0,apple,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/ukm_database_impl.cc InitDatabase,1
+0,apple,ThreadControllerImpl::RunTask base/memory_coordinator/async_memory_consumer_registration.cc AsyncMemoryConsumerRegistration,2
+0,apple,Receive mojo message IPC.mojom.Channel,28
+0,apple,ThreadControllerImpl::RunTask base/memory/memory_pressure_listener.cc AsyncMemoryPressureListenerRegistration,1
+0,apple,Receive mojo message content.mojom.ChildProcessHost,76
+0,apple,ThreadControllerImpl::RunTask chrome/browser/bookmarks/chrome_bookmark_client.cc Init,1
+0,apple,Receive mojo message viz.mojom.GpuHost,48
+0,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_op_scheduler.cc MaybeRunOperation,11
+0,apple,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldPreloadModel,1
+0,apple,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldUnloadModelOnComplete,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/enterprise/browser_management/browser_management_service.cc BrowserManagementService,6
+0,apple,Receive mojo message viz.mojom.GpuLogging,4
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc DataTypeStoreServiceImpl,4
+0,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/shared_proto_database_provider.cc GetDBInstance,18
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc CreateDataTypeStoreOnFrontendSequence,19
+0,apple,ThreadControllerImpl::RunTask components/history/metrics/domain_diversity_reporter.cc DomainDiversityReporter,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/enterprise/signin/profile_management_disclaimer_service.cc ProfileManagementDisclaimerService,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc LowTrustPolicyInstallBlockManager,2
+0,apple,Receive mojo message media_router.mojom.MediaRouteProvider,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/media/router/logger_list.cc Log,5
+0,apple,Receive mojo message media_router.mojom.MediaRouter,23
+0,apple,Receive mojo reply viz.mojom.GpuService,54
+0,apple,Receive mojo reply metrics.mojom.ChildHistogramFetcher,12
+0,apple,ThreadControllerImpl::RunTask components/commerce/core/metrics/scheduled_metrics_manager.cc ScheduledMetricsManager,8
+0,apple,ThreadControllerImpl::RunTask components/server_certificate_database/server_certificate_database_service.cc GetAllCertificates,7
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc SetInMemoryBackend,2
+0,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionLoaded,3
+0,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionInstalledAndLoaded,19
+0,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc RuntimeAPI,2
+0,apple,ThreadControllerImpl::RunTask extensions/browser/process_manager.cc ProcessManager,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/extension_url_overrides_registrar.cc ExtensionUrlOverridesRegistrar,4
+0,apple,ThreadControllerImpl::RunTask extensions/browser/manifest_v2_handler.cc ManifestV2Handler,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc ExtensionTracker,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/themes/theme_service.cc Init,1
+0,apple,ThreadControllerImpl::RunTask extensions/browser/api/protocol_handlers/protocol_handlers_manager.cc ProtocolHandlersManager,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/background/background_contents_service.cc StartObserving,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/signin/signin_policy_service.cc SigninPolicyService,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/activity_log/activity_log.cc ActivityLog,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/toolbar/toolbar_actions_model.cc ToolbarActionsModel,11
+0,apple,ThreadControllerImpl::RunTask chrome/browser/apps/app_service/publishers/extension_apps_base.cc Initialize,5
+0,apple,ThreadControllerImpl::RunTask extensions/browser/api/declarative/rules_cache_delegate.cc Init,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_application_list_model.cc BackgroundApplicationListModel,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_mode_manager.cc RegisterProfile,2
+0,apple,ThreadControllerImpl::RunTask extensions/browser/install_verifier.cc Init,3
+0,apple,ThreadControllerImpl::RunTask extensions/browser/extension_user_script_loader.cc ExtensionUserScriptLoader,1
+0,apple,ThreadControllerImpl::RunTask components/policy/core/common/policy_service_impl.cc OnUpdatePolicy,192
+0,apple,ThreadControllerImpl::RunTask components/component_updater/component_installer.cc RegisterWithInfo,54
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/external_pref_loader.cc LoadOnFileThread,9
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc DBLoaded,6
+0,apple,ThreadControllerImpl::RunTask components/visitedlink/browser/partitioned_visitedlink_writer.cc OnVisitedLinkComplete,46
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc DoneRun,6
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc ~QueuedHistoryDBTask,2
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetNextDownloadId,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/component_updater/aim_eligibility_component_installer.cc OnCustomUninstall,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/bookmarks/bookmark_merged_surface_ordering_storage.cc LoadOnBackgroundThread,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/search_integrity/search_integrity.cc CheckSearchEngines,2
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryDownloads,1
+0,apple,ThreadControllerImpl::RunTask components/sessions/core/command_storage_manager.cc GetLastSessionCommands,4
+0,apple,Receive mojo reply network.mojom.NetworkService,3
+0,apple,Receive mojo message network.mojom.NetLogProxySource,2
+0,apple,Receive mojo message network.mojom.NetworkQualityEstimatorManagerClient,3
+0,apple,Receive mojo message network.mojom.NetworkChangeManagerClient,5
+0,apple,ThreadControllerImpl::RunTask content/browser/declarative_performance_observer/declarative_performance_observer_store.cc LoadPoliciesOnDbSequence,3
+0,apple,Receive mojo reply storage.mojom.LocalStorageControl,2
+0,apple,Receive mojo message network.mojom.DnsConfigChangeManagerClient,2
+0,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduleRequestNewLayerTreeFrameSink,45
+0,apple,Receive mojo message media_session.mojom.AudioFocusManager,8
+0,apple,ThreadControllerImpl::RunTask chrome/browser/media/router/mojo/media_router_desktop.cc RegisterMediaRoutesObserver,11
+0,apple,Receive mojo message global_media_controls.mojom.DevicePickerProvider,3
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFavicon,6
+0,apple,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetPSLExtensions,4
+0,apple,ThreadControllerImpl::RunTask ui/views/layout/animating_layout_manager.cc PostQueuedActions,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc Init,2
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/top_sites_backend.cc GetMostVisitedSites,45
+0,apple,ThreadControllerImpl::RunTask content/browser/tracing/background_tracing_manager_impl.cc ActivateForProcess,19
+0,apple,ThreadControllerImpl::RunTask components/performance_manager/scenarios/browser_performance_scenarios.cc SetScenarioValue,8
+0,apple,Receive mojo message network.mojom.CookieAccessObserver,4
+0,apple,Receive mojo message network.mojom.TrustTokenAccessObserver,3
+0,apple,Receive mojo message network.mojom.URLLoaderNetworkServiceObserver,3
+0,apple,Receive mojo message network.mojom.DevToolsObserver,2
+0,apple,Receive mojo message network.mojom.DeviceBoundSessionAccessObserver,5
+0,apple,Receive mojo message network.mojom.SharedDictionaryAccessObserver,2
+0,apple,Receive mojo message network.mojom.URLLoaderFactory,1290
+0,apple,Closed mojo endpoint network.mojom.URLLoader,1
+0,apple,Closed mojo endpoint network.mojom.AcceptCHFrameObserver,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/profiles/profile_activity_metrics_recorder.cc OnBrowserActivated,25
+0,apple,ThreadControllerImpl::RunTask services/service_manager/public/cpp/interface_binder.h BindInterface,64
+0,apple,ThreadControllerImpl::RunTask ipc/ipc_channel_proxy.cc OnChannelConnected,595
+0,apple,ThreadControllerImpl::RunTask chrome/browser/performance_manager/metrics/metrics_provider_desktop.cc PostDiskMetricsTask,1
+0,apple,Receive mojo message network.mojom.URLLoaderClient,10
+0,apple,ThrottlingURLLoader::OnReceiveResponse,4553
+0,apple,UkmRecorderImpl::NotifyObserversWithNewEntry,6
+0,apple,ThrottlingURLLoader::~ThrottlingURLLoader,1
+0,apple,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnStart,50
+0,apple,ThreadControllerImpl::RunTask content/browser/background_fetch/storage/database_task.cc Finished,9
+0,apple,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc ArmOrNotify,75
+0,apple,Receive mojo message device.mojom.DeviceService,31
+0,apple,ThreadControllerImpl::RunTask components/performance_manager/resource_attribution/queries.cc NotifyObservers,5
+0,apple,Receive mojo message media_session.mojom.MediaController,7
+0,apple,Receive mojo reply cert_verifier.mojom.CertVerifierServiceFactory,1
+0,apple,Receive mojo message ukm.mojom.UkmRecorderFactory,3
+0,apple,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc NotifyGpuInfoUpdate,223
+0,apple,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc UpdateGpuExtraInfo,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc CleanupBlockedCacheAndExtensionsWhenReady,10
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllData,108
+0,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc InitDidGetDataFromBackend,2
+0,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_network_observer.cc NotifyConnectionChanged,3
+0,apple,Receive mojo message viz.mojom.CompositorFrameSinkClient,39
+0,apple,ThreadControllerImpl::RunTask base/system/sys_info.cc GetHardwareInfo,3
+0,apple,ThreadControllerImpl::RunTask components/sync_device_info/local_device_info_util.cc GetLocalDeviceNameInfo,4
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetDomainDiversity,28
+0,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc LoadSchemasOnFileTaskRunner,5
+0,apple,Receive mojo reply network.mojom.NetworkContext,1646
+0,apple,Closed mojo endpoint network.mojom.SharedDictionaryAccessObserver,5
+0,apple,Closed mojo endpoint network.mojom.DeviceBoundSessionAccessObserver,7
+0,apple,Closed mojo endpoint network.mojom.DevToolsObserver,7
+0,apple,Closed mojo endpoint network.mojom.URLLoaderNetworkServiceObserver,6
+0,apple,Closed mojo endpoint network.mojom.TrustTokenAccessObserver,6
+0,apple,Closed mojo endpoint network.mojom.CookieAccessObserver,12
+0,apple,Receive mojo message viz.mojom.Gpu,1899
+0,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc ProvideSwapFileForRenderer,20
+0,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc PostTask,23
+0,apple,Closed mojo endpoint network.mojom.URLLoaderFactory,16
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllDataAndPreprocess,7
+0,apple,Receive mojo message device.mojom.BatteryMonitor,3
+0,apple,Receive mojo message media_session.mojom.MediaControllerObserver,5
+0,apple,Receive mojo message cert_verifier.mojom.CertVerifierService,7
+0,apple,ThreadControllerImpl::RunTask chrome/browser/lookalikes/lookalike_url_service.cc ForceUpdateEngagedSites,821
+0,apple,KeepAliveURLLoaderFactories::BindFactory,5
+0,apple,FetchLaterLoaderFactories::BindFactory,4
+0,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_selector.cc RunInitCallbackOnTaskRunner,550
+0,apple,Receive mojo message tracing.mojom.TracedProcess,249
+0,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc BindHostReceiver,66
+0,apple,Receive mojo message cert_verifier.mojom.CertVerifierServiceUpdater,1347
+0,apple,Closed mojo endpoint ukm.mojom.UkmRecorderFactory,2
+0,apple,Receive mojo message memory_instrumentation.mojom.CoordinatorConnector,42
+0,apple,Receive mojo message performance_manager.mojom.ChildProcessCoordinationUnit,286
+0,apple,Receive mojo message content.mojom.ThreadTypeSwitcher,485
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllMetadata,131
+0,apple,ThreadControllerImpl::RunTask components/bookmarks/browser/model_loader.cc Load,50
+0,apple,ThreadControllerImpl::RunTask chrome/browser/notifications/notification_platform_bridge_message_center.cc GetDisplayed,25
+0,apple,Receive mojo reply media_session.mojom.AudioFocusManager,1
+0,apple,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc Accept,827
+0,apple,Receive mojo message blink.mojom.AssociatedInterfaceProvider,61
+0,apple,Receive mojo message blink.mojom.BrowserInterfaceBroker,76
+0,apple,Receive mojo message blink.mojom.LocalFrameHost,315
+0,apple,Receive mojo reply device.mojom.BatteryMonitor,2
+0,apple,Receive mojo message device.mojom.TimeZoneMonitor,293
+0,apple,Receive mojo message network.mojom.CrossOriginEmbedderPolicyReporter,5
+0,apple,Receive mojo message network.mojom.DocumentIsolationPolicyReporter,4
+0,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc CommitWriteBatch,8
+0,apple,ThreadControllerImpl::RunTask services/metrics/public/cpp/delegating_ukm_recorder.cc AddEntry,16
+0,apple,Receive mojo message content.mojom.FrameHost,543
+0,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.h ParseLoadedEntries,316
+0,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunDestroyCallback,1
+0,apple,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/metadata_data_source.cc OnStart,3748
+0,apple,Closed mojo endpoint tracing.mojom.TracedProcess,2
+0,apple,Receive mojo message media.mojom.InterfaceFactory,41
+0,apple,Receive mojo message content.mojom.ChildMemoryConsumerRegistryHost,20
+0,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc OnEncryptorReceived,407
+0,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/extensions/extensions_manager_impl.cc OnExtensionSystemReady,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc Start,9
+0,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/locks/partitioned_lock_manager.cc AcquireNextLockOrPostCompletion,47
+0,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_app_publisher_helper.cc Init,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_apps.cc Initialize,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_metrics.cc WebAppMetrics,1
+0,apple,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnTimerTick,27
+0,apple,Receive mojo message blink.mojom.DomStorageProvider,10
+0,apple,ThreadControllerImpl::RunTask components/sync_bookmarks/bookmark_data_type_processor.cc ModelReadyToSync,1
+0,apple,ThreadControllerImpl::RunTask components/commerce/core/subscriptions/subscriptions_manager.cc GetAllSubscriptions,5
+0,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc FireReadyEventsImpl,3
+0,apple,Closed mojo endpoint memory_instrumentation.mojom.CoordinatorConnector,4
+0,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduledActionSendBeginMainFrame,2733
+0,apple,cc::TaskGraphWorkQueue::ScheduleTasks,6
+0,apple,Receive mojo reply content.mojom.NavigationClient,3361
+0,apple,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc NotifyEndpointOfError,44
+0,apple,Receive mojo message blink.mojom.FrameWidgetHost,4
+0,apple,Closed mojo endpoint blink.mojom.KeepAliveHandleFactory,3
+0,apple,Closed mojo endpoint device.mojom.TimeZoneMonitor,14
+0,apple,Receive mojo message device.mojom.PowerMonitor,13
+0,apple,Closed mojo endpoint network.mojom.CrossOriginEmbedderPolicyReporter,3
+0,apple,Closed mojo endpoint network.mojom.DocumentIsolationPolicyReporter,2
+0,apple,Receive mojo message performance_manager.mojom.ProcessCoordinationUnit,11
+0,apple,ThreadControllerImpl::RunTask components/download/internal/common/in_progress_download_manager.cc OnDownloadsInitialized,2
+0,apple,ThreadControllerImpl::RunTask components/origin_trials/browser/leveldb_persistence_provider.cc OnDbLoad,7
+0,apple,ThreadControllerImpl::RunTask components/webdata/common/web_database_service.cc DBLoaded,6
+0,apple,ThreadControllerImpl::RunTask components/webdata/common/web_data_request_manager.cc RequestCompleted,473
+0,apple,Receive mojo message blink.mojom.BackForwardCacheControllerHost,3
+0,apple,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/segment_info_database.cc GetSegmentInfoForSegments,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/web_app_command_manager.cc OnCommandComplete,1
+0,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAutofillableLoginsAsync,40
+0,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAllLoginsAsync,38
+0,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunUpdateCallback,20
+0,apple,Closed mojo endpoint media.mojom.InterfaceFactory,7
+0,apple,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc TaskSetFinished,7
+0,apple,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc RunOnWorkerThread,4
+0,apple,ThreadControllerImpl::RunTask components/ukm/ukm_recorder_impl.cc NotifyAllObservers,554
+0,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_frame_host_impl.cc TakeNewDocumentPropertiesFromNavigation,141
+0,apple,Receive mojo reply blink.mojom.Widget,4
+0,apple,Receive mojo message blink.mojom.WidgetHost,1120
+0,apple,Closed mojo endpoint device.mojom.PowerMonitor,13
+0,apple,ThreadControllerImpl::RunTask content/browser/download/download_manager_impl.cc PostInitialization,16
+0,apple,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc ScheduleBeginImplFrameDeadline,880
+0,apple,ThreadControllerImpl::RunTask components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.cc DedupePersonalContextEntities,1
+0,apple,ThreadControllerImpl::RunTask cc/base/unique_notifier.cc Schedule,36
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryURL,623
+0,apple,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetGroupingInfo,42
+0,apple,ThreadControllerImpl::RunTask components/saved_tab_groups/internal/tab_group_sync_service_impl.cc SavedTabGroupModelLoaded,374
+0,apple,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc PostPendingBeginFrameTask,8
+0,apple,Receive mojo message blink.mojom.DevicePostureProvider,30
+0,apple,Receive mojo message language_detection.mojom.ContentLanguageDetectionDriver,2
+0,apple,Receive mojo message blink.mojom.DevToolsSessionHost,15434
+0,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartWeakCheck,4
+0,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartReuseCheck,6
+0,apple,ThreadControllerImpl::RunTask components/devtools/simple_devtools_protocol_client/simple_devtools_protocol_client.cc DispatchProtocolMessage,341
+0,apple,Receive mojo message viz.mojom.FrameSinkManagerClient,13
+0,apple,Receive mojo message viz.mojom.DisplayClient,1
+0,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc DidReceiveCompositorFrameAckOnImplThread,2
+0,apple,ThreadControllerImpl::RunTask extensions/browser/state_store.cc StateStore,5
+0,apple,ThreadControllerImpl::RunTask components/value_store/value_store_frontend.cc Get,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/lens/lens_search_contextualization_controller.cc CreatePageContextEligibilityAPI,2
+0,apple,ThreadControllerImpl::RunTask components/download/internal/background_service/navigation_monitor_impl.cc ScheduleBackupTask,2
+0,apple,MetricsWebContentsObserver::MaybeRestorePageLoadTrackerForBackForwardCache,12
+0,apple,MetricsWebContentsObserver::MaybeActivatePageLoadTracker,4
+0,apple,ThreadControllerImpl::RunTask ui/views/accessibility/view_ax_platform_node_delegate.cc PostFlushEventQueueTaskIfNecessary,32
+0,apple,Receive mojo message page_load_metrics.mojom.PageLoadMetrics,3
+0,apple,MetricsWebContentsObserver::UpdateTiming,3
+0,apple,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_window_controller.cc OnWebContentsAttached,25
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/views/page_action/page_action_view.cc NotifyIsChipShowingChange,20
+0,apple,Receive mojo message cc.mojom.RenderFrameMetadataObserverClient,9
+0,apple,ThreadControllerImpl::RunTask components/optimization_guide/content/browser/page_context_eligibility_observer.cc StartApiLoading,3
+0,apple,Closed mojo endpoint media_session.mojom.AudioFocusManager,2
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFaviconsForURL,2
+0,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetMostRecentVisitsForGurl,2
+0,apple,ThreadControllerImpl::RunTask chrome/browser/ui/contextual_search/tab_contextualization_controller.cc DidFinishNavigation,1
+0,apple,ThreadControllerImpl::RunTask components/permissions/permission_request_manager.cc ScheduleDequeueRequestIfNeeded,1
+0,apple,ThreadControllerImpl::RunTask chrome/browser/sync/glue/sync_start_util.cc StartSyncProxy,4
+0,apple,ThreadControllerImpl::RunTask components/omnibox/browser/aim_eligibility_service.cc ScheduleServerEligibilityRequest,4
+0,apple,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc UpdateUi,2
+0,apple,Receive mojo message blink.mojom.LocalMainFrameHost,3
+0,apple,Receive mojo message translate.mojom.ContentTranslateDriver,40
+0,apple,ThreadControllerImpl::RunTask cc/trees/layer_tree_host_impl.cc DidPresentCompositorFrame,1
+1,control,CreateNetworkContextInNetworkService,518.0
+1,control,BrowserProcessImpl::PreMainMessageLoopRun,123
+1,control,ChromeBrowserMainParts::PreMainMessageLoopRunImpl,364
+1,control,ChromeBrowserMainParts::PreProfileInit,23317
+1,control,ChromeBrowserMainParts::CreateProfile,181
+1,control,Profile::CreateProfile,842
+1,control,ProfileImpl::ctor,13415
+1,control,ExtensionPrefs::InitPrefStore,4
+1,control,ExtensionPrefs::InitExtensionControlledPrefs,2
+1,control,HostContentSettingsMap::HostContentSettingsMap,229
+1,control,PolicyProvider::PolicyProvider,53
+1,control,PrefProvider::PrefProvider,225
+1,control,DefaultProvider::DefaultProvider,97
+1,control,HistoryService::Init,64
+1,control,ProfileNetworkContextService::ctor,15
+1,control,ProfileNetworkContextService::ConfigureNetworkContextParamsInternal,96
+1,control,ExtensionManagementFactory::BuildServiceInstanceFor,66
+1,control,ExtensionManagement::ExtensionManagement::ctor,20
+1,control,ExtensionManagement::Refresh,9
+1,control,FontSettingsEventRouter::ctor,3
+1,control,StorageFrontend::Init,5
+1,control,extensions::FeatureProvider::FeatureProviderStatic,57
+1,control,ChromeExtensionSystem::InitForRegularProfile,3
+1,control,ChromeExtensionSystem::Shared::Init,53
+1,control,ExtensionService::ExtensionService::ctor,10
+1,control,ExternalProviderImpl::CreateExternalProviders,10
+1,control,extensions::InstallVerifier::Init,2
+1,control,ExtensionService::Init,30
+1,control,ComponentLoader::LoadAll,579
+1,control,InstalledLoader::LoadAllExtensions,11
+1,control,RecordExtensionsMetrics,83
+1,control,ExtensionService::EnabledReloadableExtensions,1
+1,control,DelayedInstallManager::FinishInstallationsDelayedByShutdown,2
+1,control,ExtensionService::SetReadyAndNotifyListeners,4
+1,control,ExternalProviderManager::CheckForExternalUpdates,5
+1,control,SafeBrowsingVerdictHandler::Init,2
+1,control,ChromeBrowserMainParts::PostProfileInit,2
+1,control,ChromeBrowserMainParts::PreBrowserStart,29
+1,control,StartupBrowserCreator::Start,4
+1,control,StartupBrowserCreator::ProcessCmdLineImpl,34545
+1,control,ThrottlingURLLoader::ThrottlingURLLoader,3
+1,control,ThrottlingURLLoader::Start,3740
+1,control,ResourceRequest::TrustedParams.copy,11
+1,control,CookieAccessObserver.copy,11
+1,control,TrustTokenAccessObserver.copy,6
+1,control,URLLoaderNetworkServiceObserver.copy,9
+1,control,DevToolsObserver.copy,4
+1,control,DeviceBoundSessionAccessObserver.copy,5
+1,control,AcceptCHFrameObserver.copy,4
+1,control,SharedDictionaryAccessObserver.copy,11
+1,control,ThrottlingURLLoader::StartNow,25
+1,control,ChromeBrowserMainParts::PostBrowserStart,57
+1,control,ChromeBrowserMainParts::PreMainMessageLoopRun,16
+1,control,BrowserMainLoop::PreMainMessageLoopRun,9
+1,control,BrowserMainLoop::CreateStartupTasks,2
+1,control,BrowserMainRunnerImpl::Initialize,1
+1,control,(no complete event),68144.0
+1,control,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableTaskQueue,7
+1,control,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableAllExceptBestEffortQueues,3
+1,control,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc Notify,317
+1,control,SimpleWatcher::OnHandleReady unknown,962
+1,control,Receive mojo reply storage.mojom.ServiceWorkerStorageControl,35
+1,control,ThreadControllerImpl::RunTask mojo/public/cpp/bindings/lib/connector.cc PostDispatchNextMessageFromPipe,239
+1,control,Receive mojo message network.mojom.AcceptCHFrameObserver,2216
+1,control,ThreadControllerImpl::RunTask chrome/browser/accessibility/accessibility_prefs/android/accessibility_prefs_controller.cc AccessibilityPrefsController,6
+1,control,ThreadControllerImpl::RunTask ui/base/pointer/touch_ui_controller.cc TouchUiController,5
+1,control,ThreadControllerImpl::RunTask content/browser/device/device_service.cc GetDeviceService,23
+1,control,ThreadControllerImpl::RunTask chrome/browser/metrics/network_quality_estimator_provider_impl.cc PostReplyOnNetworkQualityChanged,12
+1,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc ConnectToSignal,7
+1,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc StartAsyncMethodCall,6567
+1,control,ThreadControllerImpl::RunTask dbus/object_proxy.cc WaitForServiceToBeAvailableInternal,4
+1,control,ThreadControllerImpl::RunTask services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.cc MemoryInstrumentation,17
+1,control,ThreadControllerImpl::RunTask components/update_client/update_client.cc CleanupStaleDownloads,2
+1,control,ThreadControllerImpl::RunTask base/threading/sequence_bound_internal.h Construct,7
+1,control,Receive mojo message media_session.mojom.MediaControllerManager,5
+1,control,ThreadControllerImpl::RunTask components/ukm/ukm_service.cc OnRecorderParametersChanged,11
+1,control,ThreadControllerImpl::RunTask components/network_time/network_time_tracker.cc QueueCheckTime,5
+1,control,Receive mojo message cert_verifier.mojom.CertVerifierServiceFactory,1461
+1,control,ThreadControllerImpl::RunTask content/browser/field_trial_synchronizer.cc VariationIdsHeaderUpdated,79
+1,control,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/perfetto_tracing_backend.cc ConnectConsumer,557
+1,control,ThreadControllerImpl::RunTask components/viz/host/persistent_cache_sandboxed_file_factory.cc CreateFilesAsync,3
+1,control,ThreadControllerImpl::RunTask net/dns/system_dns_config_change_notifier.cc OnNotifyThreadsafe,6
+1,control,ThreadControllerImpl::RunTask content/browser/child_process_launcher_helper.cc PostLaunchOnLauncherThread,3004
+1,control,ThreadControllerImpl::RunTask content/browser/network_sandbox.cc GrantSandboxAccessOnThreadPool,6
+1,control,CreateNetworkContextInternal,99
+1,control,Receive mojo message content.mojom.ChildProcessHost,95
+1,control,Receive mojo reply metrics.mojom.ChildHistogramFetcher,16
+1,control,Receive mojo reply network.mojom.NetworkService,5
+1,control,Receive mojo message network.mojom.NetLogProxySource,2
+1,control,Receive mojo message network.mojom.NetworkQualityEstimatorManagerClient,9
+1,control,Receive mojo message IPC.mojom.Channel,74
+1,control,Receive mojo message viz.mojom.GpuHost,63
+1,control,Receive mojo message viz.mojom.GpuLogging,4
+1,control,Receive mojo reply viz.mojom.GpuService,71
+1,control,ThreadControllerImpl::RunTask content/browser/browser_context_impl.cc BrowserContextImpl,3
+1,control,ThreadControllerImpl::RunTask services/preferences/tracked/pref_hash_filter.cc FinalizeFilterOnLoad,92
+1,control,Closed mojo endpoint prefs.mojom.ResetOnLoadObserver,4
+1,control,ThreadControllerImpl::RunTask chrome/browser/bookmarks/chrome_bookmark_client.cc Init,3
+1,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_op_scheduler.cc MaybeRunOperation,17
+1,control,Receive mojo message network.mojom.NetworkChangeManagerClient,17
+1,control,ThreadControllerImpl::RunTask base/memory_coordinator/async_memory_consumer_registration.cc AsyncMemoryConsumerRegistration,3
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc SetInMemoryBackend,3
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc DBLoaded,3
+1,control,ThreadControllerImpl::RunTask components/visitedlink/browser/partitioned_visitedlink_writer.cc OnVisitedLinkComplete,122
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc DoneRun,11
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc ~QueuedHistoryDBTask,7
+1,control,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldPreloadModel,2
+1,control,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldUnloadModelOnComplete,1
+1,control,ThreadControllerImpl::RunTask base/memory/memory_pressure_listener.cc AsyncMemoryPressureListenerRegistration,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/enterprise/browser_management/browser_management_service.cc BrowserManagementService,9
+1,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/shared_proto_database_provider.cc GetDBInstance,38
+1,control,ThreadControllerImpl::RunTask content/browser/declarative_performance_observer/declarative_performance_observer_store.cc LoadPoliciesOnDbSequence,3
+1,control,ThreadControllerImpl::RunTask components/server_certificate_database/server_certificate_database_service.cc GetAllCertificates,7
+1,control,ThreadControllerImpl::RunTask components/history/metrics/domain_diversity_reporter.cc DomainDiversityReporter,17
+1,control,ThreadControllerImpl::RunTask chrome/browser/enterprise/signin/profile_management_disclaimer_service.cc ProfileManagementDisclaimerService,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc LowTrustPolicyInstallBlockManager,3
+1,control,Receive mojo message media_router.mojom.MediaRouteProvider,3
+1,control,ThreadControllerImpl::RunTask components/commerce/core/metrics/scheduled_metrics_manager.cc ScheduledMetricsManager,15
+1,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionLoaded,3
+1,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionInstalledAndLoaded,20
+1,control,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc RuntimeAPI,2
+1,control,ThreadControllerImpl::RunTask extensions/browser/process_manager.cc ProcessManager,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/extension_url_overrides_registrar.cc ExtensionUrlOverridesRegistrar,4
+1,control,ThreadControllerImpl::RunTask extensions/browser/manifest_v2_handler.cc ManifestV2Handler,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc ExtensionTracker,6
+1,control,ThreadControllerImpl::RunTask chrome/browser/themes/theme_service.cc Init,2
+1,control,ThreadControllerImpl::RunTask extensions/browser/api/protocol_handlers/protocol_handlers_manager.cc ProtocolHandlersManager,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/background/background_contents_service.cc StartObserving,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/signin/signin_policy_service.cc SigninPolicyService,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/activity_log/activity_log.cc ActivityLog,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/toolbar/toolbar_actions_model.cc ToolbarActionsModel,13
+1,control,ThreadControllerImpl::RunTask chrome/browser/apps/app_service/publishers/extension_apps_base.cc Initialize,4
+1,control,ThreadControllerImpl::RunTask extensions/browser/api/declarative/rules_cache_delegate.cc Init,5
+1,control,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_application_list_model.cc BackgroundApplicationListModel,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_mode_manager.cc RegisterProfile,3
+1,control,ThreadControllerImpl::RunTask extensions/browser/install_verifier.cc Init,4
+1,control,ThreadControllerImpl::RunTask extensions/browser/extension_user_script_loader.cc ExtensionUserScriptLoader,2
+1,control,ThreadControllerImpl::RunTask components/policy/core/common/policy_service_impl.cc OnUpdatePolicy,80
+1,control,ThreadControllerImpl::RunTask chrome/browser/media/router/logger_list.cc Log,6
+1,control,Receive mojo message media_router.mojom.MediaRouter,18
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetNextDownloadId,4
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryDownloads,3
+1,control,ThreadControllerImpl::RunTask components/component_updater/component_installer.cc RegisterWithInfo,77
+1,control,ThreadControllerImpl::RunTask components/sessions/core/command_storage_manager.cc GetLastSessionCommands,6
+1,control,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetPSLExtensions,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/component_updater/aim_eligibility_component_installer.cc OnCustomUninstall,3728
+1,control,ThreadControllerImpl::RunTask chrome/browser/bookmarks/bookmark_merged_surface_ordering_storage.cc LoadOnBackgroundThread,5
+1,control,ThreadControllerImpl::RunTask chrome/browser/search_integrity/search_integrity.cc CheckSearchEngines,4
+1,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduleRequestNewLayerTreeFrameSink,56
+1,control,Receive mojo message media_session.mojom.AudioFocusManager,12
+1,control,ThreadControllerImpl::RunTask chrome/browser/media/router/mojo/media_router_desktop.cc RegisterMediaRoutesObserver,19
+1,control,Receive mojo message global_media_controls.mojom.DevicePickerProvider,5
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/external_pref_loader.cc LoadOnFileThread,13
+1,control,ThreadControllerImpl::RunTask ui/views/layout/animating_layout_manager.cc PostQueuedActions,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc Init,3
+1,control,ThreadControllerImpl::RunTask content/browser/tracing/background_tracing_manager_impl.cc ActivateForProcess,24
+1,control,ThreadControllerImpl::RunTask components/performance_manager/scenarios/browser_performance_scenarios.cc SetScenarioValue,7
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc DataTypeStoreServiceImpl,5
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc CreateDataTypeStoreOnFrontendSequence,31
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFavicon,6
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/top_sites_backend.cc GetMostVisitedSites,47
+1,control,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/ukm_database_impl.cc InitDatabase,2
+1,control,Receive mojo message network.mojom.CookieAccessObserver,3
+1,control,Receive mojo message network.mojom.TrustTokenAccessObserver,5
+1,control,Receive mojo message network.mojom.URLLoaderNetworkServiceObserver,3
+1,control,Receive mojo message network.mojom.DevToolsObserver,5
+1,control,Receive mojo message network.mojom.DeviceBoundSessionAccessObserver,5
+1,control,Receive mojo message network.mojom.SharedDictionaryAccessObserver,3
+1,control,Receive mojo message network.mojom.URLLoaderFactory,205
+1,control,Closed mojo endpoint network.mojom.URLLoader,2
+1,control,Closed mojo endpoint network.mojom.AcceptCHFrameObserver,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/profiles/profile_activity_metrics_recorder.cc OnBrowserActivated,32
+1,control,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnStart,42
+1,control,ThreadControllerImpl::RunTask content/browser/background_fetch/storage/database_task.cc Finished,10
+1,control,ThreadControllerImpl::RunTask chrome/browser/performance_manager/metrics/metrics_provider_desktop.cc PostDiskMetricsTask,2
+1,control,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc ArmOrNotify,203
+1,control,Receive mojo message device.mojom.DeviceService,48
+1,control,ThreadControllerImpl::RunTask components/performance_manager/resource_attribution/queries.cc NotifyObservers,2
+1,control,Receive mojo message media_session.mojom.MediaController,10
+1,control,Receive mojo reply cert_verifier.mojom.CertVerifierServiceFactory,1
+1,control,Receive mojo message ukm.mojom.UkmRecorderFactory,3
+1,control,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc NotifyGpuInfoUpdate,31
+1,control,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc UpdateGpuExtraInfo,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc CleanupBlockedCacheAndExtensionsWhenReady,6
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetDomainDiversity,24
+1,control,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc LoadSchemasOnFileTaskRunner,7
+1,control,Receive mojo message network.mojom.URLLoaderClient,14
+1,control,ThrottlingURLLoader::OnReceiveResponse,748
+1,control,UkmRecorderImpl::NotifyObserversWithNewEntry,19
+1,control,ThrottlingURLLoader::~ThrottlingURLLoader,2
+1,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc InitDidGetDataFromBackend,2
+1,control,Closed mojo endpoint network.mojom.SharedDictionaryAccessObserver,9
+1,control,Closed mojo endpoint network.mojom.DeviceBoundSessionAccessObserver,11
+1,control,Closed mojo endpoint network.mojom.DevToolsObserver,9
+1,control,Closed mojo endpoint network.mojom.URLLoaderNetworkServiceObserver,10
+1,control,Closed mojo endpoint network.mojom.TrustTokenAccessObserver,8
+1,control,Closed mojo endpoint network.mojom.CookieAccessObserver,7
+1,control,Receive mojo message device.mojom.BatteryMonitor,4
+1,control,Receive mojo message media_session.mojom.MediaControllerObserver,8
+1,control,Receive mojo message cert_verifier.mojom.CertVerifierService,13
+1,control,Receive mojo message cert_verifier.mojom.CertVerifierServiceUpdater,115
+1,control,Receive mojo message memory_instrumentation.mojom.CoordinatorConnector,38
+1,control,Receive mojo message performance_manager.mojom.ChildProcessCoordinationUnit,506
+1,control,Receive mojo message content.mojom.ThreadTypeSwitcher,48
+1,control,Closed mojo endpoint ukm.mojom.UkmRecorderFactory,2
+1,control,ThreadControllerImpl::RunTask base/system/sys_info.cc GetHardwareInfo,2
+1,control,ThreadControllerImpl::RunTask components/sync_device_info/local_device_info_util.cc GetLocalDeviceNameInfo,5
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllData,25
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllDataAndPreprocess,7
+1,control,Receive mojo message viz.mojom.CompositorFrameSinkClient,116
+1,control,ThreadControllerImpl::RunTask services/service_manager/public/cpp/interface_binder.h BindInterface,128
+1,control,Closed mojo endpoint network.mojom.URLLoaderFactory,26
+1,control,Receive mojo reply media_session.mojom.AudioFocusManager,2
+1,control,Receive mojo reply device.mojom.BatteryMonitor,2
+1,control,Closed mojo endpoint memory_instrumentation.mojom.CoordinatorConnector,4
+1,control,Receive mojo message device.mojom.PowerMonitor,25
+1,control,ThreadControllerImpl::RunTask chrome/browser/notifications/notification_platform_bridge_message_center.cc GetDisplayed,7
+1,control,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc FireReadyEventsImpl,4
+1,control,Closed mojo endpoint device.mojom.PowerMonitor,5983
+1,control,ThreadControllerImpl::RunTask chrome/browser/lookalikes/lookalike_url_service.cc ForceUpdateEngagedSites,471
+1,control,KeepAliveURLLoaderFactories::BindFactory,9
+1,control,FetchLaterLoaderFactories::BindFactory,6
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllMetadata,137
+1,control,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc CommitWriteBatch,19
+1,control,ThreadControllerImpl::RunTask components/bookmarks/browser/model_loader.cc Load,43
+1,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc OnEncryptorReceived,42
+1,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_selector.cc RunInitCallbackOnTaskRunner,38
+1,control,ThreadControllerImpl::RunTask components/webdata/common/web_database_service.cc DBLoaded,10
+1,control,ThreadControllerImpl::RunTask components/webdata/common/web_data_request_manager.cc RequestCompleted,509
+1,control,Receive mojo message viz.mojom.Gpu,74
+1,control,Receive mojo reply network.mojom.NetworkContext,100
+1,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc BindHostReceiver,29
+1,control,ThreadControllerImpl::RunTask ipc/ipc_channel_proxy.cc OnChannelConnected,277
+1,control,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnTimerTick,123
+1,control,Receive mojo message network.mojom.CrossOriginEmbedderPolicyReporter,8
+1,control,Receive mojo message network.mojom.DocumentIsolationPolicyReporter,6
+1,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/extensions/extensions_manager_impl.cc OnExtensionSystemReady,1
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc Start,6
+1,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/locks/partitioned_lock_manager.cc AcquireNextLockOrPostCompletion,64
+1,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_app_publisher_helper.cc Init,1
+1,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_apps.cc Initialize,4
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_metrics.cc WebAppMetrics,3
+1,control,ThreadControllerImpl::RunTask components/sync_bookmarks/bookmark_data_type_processor.cc ModelReadyToSync,3
+1,control,ThreadControllerImpl::RunTask components/commerce/core/subscriptions/subscriptions_manager.cc GetAllSubscriptions,5
+1,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduledActionSendBeginMainFrame,25846
+1,control,cc::TaskGraphWorkQueue::ScheduleTasks,24
+1,control,Receive mojo message media.mojom.InterfaceFactory,64
+1,control,Receive mojo message content.mojom.ChildMemoryConsumerRegistryHost,28
+1,control,Closed mojo endpoint network.mojom.CrossOriginEmbedderPolicyReporter,5
+1,control,Closed mojo endpoint network.mojom.DocumentIsolationPolicyReporter,4
+1,control,ThreadControllerImpl::RunTask chrome/browser/web_applications/web_app_command_manager.cc OnCommandComplete,4
+1,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc ProvideSwapFileForRenderer,44
+1,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAutofillableLoginsAsync,22
+1,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAllLoginsAsync,23
+1,control,ThreadControllerImpl::RunTask components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.cc DedupePersonalContextEntities,2
+1,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.h ParseLoadedEntries,525
+1,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunDestroyCallback,4
+1,control,Receive mojo reply storage.mojom.LocalStorageControl,3
+1,control,Receive mojo message device.mojom.TimeZoneMonitor,20
+1,control,ThreadControllerImpl::RunTask components/download/internal/common/in_progress_download_manager.cc OnDownloadsInitialized,4
+1,control,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/segment_info_database.cc GetSegmentInfoForSegments,3
+1,control,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc ScheduleBeginImplFrameDeadline,21928
+1,control,Closed mojo endpoint device.mojom.TimeZoneMonitor,7
+1,control,ThreadControllerImpl::RunTask content/browser/download/download_manager_impl.cc PostInitialization,17
+1,control,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc PostPendingBeginFrameTask,13
+1,control,ThreadControllerImpl::RunTask extensions/browser/state_store.cc StateStore,7
+1,control,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc TaskSetFinished,24
+1,control,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc RunOnWorkerThread,12
+1,control,ThreadControllerImpl::RunTask components/origin_trials/browser/leveldb_persistence_provider.cc OnDbLoad,10
+1,control,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetGroupingInfo,20
+1,control,ThreadControllerImpl::RunTask components/value_store/value_store_frontend.cc Get,2
+1,control,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunUpdateCallback,40
+1,control,ThreadControllerImpl::RunTask cc/base/unique_notifier.cc Schedule,79
+1,control,ThreadControllerImpl::RunTask components/omnibox/browser/aim_eligibility_service.cc ScheduleServerEligibilityRequest,8
+1,control,ThreadControllerImpl::RunTask components/saved_tab_groups/internal/tab_group_sync_service_impl.cc SavedTabGroupModelLoaded,40
+1,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartWeakCheck,10
+1,control,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartReuseCheck,13
+1,control,Receive mojo message viz.mojom.FrameSinkManagerClient,24
+1,control,Receive mojo message viz.mojom.DisplayClient,2
+1,control,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc DidReceiveCompositorFrameAckOnImplThread,9
+1,control,Receive mojo message tracing.mojom.TracedProcess,11
+1,control,Closed mojo endpoint tracing.mojom.TracedProcess,3
+1,control,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/metadata_data_source.cc OnStart,883
+1,control,Closed mojo endpoint media.mojom.InterfaceFactory,10
+1,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc PostTask,27
+1,control,ThreadControllerImpl::RunTask cc/trees/layer_tree_host_impl.cc DidPresentCompositorFrame,7
+1,control,Receive mojo message blink.mojom.BrowserInterfaceBroker,67
+1,control,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc Accept,390
+1,control,Receive mojo message blink.mojom.AssociatedInterfaceProvider,47
+1,control,Receive mojo message blink.mojom.LocalFrameHost,300
+1,control,Receive mojo message content.mojom.FrameHost,175
+1,control,ThreadControllerImpl::RunTask services/metrics/public/cpp/delegating_ukm_recorder.cc AddEntry,24
+1,control,Receive mojo message performance_manager.mojom.ProcessCoordinationUnit,26
+1,control,Receive mojo reply content.mojom.NavigationClient,8828
+1,control,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc NotifyEndpointOfError,5
+1,control,Receive mojo message blink.mojom.FrameWidgetHost,6
+1,control,Receive mojo message blink.mojom.BackForwardCacheControllerHost,7
+1,control,Receive mojo message blink.mojom.DomStorageProvider,15
+1,control,ThreadControllerImpl::RunTask components/ukm/ukm_recorder_impl.cc NotifyAllObservers,23
+1,control,ThreadControllerImpl::RunTask content/browser/renderer_host/render_frame_host_impl.cc TakeNewDocumentPropertiesFromNavigation,9
+1,control,Receive mojo message blink.mojom.DevicePostureProvider,6
+1,control,Closed mojo endpoint blink.mojom.KeepAliveHandleFactory,4
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryURL,13
+1,control,Receive mojo reply blink.mojom.Widget,5
+1,control,Receive mojo message language_detection.mojom.ContentLanguageDetectionDriver,4
+1,control,Receive mojo message blink.mojom.WidgetHost,43
+1,control,Receive mojo message blink.mojom.DevToolsSessionHost,10673
+1,control,ThreadControllerImpl::RunTask components/devtools/simple_devtools_protocol_client/simple_devtools_protocol_client.cc DispatchProtocolMessage,23
+1,control,ThreadControllerImpl::RunTask components/download/internal/background_service/navigation_monitor_impl.cc ScheduleBackupTask,2
+1,control,ThreadControllerImpl::RunTask ui/views/accessibility/view_ax_platform_node_delegate.cc PostFlushEventQueueTaskIfNecessary,15
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/lens/lens_search_contextualization_controller.cc CreatePageContextEligibilityAPI,2
+1,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_window_controller.cc OnWebContentsAttached,33
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/page_action/page_action_view.cc NotifyIsChipShowingChange,106
+1,control,Closed mojo endpoint media_session.mojom.AudioFocusManager,4
+1,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc UpdateUi,3
+1,control,ThreadControllerImpl::RunTask components/optimization_guide/content/browser/page_context_eligibility_observer.cc StartApiLoading,4
+1,control,MetricsWebContentsObserver::MaybeRestorePageLoadTrackerForBackForwardCache,12
+1,control,MetricsWebContentsObserver::MaybeActivatePageLoadTracker,6
+1,control,Receive mojo message page_load_metrics.mojom.PageLoadMetrics,5
+1,control,MetricsWebContentsObserver::UpdateTiming,4
+1,control,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc ActorUiTabController,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/views/frame/browser_view.cc UpdateLoadingAnimations,1
+1,control,ThreadControllerImpl::RunTask chrome/browser/ui/contextual_search/tab_contextualization_controller.cc DidFinishNavigation,1
+1,control,ThreadControllerImpl::RunTask chrome/browser/download/download_offline_content_provider.cc OnDownloadsInitialized,2
+1,control,ThreadControllerImpl::RunTask components/permissions/permission_request_manager.cc ScheduleDequeueRequestIfNeeded,3
+1,control,ThreadControllerImpl::RunTask chrome/browser/sync/glue/sync_start_util.cc StartSyncProxy,3
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFaviconsForURL,3
+1,control,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetMostRecentVisitsForGurl,1
+1,control,Receive mojo message cc.mojom.RenderFrameMetadataObserverClient,15
+1,control,Receive mojo message translate.mojom.ContentTranslateDriver,44
+1,control,Receive mojo message blink.mojom.LocalMainFrameHost,3
+1,apple,ChromeBrowserMainParts::PreProfileInit,2496.0409999999683
+1,apple,ChromeBrowserMainParts::PreMainMessageLoopRunImpl,925
+1,apple,ChromeBrowserMainParts::CreateProfile,898
+1,apple,Profile::CreateProfile,1026
+1,apple,ProfileImpl::ctor,18584
+1,apple,ExtensionPrefs::InitPrefStore,4983
+1,apple,ExtensionPrefs::InitExtensionControlledPrefs,1
+1,apple,HostContentSettingsMap::HostContentSettingsMap,219
+1,apple,PolicyProvider::PolicyProvider,51
+1,apple,PrefProvider::PrefProvider,209
+1,apple,DefaultProvider::DefaultProvider,88
+1,apple,HistoryService::Init,1037
+1,apple,ProfileNetworkContextService::ctor,9
+1,apple,ProfileNetworkContextService::ConfigureNetworkContextParamsInternal,104
+1,apple,CreateNetworkContextInNetworkService,2
+1,apple,ExtensionManagementFactory::BuildServiceInstanceFor,2
+1,apple,ExtensionManagement::ExtensionManagement::ctor,6
+1,apple,ExtensionManagement::Refresh,9
+1,apple,FontSettingsEventRouter::ctor,2
+1,apple,StorageFrontend::Init,5
+1,apple,extensions::FeatureProvider::FeatureProviderStatic,55
+1,apple,ChromeExtensionSystem::InitForRegularProfile,2
+1,apple,ChromeExtensionSystem::Shared::Init,45
+1,apple,ExtensionService::ExtensionService::ctor,7
+1,apple,ExternalProviderImpl::CreateExternalProviders,11
+1,apple,extensions::InstallVerifier::Init,1
+1,apple,ExtensionService::Init,264
+1,apple,ComponentLoader::LoadAll,2563
+1,apple,InstalledLoader::LoadAllExtensions,10
+1,apple,RecordExtensionsMetrics,696
+1,apple,ExtensionService::EnabledReloadableExtensions,2
+1,apple,DelayedInstallManager::FinishInstallationsDelayedByShutdown,2
+1,apple,ExtensionService::SetReadyAndNotifyListeners,3
+1,apple,ExternalProviderManager::CheckForExternalUpdates,5
+1,apple,SafeBrowsingVerdictHandler::Init,1
+1,apple,ChromeBrowserMainParts::PreBrowserStart,23
+1,apple,StartupBrowserCreator::Start,1
+1,apple,StartupBrowserCreator::ProcessCmdLineImpl,17685
+1,apple,ThrottlingURLLoader::ThrottlingURLLoader,3
+1,apple,ThrottlingURLLoader::Start,16
+1,apple,ResourceRequest::TrustedParams.copy,2
+1,apple,CookieAccessObserver.copy,4
+1,apple,TrustTokenAccessObserver.copy,3
+1,apple,URLLoaderNetworkServiceObserver.copy,4
+1,apple,DevToolsObserver.copy,3
+1,apple,DeviceBoundSessionAccessObserver.copy,4
+1,apple,AcceptCHFrameObserver.copy,3
+1,apple,SharedDictionaryAccessObserver.copy,3
+1,apple,ThrottlingURLLoader::StartNow,11
+1,apple,ChromeBrowserMainParts::PostBrowserStart,36
+1,apple,ChromeBrowserMainParts::PreMainMessageLoopRun,844
+1,apple,BrowserMainLoop::PreMainMessageLoopRun,8
+1,apple,BrowserMainLoop::CreateStartupTasks,1
+1,apple,BrowserMainRunnerImpl::Initialize,1
+1,apple,(no complete event),4639
+1,apple,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableTaskQueue,4
+1,apple,ThreadControllerImpl::RunTask content/browser/scheduler/browser_task_queues.cc EnableAllExceptBestEffortQueues,3
+1,apple,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc Notify,83
+1,apple,SimpleWatcher::OnHandleReady unknown,7198
+1,apple,Receive mojo reply storage.mojom.ServiceWorkerStorageControl,30
+1,apple,ThreadControllerImpl::RunTask mojo/public/cpp/bindings/lib/connector.cc PostDispatchNextMessageFromPipe,3002
+1,apple,Receive mojo message network.mojom.AcceptCHFrameObserver,4
+1,apple,ThreadControllerImpl::RunTask chrome/browser/accessibility/accessibility_prefs/android/accessibility_prefs_controller.cc AccessibilityPrefsController,3
+1,apple,ThreadControllerImpl::RunTask ui/base/pointer/touch_ui_controller.cc TouchUiController,4
+1,apple,ThreadControllerImpl::RunTask content/browser/device/device_service.cc GetDeviceService,11
+1,apple,ThreadControllerImpl::RunTask chrome/browser/metrics/network_quality_estimator_provider_impl.cc PostReplyOnNetworkQualityChanged,9
+1,apple,ThreadControllerImpl::RunTask net/dns/system_dns_config_change_notifier.cc OnNotifyThreadsafe,4
+1,apple,ThreadControllerImpl::RunTask components/update_client/update_client.cc CleanupStaleDownloads,1
+1,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc ConnectToSignal,5
+1,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc StartAsyncMethodCall,2359
+1,apple,ThreadControllerImpl::RunTask dbus/object_proxy.cc WaitForServiceToBeAvailableInternal,2
+1,apple,ThreadControllerImpl::RunTask services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.cc MemoryInstrumentation,14
+1,apple,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/perfetto_tracing_backend.cc ConnectConsumer,84
+1,apple,ThreadControllerImpl::RunTask components/viz/host/persistent_cache_sandboxed_file_factory.cc CreateFilesAsync,3
+1,apple,ThreadControllerImpl::RunTask base/threading/sequence_bound_internal.h Construct,1
+1,apple,Receive mojo message media_session.mojom.MediaControllerManager,3
+1,apple,ThreadControllerImpl::RunTask components/ukm/ukm_service.cc OnRecorderParametersChanged,6
+1,apple,ThreadControllerImpl::RunTask components/network_time/network_time_tracker.cc QueueCheckTime,6
+1,apple,Receive mojo message cert_verifier.mojom.CertVerifierServiceFactory,1303
+1,apple,ThreadControllerImpl::RunTask content/browser/field_trial_synchronizer.cc VariationIdsHeaderUpdated,47
+1,apple,ThreadControllerImpl::RunTask content/browser/network_sandbox.cc GrantSandboxAccessOnThreadPool,13
+1,apple,CreateNetworkContextInternal,68
+1,apple,ThreadControllerImpl::RunTask content/browser/child_process_launcher_helper.cc PostLaunchOnLauncherThread,2154
+1,apple,ThreadControllerImpl::RunTask content/browser/browser_context_impl.cc BrowserContextImpl,1
+1,apple,ThreadControllerImpl::RunTask services/preferences/tracked/pref_hash_filter.cc FinalizeFilterOnLoad,84
+1,apple,Closed mojo endpoint prefs.mojom.ResetOnLoadObserver,2
+1,apple,Receive mojo message IPC.mojom.Channel,30
+1,apple,Receive mojo message content.mojom.ChildProcessHost,1501
+1,apple,Receive mojo message viz.mojom.GpuHost,54
+1,apple,Receive mojo message viz.mojom.GpuLogging,3
+1,apple,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/ukm_database_impl.cc InitDatabase,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/bookmarks/chrome_bookmark_client.cc Init,1
+1,apple,ThreadControllerImpl::RunTask base/memory/memory_pressure_listener.cc AsyncMemoryPressureListenerRegistration,1
+1,apple,ThreadControllerImpl::RunTask base/memory_coordinator/async_memory_consumer_registration.cc AsyncMemoryConsumerRegistration,2
+1,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_op_scheduler.cc MaybeRunOperation,19
+1,apple,Receive mojo reply viz.mojom.GpuService,56
+1,apple,Receive mojo reply metrics.mojom.ChildHistogramFetcher,9
+1,apple,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldPreloadModel,2
+1,apple,ThreadControllerImpl::RunTask components/optimization_guide/core/inference/model_handler.h SetShouldUnloadModelOnComplete,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/enterprise/browser_management/browser_management_service.cc BrowserManagementService,12
+1,apple,ThreadControllerImpl::RunTask components/history/metrics/domain_diversity_reporter.cc DomainDiversityReporter,4
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc DataTypeStoreServiceImpl,5
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_service_impl.cc CreateDataTypeStoreOnFrontendSequence,1770
+1,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/shared_proto_database_provider.cc GetDBInstance,527
+1,apple,ThreadControllerImpl::RunTask chrome/browser/enterprise/signin/profile_management_disclaimer_service.cc ProfileManagementDisclaimerService,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc LowTrustPolicyInstallBlockManager,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/media/router/logger_list.cc Log,7
+1,apple,ThreadControllerImpl::RunTask components/server_certificate_database/server_certificate_database_service.cc GetAllCertificates,6
+1,apple,Receive mojo message media_router.mojom.MediaRouter,22
+1,apple,Receive mojo message media_router.mojom.MediaRouteProvider,2
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc SetInMemoryBackend,2
+1,apple,ThreadControllerImpl::RunTask components/commerce/core/metrics/scheduled_metrics_manager.cc ScheduledMetricsManager,7
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc DBLoaded,427
+1,apple,ThreadControllerImpl::RunTask components/visitedlink/browser/partitioned_visitedlink_writer.cc OnVisitedLinkComplete,90
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc DoneRun,6
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_backend.cc ~QueuedHistoryDBTask,4
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetNextDownloadId,3
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryDownloads,1
+1,apple,Receive mojo reply network.mojom.NetworkService,3
+1,apple,Receive mojo message network.mojom.NetLogProxySource,2
+1,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionLoaded,5
+1,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc OnExtensionInstalledAndLoaded,19
+1,apple,Receive mojo message network.mojom.NetworkQualityEstimatorManagerClient,37
+1,apple,Receive mojo message network.mojom.NetworkChangeManagerClient,51
+1,apple,ThreadControllerImpl::RunTask extensions/browser/api/runtime/runtime_api.cc RuntimeAPI,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/extension_url_overrides_registrar.cc ExtensionUrlOverridesRegistrar,4
+1,apple,ThreadControllerImpl::RunTask extensions/browser/manifest_v2_handler.cc ManifestV2Handler,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc ExtensionTracker,9
+1,apple,ThreadControllerImpl::RunTask chrome/browser/themes/theme_service.cc Init,2
+1,apple,ThreadControllerImpl::RunTask extensions/browser/api/protocol_handlers/protocol_handlers_manager.cc ProtocolHandlersManager,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/background/background_contents_service.cc StartObserving,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/signin/signin_policy_service.cc SigninPolicyService,3
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/activity_log/activity_log.cc ActivityLog,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/toolbar/toolbar_actions_model.cc ToolbarActionsModel,12
+1,apple,ThreadControllerImpl::RunTask chrome/browser/apps/app_service/publishers/extension_apps_base.cc Initialize,3
+1,apple,ThreadControllerImpl::RunTask extensions/browser/api/declarative/rules_cache_delegate.cc Init,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_application_list_model.cc BackgroundApplicationListModel,3
+1,apple,ThreadControllerImpl::RunTask chrome/browser/background/extensions/background_mode_manager.cc RegisterProfile,1
+1,apple,ThreadControllerImpl::RunTask extensions/browser/install_verifier.cc Init,3
+1,apple,ThreadControllerImpl::RunTask extensions/browser/extension_user_script_loader.cc ExtensionUserScriptLoader,1
+1,apple,ThreadControllerImpl::RunTask content/browser/declarative_performance_observer/declarative_performance_observer_store.cc LoadPoliciesOnDbSequence,1
+1,apple,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetPSLExtensions,4
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/external_pref_loader.cc LoadOnFileThread,9
+1,apple,ThreadControllerImpl::RunTask components/policy/core/common/policy_service_impl.cc OnUpdatePolicy,147
+1,apple,Receive mojo reply storage.mojom.LocalStorageControl,1
+1,apple,ThreadControllerImpl::RunTask components/sessions/core/command_storage_manager.cc GetLastSessionCommands,4
+1,apple,ThreadControllerImpl::RunTask components/component_updater/component_installer.cc RegisterWithInfo,51
+1,apple,ThreadControllerImpl::RunTask chrome/browser/component_updater/aim_eligibility_component_installer.cc OnCustomUninstall,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/bookmarks/bookmark_merged_surface_ordering_storage.cc LoadOnBackgroundThread,4
+1,apple,ThreadControllerImpl::RunTask chrome/browser/search_integrity/search_integrity.cc CheckSearchEngines,2
+1,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduleRequestNewLayerTreeFrameSink,47
+1,apple,Receive mojo message media_session.mojom.AudioFocusManager,8
+1,apple,ThreadControllerImpl::RunTask chrome/browser/media/router/mojo/media_router_desktop.cc RegisterMediaRoutesObserver,13
+1,apple,Receive mojo message global_media_controls.mojom.DevicePickerProvider,3
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFavicon,5
+1,apple,ThreadControllerImpl::RunTask ui/views/layout/animating_layout_manager.cc PostQueuedActions,3
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc Init,2
+1,apple,ThreadControllerImpl::RunTask content/browser/tracing/background_tracing_manager_impl.cc ActivateForProcess,17
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/top_sites_backend.cc GetMostVisitedSites,52
+1,apple,ThreadControllerImpl::RunTask components/performance_manager/scenarios/browser_performance_scenarios.cc SetScenarioValue,4
+1,apple,Receive mojo message network.mojom.CookieAccessObserver,4
+1,apple,Receive mojo message network.mojom.TrustTokenAccessObserver,9
+1,apple,Receive mojo message network.mojom.URLLoaderNetworkServiceObserver,3
+1,apple,Receive mojo message network.mojom.DevToolsObserver,3
+1,apple,Receive mojo message network.mojom.DeviceBoundSessionAccessObserver,2
+1,apple,Receive mojo message network.mojom.SharedDictionaryAccessObserver,2
+1,apple,Receive mojo message network.mojom.URLLoaderFactory,1002
+1,apple,Closed mojo endpoint network.mojom.URLLoader,1
+1,apple,Closed mojo endpoint network.mojom.AcceptCHFrameObserver,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/profiles/profile_activity_metrics_recorder.cc OnBrowserActivated,25
+1,apple,ThreadControllerImpl::RunTask services/service_manager/public/cpp/interface_binder.h BindInterface,63
+1,apple,ThreadControllerImpl::RunTask ipc/ipc_channel_proxy.cc OnChannelConnected,2651
+1,apple,Receive mojo message network.mojom.URLLoaderClient,13
+1,apple,ThrottlingURLLoader::OnReceiveResponse,625
+1,apple,UkmRecorderImpl::NotifyObserversWithNewEntry,2773
+1,apple,ThrottlingURLLoader::~ThrottlingURLLoader,1
+1,apple,ThreadControllerImpl::RunTask content/browser/background_fetch/storage/database_task.cc Finished,8
+1,apple,ThreadControllerImpl::RunTask mojo/public/cpp/system/simple_watcher.cc ArmOrNotify,84
+1,apple,Receive mojo message device.mojom.DeviceService,32
+1,apple,ThreadControllerImpl::RunTask components/performance_manager/resource_attribution/queries.cc NotifyObservers,5
+1,apple,Receive mojo message media_session.mojom.MediaController,6
+1,apple,Receive mojo reply cert_verifier.mojom.CertVerifierServiceFactory,1
+1,apple,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnStart,52
+1,apple,Receive mojo message ukm.mojom.UkmRecorderFactory,3
+1,apple,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc NotifyGpuInfoUpdate,462
+1,apple,ThreadControllerImpl::RunTask content/browser/gpu/gpu_data_manager_impl_private.cc UpdateGpuExtraInfo,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/performance_manager/metrics/metrics_provider_desktop.cc PostDiskMetricsTask,2
+1,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc InitDidGetDataFromBackend,5
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/low_trust_policy_install_block_manager.cc CleanupBlockedCacheAndExtensionsWhenReady,5
+1,apple,ThreadControllerImpl::RunTask base/system/sys_info.cc GetHardwareInfo,1
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllData,559
+1,apple,ThreadControllerImpl::RunTask components/sync_device_info/local_device_info_util.cc GetLocalDeviceNameInfo,18
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllDataAndPreprocess,13
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetDomainDiversity,38
+1,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_network_observer.cc NotifyConnectionChanged,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/extensions/api/storage/managed_value_store_cache.cc LoadSchemasOnFileTaskRunner,5
+1,apple,Receive mojo reply network.mojom.NetworkContext,565
+1,apple,Receive mojo message viz.mojom.CompositorFrameSinkClient,40
+1,apple,Receive mojo message tracing.mojom.TracedProcess,6
+1,apple,Closed mojo endpoint network.mojom.SharedDictionaryAccessObserver,6
+1,apple,Closed mojo endpoint network.mojom.DeviceBoundSessionAccessObserver,7
+1,apple,Closed mojo endpoint network.mojom.DevToolsObserver,5
+1,apple,Closed mojo endpoint network.mojom.URLLoaderNetworkServiceObserver,5
+1,apple,Closed mojo endpoint network.mojom.TrustTokenAccessObserver,4
+1,apple,Closed mojo endpoint network.mojom.CookieAccessObserver,4
+1,apple,Receive mojo message viz.mojom.Gpu,163
+1,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_selector.cc RunInitCallbackOnTaskRunner,29
+1,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc ProvideSwapFileForRenderer,49
+1,apple,Closed mojo endpoint network.mojom.URLLoaderFactory,17
+1,apple,Receive mojo message device.mojom.BatteryMonitor,4
+1,apple,Receive mojo message media_session.mojom.MediaControllerObserver,3
+1,apple,Receive mojo message cert_verifier.mojom.CertVerifierService,8
+1,apple,ThreadControllerImpl::RunTask chrome/browser/lookalikes/lookalike_url_service.cc ForceUpdateEngagedSites,336
+1,apple,KeepAliveURLLoaderFactories::BindFactory,5
+1,apple,FetchLaterLoaderFactories::BindFactory,3
+1,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl_receiver_bindings.cc BindHostReceiver,21
+1,apple,Receive mojo message cert_verifier.mojom.CertVerifierServiceUpdater,77
+1,apple,Closed mojo endpoint ukm.mojom.UkmRecorderFactory,2
+1,apple,Receive mojo message memory_instrumentation.mojom.CoordinatorConnector,33
+1,apple,Receive mojo message performance_manager.mojom.ChildProcessCoordinationUnit,286
+1,apple,Receive mojo message content.mojom.ThreadTypeSwitcher,350
+1,apple,ThreadControllerImpl::RunTask components/bookmarks/browser/model_loader.cc Load,32
+1,apple,ThreadControllerImpl::RunTask chrome/browser/notifications/notification_platform_bridge_message_center.cc GetDisplayed,25
+1,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_process_host_impl.cc PostTask,23
+1,apple,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc Accept,768
+1,apple,Receive mojo message blink.mojom.AssociatedInterfaceProvider,32
+1,apple,Receive mojo message blink.mojom.BrowserInterfaceBroker,784
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc ReadAllMetadata,1090
+1,apple,Receive mojo reply media_session.mojom.AudioFocusManager,1
+1,apple,Receive mojo message media.mojom.InterfaceFactory,187
+1,apple,Receive mojo reply device.mojom.BatteryMonitor,5
+1,apple,Receive mojo message device.mojom.TimeZoneMonitor,317
+1,apple,Receive mojo message network.mojom.CrossOriginEmbedderPolicyReporter,13
+1,apple,Receive mojo message network.mojom.DocumentIsolationPolicyReporter,4
+1,apple,Receive mojo message content.mojom.ChildMemoryConsumerRegistryHost,19
+1,apple,ThreadControllerImpl::RunTask components/sync/model/data_type_store_impl.cc CommitWriteBatch,9
+1,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.h ParseLoadedEntries,323
+1,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunDestroyCallback,3
+1,apple,ThreadControllerImpl::RunTask services/metrics/public/cpp/delegating_ukm_recorder.cc AddEntry,13
+1,apple,Receive mojo message blink.mojom.LocalFrameHost,657
+1,apple,Receive mojo message content.mojom.FrameHost,248
+1,apple,Closed mojo endpoint tracing.mojom.TracedProcess,2
+1,apple,ThreadControllerImpl::RunTask services/tracing/public/cpp/perfetto/metadata_data_source.cc OnStart,3509
+1,apple,Receive mojo reply content.mojom.NavigationClient,3508
+1,apple,ThreadControllerImpl::RunTask ipc/ipc_mojo_bootstrap.cc NotifyEndpointOfError,2
+1,apple,Receive mojo message blink.mojom.FrameWidgetHost,4
+1,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc OnEncryptorReceived,371
+1,apple,Receive mojo message blink.mojom.DomStorageProvider,35
+1,apple,ThreadControllerImpl::RunTask components/sync_bookmarks/bookmark_data_type_processor.cc ModelReadyToSync,3
+1,apple,ThreadControllerImpl::RunTask components/commerce/core/subscriptions/subscriptions_manager.cc GetAllSubscriptions,13
+1,apple,ThreadControllerImpl::RunTask content/browser/background_sync/background_sync_manager.cc FireReadyEventsImpl,22
+1,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/extensions/extensions_manager_impl.cc OnExtensionSystemReady,6
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_ui_manager_impl.cc Start,6
+1,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/locks/partitioned_lock_manager.cc AcquireNextLockOrPostCompletion,62
+1,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_app_publisher_helper.cc Init,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/app_service/web_apps.cc Initialize,3
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/web_applications/web_app_metrics.cc WebAppMetrics,2
+1,apple,Closed mojo endpoint memory_instrumentation.mojom.CoordinatorConnector,1
+1,apple,Receive mojo message performance_manager.mojom.ProcessCoordinationUnit,12
+1,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc ScheduledActionSendBeginMainFrame,2999
+1,apple,cc::TaskGraphWorkQueue::ScheduleTasks,8
+1,apple,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc ScheduleBeginImplFrameDeadline,1294
+1,apple,Closed mojo endpoint device.mojom.TimeZoneMonitor,4
+1,apple,Receive mojo message device.mojom.PowerMonitor,14
+1,apple,Closed mojo endpoint network.mojom.CrossOriginEmbedderPolicyReporter,3
+1,apple,Closed mojo endpoint network.mojom.DocumentIsolationPolicyReporter,2
+1,apple,Closed mojo endpoint media.mojom.InterfaceFactory,6
+1,apple,ThreadControllerImpl::RunTask components/origin_trials/browser/leveldb_persistence_provider.cc OnDbLoad,8
+1,apple,ThreadControllerImpl::RunTask components/segmentation_platform/internal/database/segment_info_database.cc GetSegmentInfoForSegments,3
+1,apple,ThreadControllerImpl::RunTask components/download/internal/common/in_progress_download_manager.cc OnDownloadsInitialized,2
+1,apple,Closed mojo endpoint blink.mojom.KeepAliveHandleFactory,2
+1,apple,ThreadControllerImpl::RunTask components/leveldb_proto/internal/proto_database_impl.cc RunUpdateCallback,21
+1,apple,Receive mojo message blink.mojom.BackForwardCacheControllerHost,4
+1,apple,ThreadControllerImpl::RunTask components/webdata/common/web_database_service.cc DBLoaded,6
+1,apple,ThreadControllerImpl::RunTask components/webdata/common/web_data_request_manager.cc RequestCompleted,901
+1,apple,ThreadControllerImpl::RunTask components/ukm/ukm_recorder_impl.cc NotifyAllObservers,96
+1,apple,ThreadControllerImpl::RunTask content/browser/renderer_host/render_frame_host_impl.cc TakeNewDocumentPropertiesFromNavigation,112
+1,apple,Receive mojo reply blink.mojom.Widget,3
+1,apple,Receive mojo message blink.mojom.WidgetHost,963
+1,apple,ThreadControllerImpl::RunTask ui/gfx/animation/animation_runner.cc OnTimerTick,24
+1,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAutofillableLoginsAsync,15
+1,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/password_store/password_store_built_in_backend.cc GetAllLoginsAsync,35
+1,apple,ThreadControllerImpl::RunTask chrome/browser/web_applications/web_app_command_manager.cc OnCommandComplete,2
+1,apple,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc TaskSetFinished,8
+1,apple,ThreadControllerImpl::RunTask cc/tiles/tile_manager.cc RunOnWorkerThread,3
+1,apple,ThreadControllerImpl::RunTask cc/scheduler/scheduler.cc PostPendingBeginFrameTask,11
+1,apple,Closed mojo endpoint device.mojom.PowerMonitor,16
+1,apple,ThreadControllerImpl::RunTask content/browser/download/download_manager_impl.cc PostInitialization,18
+1,apple,ThreadControllerImpl::RunTask components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.cc DedupePersonalContextEntities,2
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc QueryURL,34
+1,apple,ThreadControllerImpl::RunTask components/affiliations/core/browser/affiliation_service_impl.cc GetGroupingInfo,268
+1,apple,ThreadControllerImpl::RunTask cc/base/unique_notifier.cc Schedule,83
+1,apple,ThreadControllerImpl::RunTask components/saved_tab_groups/internal/tab_group_sync_service_impl.cc SavedTabGroupModelLoaded,342
+1,apple,Receive mojo message blink.mojom.DevToolsSessionHost,15015.0
+1,apple,Receive mojo message blink.mojom.DevicePostureProvider,6
+1,apple,Receive mojo message language_detection.mojom.ContentLanguageDetectionDriver,3
+1,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartWeakCheck,4
+1,apple,ThreadControllerImpl::RunTask components/password_manager/core/browser/ui/insecure_credentials_manager.cc StartReuseCheck,7
+1,apple,ThreadControllerImpl::RunTask components/devtools/simple_devtools_protocol_client/simple_devtools_protocol_client.cc DispatchProtocolMessage,19
+1,apple,ThreadControllerImpl::RunTask extensions/browser/state_store.cc StateStore,4
+1,apple,Receive mojo message viz.mojom.FrameSinkManagerClient,14
+1,apple,Receive mojo message viz.mojom.DisplayClient,1
+1,apple,ThreadControllerImpl::RunTask cc/trees/single_thread_proxy.cc DidReceiveCompositorFrameAckOnImplThread,2
+1,apple,ThreadControllerImpl::RunTask components/value_store/value_store_frontend.cc Get,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/lens/lens_search_contextualization_controller.cc CreatePageContextEligibilityAPI,3
+1,apple,ThreadControllerImpl::RunTask components/download/internal/background_service/navigation_monitor_impl.cc ScheduleBackupTask,1
+1,apple,ThreadControllerImpl::RunTask ui/views/accessibility/view_ax_platform_node_delegate.cc PostFlushEventQueueTaskIfNecessary,17
+1,apple,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_window_controller.cc OnWebContentsAttached,38
+1,apple,MetricsWebContentsObserver::MaybeRestorePageLoadTrackerForBackForwardCache,9
+1,apple,MetricsWebContentsObserver::MaybeActivatePageLoadTracker,3
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/views/page_action/page_action_view.cc NotifyIsChipShowingChange,22
+1,apple,Receive mojo message page_load_metrics.mojom.PageLoadMetrics,3
+1,apple,MetricsWebContentsObserver::UpdateTiming,4
+1,apple,Receive mojo message cc.mojom.RenderFrameMetadataObserverClient,9
+1,apple,ThreadControllerImpl::RunTask components/optimization_guide/content/browser/page_context_eligibility_observer.cc StartApiLoading,3
+1,apple,Closed mojo endpoint media_session.mojom.AudioFocusManager,2
+1,apple,ThreadControllerImpl::RunTask chrome/browser/actor/ui/actor_ui_tab_controller.cc UpdateUi,1
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetFaviconsForURL,2
+1,apple,ThreadControllerImpl::RunTask components/history/core/browser/history_service.cc GetMostRecentVisitsForGurl,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/ui/contextual_search/tab_contextualization_controller.cc DidFinishNavigation,1
+1,apple,ThreadControllerImpl::RunTask components/permissions/permission_request_manager.cc ScheduleDequeueRequestIfNeeded,1
+1,apple,ThreadControllerImpl::RunTask chrome/browser/sync/glue/sync_start_util.cc StartSyncProxy,3
+1,apple,Receive mojo message blink.mojom.LocalMainFrameHost,2
+1,apple,ThreadControllerImpl::RunTask cc/trees/layer_tree_host_impl.cc DidPresentCompositorFrame,1
+1,apple,Receive mojo message translate.mojom.ContentTranslateDriver,44
+1,apple,ThreadControllerImpl::RunTask components/omnibox/browser/aim_eligibility_service.cc ScheduleServerEligibilityRequest,5

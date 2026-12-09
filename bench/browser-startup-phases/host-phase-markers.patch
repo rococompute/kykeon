@@ -1,0 +1,24 @@
+--- a/driver.c
++++ b/driver.c
+@@ -23,6 +23,8 @@
+     int channel[2];
+     if (pipe(channel)) return 1;
+     uint64_t start = now(), arrival = 0;
++    printf("START %d %" PRIu64 "\n", iteration, start);
++    fflush(stdout);
+     pid_t child = fork();
+     if (child < 0) return 2;
+     if (!child) {
+@@ -44,7 +46,11 @@
+         if (!n) break;
+         used += n;
+         output[used] = 0;
+-        if (!arrival && strstr(output, "<output>42</output>")) arrival = now();
++        if (!arrival && strstr(output, "<output>42</output>")) {
++            arrival = now();
++            printf("DOM %d %" PRIu64 "\n", iteration, arrival);
++            fflush(stdout);
++        }
+     }
+     close(channel[0]);
+     int status;

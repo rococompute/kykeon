@@ -1,0 +1,9 @@
+{
+  "production_sha256": "c7a94638c88a3ed1f6e88a0399ef7b9007a76bd11ee2d6f5548772d7d843ccd1",
+  "tested_sha256": "c7a94638c88a3ed1f6e88a0399ef7b9007a76bd11ee2d6f5548772d7d843ccd1",
+  "size": 29033552,
+  "source_sha256": "1cb84fe73dfd9f9f8cf74d9fe2745756e4b374032d5a686126a203ad00984e70",
+  "properties": 13,
+  "trusted": [],
+  "used_assumptions": []
+}

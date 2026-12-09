@@ -1,0 +1,25 @@
+--- a/profile.c
++++ b/profile.c
+@@ -8,7 +8,10 @@
+ #include <unistd.h>
+ 
+ static unsigned removed;
++static int inspect;
+ static int remove_entry(const char *path, const struct stat *st, int type, struct FTW *unused) {
++    printf("%s %s\n", inspect ? "LIVE_ENTRY" : "PROFILE_ENTRY", path);
++    if (inspect) return 0;
+     if (remove(path)) { perror(path); return -1; }
+     removed++;
+     return 0;
+@@ -25,7 +28,10 @@
+     struct stat st;
+     if (lstat(path,&st) || !S_ISDIR(st.st_mode)) return 3;
+     long long start=monotonic_ns();
+-    if (!strcmp(argv[2],"delete")) {
++    if (!strcmp(argv[2],"inspect")) {
++        inspect = 1;
++        return nftw(path,remove_entry,16,FTW_DEPTH|FTW_PHYS) != 0;
++    } else if (!strcmp(argv[2],"delete")) {
+         if (nftw(path,remove_entry,16,FTW_DEPTH|FTW_PHYS) || !lstat(path,&st) || errno!=ENOENT) return 4;
+     } else if (strcmp(argv[2],"retain")) return 5;
+     printf("PROFILE_DONE %s %s %u %lld\n",argv[1],argv[2],removed,monotonic_ns()-start);

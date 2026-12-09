@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,297.461,297.136,3.14,695.971
+0,forget mismatch,295.744,295.46,3.114,689.158
+1,forget mismatch,292.083,291.681,3.115,690.486
+1,control,293.212,292.982,3.136,698.58
+2,forget mismatch,292.198,291.785,3.111,708.236
+2,control,292.994,292.71,3.134,704.83
+3,control,292.344,291.915,3.136,686.486
+3,forget mismatch,293.393,292.984,3.116,688.846

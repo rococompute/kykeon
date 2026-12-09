@@ -1,0 +1,37 @@
+--- a/ready_fast.soma
++++ b/ready_fast.soma
+@@ -4,6 +4,9 @@
+ Local Notation word := PrimInt63.int.
+ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q)) (at level 100,p at next level,right associativity).
+ Definition from_source source mask := let '((r,w),h) := poll_state source in ready_mask r w h mask.
++Definition read_pair queued writers := if eq writers zero then 17%uint63
++ else if lt zero queued then one else zero.
++Definition read_event count := if lt zero count then one else zero.
+ Definition build := Native.Export (
+  kind <- Native.Call_callback object_kind tt ;;
+  select <- Native.Call_callback (dispatch word) tt ;;
+@@ -13,10 +16,10 @@
+  Native.Return (fun (fallback : obj -> word -> word) object mask =>
+    let other := fun _ : unit => fallback object mask in
+    select other other other other other
+-      (fun rx tx => from_source (Poll_socketpair (size (buffer rx)) (writers rx) (size (buffer tx))) mask)
+-      (fun count => from_source (Poll_event count) mask)
++      (fun rx tx => if eq mask one then read_pair (size (buffer rx)) (writers rx) else from_source (Poll_socketpair (size (buffer rx)) (writers rx) (size (buffer tx))) mask)
++      (fun count => if eq mask one then read_event count else from_source (Poll_event count) mask)
+       other other other other other other (kind object))).
+ Definition main := build.
+ OCaml Native Assembly build As "fast_mask".
+-Verification Properties "event_mask_uses_counter" Invariants "pair_mask_uses_queues"
++Verification Properties "read_event_matches_policy" Invariants "read_pair_matches_policy"
+  Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/ready_fast.exp
++++ b/ready_fast.exp
+@@ -3,3 +3,8 @@
+ Theorem pair_mask_uses_queues : forall rx writers tx mask, from_source (Poll_socketpair rx writers tx) mask =
+  ready_mask (orb (lt zero rx) (eq writers zero)) (lt tx pipe_capacity) (eq writers zero) mask.
+ Proof. reflexivity. Qed.
++
++Theorem read_pair_matches_policy : forall rx writers tx, read_pair rx writers = from_source (Poll_socketpair rx writers tx) one.
++Proof. intros. unfold read_pair, from_source, poll_state, ready_mask. destruct (eq writers zero), (lt zero rx), (lt tx pipe_capacity); reflexivity. Qed.
++Theorem read_event_matches_policy : forall count, read_event count = from_source (Poll_event count) one.
++Proof. intros. unfold read_event, from_source, poll_state, ready_mask. destruct (lt zero count); reflexivity. Qed.

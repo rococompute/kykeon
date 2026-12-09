@@ -1,0 +1,70 @@
+--- a/soma/allocator.soma
++++ b/soma/allocator.soma
+@@ -118,8 +118,22 @@
+   fold_left (fun found run => match fits align (round_up size) run with
+                              | Some addr => Some addr | None => found end)
+     (runs xs) None.
++Definition run_contains addr stop base length :=
++  le base addr && le stop (add base length).
++Fixpoint free_run_scan addr stop xs base length :=
++  match xs with
++  | [] => run_contains addr stop base length
++  | r :: rest =>
++      if eq (add base length) (start r)
++      then free_run_scan addr stop rest base (add length (len r))
++      else run_contains addr stop base length ||
++           free_run_scan addr stop rest (start r) (len r)
++  end.
+ Definition is_free addr size xs :=
+-  existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
++  match xs with
++  | [] => false
++  | r :: rest => free_run_scan addr (add addr size) rest (start r) (len r)
++  end.
+ Definition reserve_free_in lo hi xs :=
+   let '(out, taken) := cut lo hi xs in
+   (out, map (fun r => (start r, len r)) taken).
+@@ -130,6 +144,6 @@
+    runs, allocation, is_free, reserve_free_in).
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
++Verification Properties "free_run_query_matches_reference; coalescing_preserves_memory_class; cut_keeps_ranges_sorted; native_zero_has_dirty_source; nonpositive_release_unchanged; outside_reservation_rejected; reserve_only_zeroes_dirty; rounding_overflow_rejected; wrapped_reservation_rejected; zero_plan_only_dirty"
+   Invariants "invalid_reservation_has_no_plan; reservation_arithmetic_monotone; reservation_checks_request; reservation_inside_bounds; reservation_nonnegative_size; reservation_signed_bounds"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec".
+--- a/soma/allocator.exp
++++ b/soma/allocator.exp
+@@ -173,3 +173,33 @@
+ Theorem rounding_overflow_rejected : forall xs,
+   reserve_at 0%uint63 4611686018427387903%uint63 4611686018427383809%uint63 0%uint63 xs = None.
+ Proof. reflexivity. Qed.
++
++Definition contains_pair addr stop (run : PrimInt63.int * PrimInt63.int) :=
++  run_contains addr stop (fst run) (snd run).
++Lemma free_run_scan_fold addr stop : forall xs base length prior,
++  existsb (contains_pair addr stop)
++    (rev (fold_left run_one xs ((base,length)::prior))) =
++  existsb (contains_pair addr stop) (rev prior) ||
++    free_run_scan addr stop xs base length.
++Proof.
++  induction xs as [|r xs IH]; intros base length prior.
++  - cbn [fold_left rev free_run_scan]. rewrite existsb_app.
++    unfold contains_pair. cbn. now rewrite Bool.orb_false_r.
++  - cbn [fold_left run_one free_run_scan].
++    destruct (eq (add base length) (start r)).
++    + apply IH.
++    + rewrite IH. cbn [rev]. rewrite existsb_app.
++      unfold contains_pair. cbn. rewrite Bool.orb_false_r. symmetry; apply Bool.orb_assoc.
++Qed.
++Theorem free_run_query_matches_reference : forall addr size xs,
++  is_free addr size xs =
++    existsb (fun run => let '(s,n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
++Proof.
++  intros addr size xs.
++  replace (existsb _ (runs xs)) with
++    (existsb (contains_pair addr (add addr size)) (runs xs)).
++  2: { induction (runs xs) as [|[s n] rest IH]; cbn [existsb]; [reflexivity|rewrite IH; reflexivity]. }
++  destruct xs as [|r rest]; [reflexivity|].
++  unfold runs, reverse. rewrite <- rev_alt. cbn [fold_left run_one is_free].
++  rewrite free_run_scan_fold. reflexivity.
++Qed.

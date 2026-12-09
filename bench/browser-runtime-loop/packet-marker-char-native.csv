@@ -1,0 +1,17 @@
+round,marker,ns_per_marker,allocated_bytes_per_marker
+0,string,3.385,0.0003
+0,char,1.907,0.0003
+1,char,1.922,0.0003
+1,string,3.461,0.0003
+2,string,3.479,0.0003
+2,char,1.930,0.0003
+3,char,2.051,0.0003
+3,string,3.357,0.0003
+4,string,3.447,0.0003
+4,char,1.932,0.0003
+5,char,1.931,0.0003
+5,string,3.444,0.0003
+6,string,3.452,0.0003
+6,char,1.911,0.0003
+7,char,1.927,0.0003
+7,string,3.457,0.0003

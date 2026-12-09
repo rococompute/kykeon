@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,304.42,304.32,3.148,775.41
+0,shared finish,301.02,300.86,3.138,763.19
+0,apple,210.96,206.73,1.777,782.08
+1,control,295.71,295.54,3.14,768.78
+1,shared finish,297.08,296.93,3.141,783.69
+1,apple,209.75,205.35,1.774,781.95

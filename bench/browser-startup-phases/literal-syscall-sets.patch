@@ -1,0 +1,149 @@
+--- a/lx/browser_namespace.ml
++++ b/lx/browser_namespace.ml
+@@ -1680,7 +1680,7 @@
+   in
+   if eq nr (Uint63.of_int (20))
+   then only_flags (arg0 (Uint63.of_int (0))) (Uint63.of_int (524288))
+-  else if one_of nr ((Uint63.of_int (21)) :: ((Uint63.of_int (22)) :: []))
++  else if (eq nr (Uint63.of_int (21)) || eq nr (Uint63.of_int (22)))
+        then let x = fd_kind () in
+             (if Gradual_rt.is_exc_value x
+              then
+@@ -1696,8 +1696,7 @@
+        else if eq nr (Uint63.of_int (19))
+             then only_flags (arg0 (Uint63.of_int (1)))
+                    (Uint63.of_int (526337))
+-            else if one_of nr
+-                      ((Uint63.of_int (63)) :: ((Uint63.of_int (64)) :: []))
++            else if (eq nr (Uint63.of_int (63)) || eq nr (Uint63.of_int (64)))
+                  then let x = fd_kind () in
+                       (if Gradual_rt.is_exc_value x
+                        then
+@@ -1726,8 +1725,7 @@
+                                     (mask (arg0 (Uint63.of_int (1)))
+                                       (complement (Uint63.of_int (526336))))
+                                     ((Uint63.of_int (1)) :: ((Uint63.of_int (5)) :: [])))
+-                           else if one_of nr
+-                                     ((Uint63.of_int (206)) :: ((Uint63.of_int (211)) :: ((Uint63.of_int (212)) :: [])))
++                           else if (eq nr (Uint63.of_int (206)) || eq nr (Uint63.of_int (211)) || eq nr (Uint63.of_int (212)))
+                                 then pair ()
+                                 else if eq nr (Uint63.of_int (67))
+                                      then readable0 (arg0 (Uint63.of_int (0)))
+@@ -1780,8 +1778,7 @@
+                                                          then proc_fd_dir
+                                                                 (arg0
+                                                                   (Uint63.of_int (0)))
+-                                                         else one_of nr
+-                                                                ((Uint63.of_int (23)) :: ((Uint63.of_int (24)) :: ((Uint63.of_int (57)) :: ((Uint63.of_int (80)) :: ((Uint63.of_int (93)) :: ((Uint63.of_int (94)) :: ((Uint63.of_int (99)) :: ((Uint63.of_int (113)) :: ((Uint63.of_int (132)) :: ((Uint63.of_int (134)) :: ((Uint63.of_int (135)) :: ((Uint63.of_int (139)) :: ((Uint63.of_int (160)) :: ((Uint63.of_int (169)) :: ((Uint63.of_int (214)) :: ((Uint63.of_int (278)) :: ((Uint63.of_int (436)) :: [])))))))))))))))))
++                                                         else (eq nr (Uint63.of_int (23)) || eq nr (Uint63.of_int (24)) || eq nr (Uint63.of_int (57)) || eq nr (Uint63.of_int (80)) || eq nr (Uint63.of_int (93)) || eq nr (Uint63.of_int (94)) || eq nr (Uint63.of_int (99)) || eq nr (Uint63.of_int (113)) || eq nr (Uint63.of_int (132)) || eq nr (Uint63.of_int (134)) || eq nr (Uint63.of_int (135)) || eq nr (Uint63.of_int (139)) || eq nr (Uint63.of_int (160)) || eq nr (Uint63.of_int (169)) || eq nr (Uint63.of_int (214)) || eq nr (Uint63.of_int (278)) || eq nr (Uint63.of_int (436)))
+ 
+ type control_operations = { contents : (unit -> string);
+                             text_length : (string -> word);
+@@ -2565,8 +2562,7 @@
+ (** val path_syscall : Uint63.t -> bool **)
+ 
+ let path_syscall nr =
+-  one_of nr
+-    ((Uint63.of_int (48)) :: ((Uint63.of_int (56)) :: ((Uint63.of_int (78)) :: ((Uint63.of_int (79)) :: []))))
++  (eq nr (Uint63.of_int (48)) || eq nr (Uint63.of_int (56)) || eq nr (Uint63.of_int (78)) || eq nr (Uint63.of_int (79)))
+ 
+ (** val sealed_path :
+     Uint63.t -> string option -> (string -> string) -> bool **)
+@@ -2686,8 +2682,7 @@
+                                            (mask (arg0 (Uint63.of_int (0)))
+                                              (Uint63.of_int (536870912)))
+                                            (Uint63.of_int (0))))
+-                                else if one_of nr
+-                                          ((Uint63.of_int (48)) :: ((Uint63.of_int (56)) :: ((Uint63.of_int (79)) :: [])))
++                                else if (eq nr (Uint63.of_int (48)) || eq nr (Uint63.of_int (56)) || eq nr (Uint63.of_int (79)))
+                                      then let name = normalized () in
+                                           if (=) name "/proc/self/ns/user"
+                                           then InspectNode (name, UserNode)
+@@ -2708,8 +2703,7 @@
+                                                          else if member
+                                                               then MemberCall
+                                                               else BaseCall
+-                                     else if one_of nr
+-                                               ((Uint63.of_int (90)) :: ((Uint63.of_int (91)) :: []))
++                                     else if (eq nr (Uint63.of_int (90)) || eq nr (Uint63.of_int (91)))
+                                           then Capabilities
+                                           else if member
+                                                then MemberCall
+@@ -3248,8 +3242,7 @@
+                                                                     denied
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (293)) :: ((Uint63.of_int (435)) :: []))
++                                                                    (eq nr (Uint63.of_int (293)) || eq nr (Uint63.of_int (435)))
+                                                                     then 
+                                                                     member_error
+                                                                     (Uint63.of_int (38))
+@@ -3267,8 +3260,7 @@
+                                                                     MemberProtect
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (215)) :: ((Uint63.of_int (233)) :: []))
++                                                                    (eq nr (Uint63.of_int (215)) || eq nr (Uint63.of_int (233)))
+                                                                     then 
+                                                                     if 
+                                                                     (if
+@@ -3304,22 +3296,19 @@
+                                                                     denied
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (174)) :: ((Uint63.of_int (175)) :: []))
++                                                                    (eq nr (Uint63.of_int (174)) || eq nr (Uint63.of_int (175)))
+                                                                     then 
+                                                                     GetIdentity
+                                                                     true
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (176)) :: ((Uint63.of_int (177)) :: []))
++                                                                    (eq nr (Uint63.of_int (176)) || eq nr (Uint63.of_int (177)))
+                                                                     then 
+                                                                     GetIdentity
+                                                                     false
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (148)) :: ((Uint63.of_int (150)) :: []))
++                                                                    (eq nr (Uint63.of_int (148)) || eq nr (Uint63.of_int (150)))
+                                                                     then 
+                                                                     WriteIdentity
+                                                                     (eq nr
+@@ -3424,8 +3413,7 @@
+                                                                     MemberBase
+                                                                     else 
+                                                                     if 
+-                                                                    one_of nr
+-                                                                    ((Uint63.of_int (63)) :: ((Uint63.of_int (64)) :: []))
++                                                                    (eq nr (Uint63.of_int (63)) || eq nr (Uint63.of_int (64)))
+                                                                     then 
+                                                                     ControlIO
+                                                                     else 
+@@ -3477,8 +3465,7 @@
+     Soma_effect.entry **)
+ 
+ let with_paths nr a normalize proc_path dispatch =
+-  ((if one_of nr
+-         ((Uint63.of_int (48)) :: ((Uint63.of_int (56)) :: ((Uint63.of_int (78)) :: ((Uint63.of_int (79)) :: []))))
++  ((if (eq nr (Uint63.of_int (48)) || eq nr (Uint63.of_int (56)) || eq nr (Uint63.of_int (78)) || eq nr (Uint63.of_int (79)))
+     then fun () -> let text = (Obj.magic borrow) (Obj.magic ()) in
+            let later = (Obj.magic delay) (Obj.magic ()) in
+            let optional = (Obj.magic delay) (Obj.magic ()) in
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -35686,8 +35686,7 @@
+           then limit_call dispatch th nr
+           else if eq nr (Uint63.of_int (212))
+                then recv_call dispatch th nr
+-               else if existsb (eq nr)
+-                         ((Uint63.of_int (24)) :: ((Uint63.of_int (57)) :: ((Uint63.of_int (93)) :: ((Uint63.of_int (94)) :: ((Uint63.of_int (221)) :: ((Uint63.of_int (436)) :: []))))))
++               else if (eq nr (Uint63.of_int (24)) || eq nr (Uint63.of_int (57)) || eq nr (Uint63.of_int (93)) || eq nr (Uint63.of_int (94)) || eq nr (Uint63.of_int (221)) || eq nr (Uint63.of_int (436)))
+                     then let native_before = tail_invoke (fun _ ->
+                                                Obj.magic dispatch th nr) in fun () -> let rc = native_before () in let sweep = 
+                            (Obj.magic cleanup) (Obj.magic ()) in

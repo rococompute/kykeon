@@ -1,0 +1,13 @@
+vm,phase,size,mean_calls,mean_requested_mib,mean_handler_ms
+0,after_last_fork,16_MiB_or_more,1.866667,30.571354,0.274695
+0,after_last_fork,1_to_under_16_MiB,37.533333,83.914323,0.980126
+0,after_last_fork,under_1_MiB,21.6,9.323438,0.149439
+0,start_to_last_fork,16_MiB_or_more,4.0,1157.015625,1.51037
+0,start_to_last_fork,1_to_under_16_MiB,73.0,161.648438,1.820916
+0,start_to_last_fork,under_1_MiB,138.0,56.652344,0.870459
+1,after_last_fork,16_MiB_or_more,1.933333,31.661458,0.281939
+1,after_last_fork,1_to_under_16_MiB,37.4,83.647656,0.959952
+1,after_last_fork,under_1_MiB,21.266667,9.191667,0.141964
+1,start_to_last_fork,16_MiB_or_more,4.0,1157.015625,1.256256
+1,start_to_last_fork,1_to_under_16_MiB,73.0,161.648438,1.780701
+1,start_to_last_fork,under_1_MiB,138.0,56.652344,0.847699

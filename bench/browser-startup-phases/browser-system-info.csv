@@ -1,0 +1,21 @@
+vm,platform,process_type,count,cpu_seconds_before_gpu_query,cpu_seconds_after_gpu_query,gpu_device,compositing
+0,kykeon,GPU,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,kykeon,browser,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,kykeon,network.mojom.NetworkService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,kykeon,renderer,3,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,kykeon,storage.mojom.StorageService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,apple,GPU,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,apple,browser,1,0.14,0.14,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,apple,network.mojom.NetworkService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,apple,renderer,3,0.03,0.03,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+0,apple,storage.mojom.StorageService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,kykeon,GPU,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,kykeon,browser,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,kykeon,network.mojom.NetworkService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,kykeon,renderer,3,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,kykeon,storage.mojom.StorageService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,apple,GPU,1,0.01,0.01,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,apple,browser,1,0.13,0.13,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,apple,network.mojom.NetworkService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,apple,renderer,3,0.01,0.01,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software
+1,apple,storage.mojom.StorageService,1,0,0,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",disabled_software

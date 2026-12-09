@@ -1,0 +1,11 @@
+arm,load_segment,file_bytes,file_mapped_bytes
+base,0,20770692,0
+base,1,3161100,0
+base,2,16745408,0
+base,3,16384,0
+base,4,0,0
+candidate,0,20770692,20758528
+candidate,1,3161100,3145728
+candidate,2,16745408,16744448
+candidate,3,16384,16384
+candidate,4,0,0

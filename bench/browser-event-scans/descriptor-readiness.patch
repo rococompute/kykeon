@@ -1,0 +1,44 @@
+--- a/soma/kernel_descriptor_readiness_root.soma
++++ b/soma/kernel_descriptor_readiness_root.soma
+@@ -34,6 +34,8 @@
+  pick <- raw pick ;;
+  poll <- raw poll ;;
+  mask <- raw mask ;;
++ kind <- raw mask_object_kind ;; select <- raw (mask_dispatch word) ;;
++ buffer <- raw mask_pipe_buffer ;; writers <- raw mask_pipe_writers ;; size <- raw mask_buffer_length ;;
+  generation <- raw generation ;;
+  event <- raw event ;;
+  deliverable <- raw deliverable ;;
+@@ -50,7 +52,14 @@
+  let shared := shared_entry shared_maps poke in
+  let readiness := ready_entry classify clock in
+  let poll_obj object := poll readiness object in
+- let ready_mask object mask_value := mask readiness object mask_value in
++ let ready_mask (object : kernel_objects_native.obj) mask_value :=
++   let convert source := let '((r,w),h) := kernel_policy.poll_state source in
++     kernel_policy.ready_mask r w h mask_value in
++   let other := fun _ : unit => mask readiness object mask_value in
++   select other other other other other
++     (fun rx tx => convert (kernel_policy.Poll_socketpair (size (buffer rx)) (writers rx) (size (buffer tx))))
++     (fun count => convert (kernel_policy.Poll_event count))
++     other other other other other other (kind object) in
+  let gen_of object := generation readiness object in
+  let epi_events entry := event readiness entry in
+  let '(alive,interrupt) := native_wait_fields in
+--- a/soma/kernel_descriptor_readiness_root_primitives.definition
++++ b/soma/kernel_descriptor_readiness_root_primitives.definition
+@@ -75,3 +75,14 @@
+ OCaml Native Assertion Function Factory invalid_argument : unit -> invalid_argument_type := 89 66.
+ OCaml Native Callable tty_write_call := kernel_objects_native.terminal -> string -> unit.
+ OCaml Native External Eta Function tty_write : kernel_objects_native.terminal -> string -> unit := "Tty.write" Using tty_write_call.
++
++OCaml Native Get AsFunction mask_object_kind : kernel_objects_native.obj -> kernel_objects_native.okind := "k".
++OCaml Native Get AsFunction mask_pipe_buffer : kernel_objects_native.pipe -> Native.text_buffer := "pbuf".
++OCaml Native Get AsFunction mask_pipe_writers : kernel_objects_native.pipe -> word := "writers".
++OCaml Native External Value mask_buffer_length : Native.text_buffer -> word := "Buffer.length".
++OCaml Native Variant Dispatch mask_dispatch : forall R : Type,
++ (unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(kernel_objects_native.pipe->kernel_objects_native.pipe->R)->
++ (word->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->kernel_objects_native.okind->R :=
++ ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty" DiscardPayload; "PipeR" DiscardPayload; "PipeW" DiscardPayload;
++ "Sockpair" ReadFields ["rx";"tx"]; "Event" ReadFields ["cnt"]; "Epoll" DiscardPayload; "Timer" DiscardPayload;
++ "Null"; "Zero"; "Rand"; "Sock" DiscardPayload].

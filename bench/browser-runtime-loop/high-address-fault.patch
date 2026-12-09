@@ -1,0 +1,24 @@
+--- a/runtime-loop.ml
++++ b/runtime-loop.ml
+@@ -31,9 +31,19 @@
+           run (dispatch_state config thread remaining number pc promise state)
+       end else begin
+         let far = e.get thread config.runtime_far in
+-        run (populate config thread ec far (fun populated ->
++        let finish_fault populated =
+           if populated then Runtime_loop (config, thread, sub0 remaining one)
+-          else signal_step config thread remaining ec far))
++          else signal_step config thread remaining ec far
++        in
++        if eq ec (Uint63.of_int 36) && le config.runtime_high_base far then
++          let populated = match e.hvm thread with
++            | None -> false
++            | Some high ->
++              let page = land0 far (complement (Uint63.of_int 4095)) in
++              if e.has_page high page then false else populate_catch e thread far ()
++          in
++          run (finish_fault populated)
++        else run (populate config thread ec far finish_fault)
+       end
+     | Runtime_hvm (thread, next) -> run (next (e.hvm thread))
+     | Runtime_has_page (high, address, next) -> run (next (e.has_page high address))

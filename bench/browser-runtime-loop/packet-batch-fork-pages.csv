@@ -1,0 +1,385 @@
+vm,launch,event,visits
+0,1,file-backed source entry,33936
+0,1,source lookup,115059
+0,1,missing source,0
+0,1,nondeferred inaccessible source,0
+0,1,writable page matched archive,30
+0,1,read-only source matched backing,28144
+0,1,content sample,52949
+0,1,zero frame,41178
+0,1,nonzero frame,39915
+0,1,source permission check,81123
+0,1,archive eligibility check,81123
+0,1,full zero test,27831
+0,2,file-backed source entry,34840
+0,2,source lookup,114554
+0,2,missing source,0
+0,2,nondeferred inaccessible source,0
+0,2,writable page matched archive,21
+0,2,read-only source matched backing,27240
+0,2,content sample,52453
+0,2,zero frame,39812
+0,2,nonzero frame,39881
+0,2,source permission check,79714
+0,2,archive eligibility check,79714
+0,2,full zero test,27366
+0,3,file-backed source entry,34080
+0,3,source lookup,114492
+0,3,missing source,0
+0,3,nondeferred inaccessible source,0
+0,3,writable page matched archive,116
+0,3,read-only source matched backing,28000
+0,3,content sample,52296
+0,3,zero frame,40416
+0,3,nonzero frame,39880
+0,3,source permission check,80412
+0,3,archive eligibility check,80412
+0,3,full zero test,27210
+0,4,file-backed source entry,34712
+0,4,source lookup,113561
+0,4,missing source,0
+0,4,nondeferred inaccessible source,0
+0,4,writable page matched archive,139
+0,4,read-only source matched backing,27368
+0,4,content sample,51342
+0,4,zero frame,38797
+0,4,nonzero frame,39913
+0,4,source permission check,78849
+0,4,archive eligibility check,78849
+0,4,full zero test,26223
+0,5,file-backed source entry,34588
+0,5,source lookup,113588
+0,5,missing source,0
+0,5,nondeferred inaccessible source,0
+0,5,writable page matched archive,213
+0,5,read-only source matched backing,27492
+0,5,content sample,51295
+0,5,zero frame,38907
+0,5,nonzero frame,39880
+0,5,source permission check,79000
+0,5,archive eligibility check,79000
+0,5,full zero test,26209
+0,6,file-backed source entry,34984
+0,6,source lookup,113610
+0,6,missing source,0
+0,6,nondeferred inaccessible source,0
+0,6,writable page matched archive,171
+0,6,read-only source matched backing,27096
+0,6,content sample,51359
+0,6,zero frame,38545
+0,6,nonzero frame,39910
+0,6,source permission check,78626
+0,6,archive eligibility check,78626
+0,6,full zero test,26242
+0,7,file-backed source entry,34615
+0,7,source lookup,113491
+0,7,missing source,0
+0,7,nondeferred inaccessible source,0
+0,7,writable page matched archive,126
+0,7,read-only source matched backing,27465
+0,7,content sample,51285
+0,7,zero frame,38871
+0,7,nonzero frame,39879
+0,7,source permission check,78876
+0,7,archive eligibility check,78876
+0,7,full zero test,26197
+0,8,file-backed source entry,34540
+0,8,source lookup,113305
+0,8,missing source,0
+0,8,nondeferred inaccessible source,0
+0,8,writable page matched archive,120
+0,8,read-only source matched backing,27540
+0,8,content sample,51105
+0,8,zero frame,38766
+0,8,nonzero frame,39879
+0,8,source permission check,78765
+0,8,archive eligibility check,78765
+0,8,full zero test,26018
+0,9,file-backed source entry,34635
+0,9,source lookup,113625
+0,9,missing source,0
+0,9,nondeferred inaccessible source,0
+0,9,writable page matched archive,237
+0,9,read-only source matched backing,27445
+0,9,content sample,51308
+0,9,zero frame,38874
+0,9,nonzero frame,39879
+0,9,source permission check,78990
+0,9,archive eligibility check,78990
+0,9,full zero test,26220
+0,10,file-backed source entry,34572
+0,10,source lookup,113551
+0,10,missing source,0
+0,10,nondeferred inaccessible source,0
+0,10,writable page matched archive,276
+0,10,read-only source matched backing,27508
+0,10,content sample,51195
+0,10,zero frame,38823
+0,10,nonzero frame,39880
+0,10,source permission check,78979
+0,10,archive eligibility check,78979
+0,10,full zero test,26108
+0,11,file-backed source entry,34709
+0,11,source lookup,113360
+0,11,missing source,0
+0,11,nondeferred inaccessible source,0
+0,11,writable page matched archive,147
+0,11,read-only source matched backing,27371
+0,11,content sample,51133
+0,11,zero frame,38624
+0,11,nonzero frame,39880
+0,11,source permission check,78651
+0,11,archive eligibility check,78651
+0,11,full zero test,26046
+0,12,file-backed source entry,34516
+0,12,source lookup,113322
+0,12,missing source,0
+0,12,nondeferred inaccessible source,0
+0,12,writable page matched archive,202
+0,12,read-only source matched backing,27564
+0,12,content sample,51040
+0,12,zero frame,38725
+0,12,nonzero frame,39879
+0,12,source permission check,78806
+0,12,archive eligibility check,78806
+0,12,full zero test,25952
+0,13,file-backed source entry,34652
+0,13,source lookup,113276
+0,13,missing source,0
+0,13,nondeferred inaccessible source,0
+0,13,writable page matched archive,129
+0,13,read-only source matched backing,27428
+0,13,content sample,51067
+0,13,zero frame,38615
+0,13,nonzero frame,39880
+0,13,source permission check,78624
+0,13,archive eligibility check,78624
+0,13,full zero test,25980
+0,14,file-backed source entry,34647
+0,14,source lookup,112731
+0,14,missing source,0
+0,14,nondeferred inaccessible source,0
+0,14,writable page matched archive,107
+0,14,read-only source matched backing,27433
+0,14,content sample,50544
+0,14,zero frame,38064
+0,14,nonzero frame,39913
+0,14,source permission check,78084
+0,14,archive eligibility check,78084
+0,14,full zero test,25424
+0,15,file-backed source entry,34667
+0,15,source lookup,112666
+0,15,missing source,0
+0,15,nondeferred inaccessible source,0
+0,15,writable page matched archive,79
+0,15,read-only source matched backing,27413
+0,15,content sample,50507
+0,15,zero frame,38041
+0,15,nonzero frame,39879
+0,15,source permission check,77999
+0,15,archive eligibility check,77999
+0,15,full zero test,25419
+0,16,file-backed source entry,34780
+0,16,source lookup,112825
+0,16,missing source,0
+0,16,nondeferred inaccessible source,0
+0,16,writable page matched archive,97
+0,16,read-only source matched backing,27300
+0,16,content sample,50648
+0,16,zero frame,38037
+0,16,nonzero frame,39911
+0,16,source permission check,78045
+0,16,archive eligibility check,78045
+0,16,full zero test,25529
+1,1,file-backed source entry,33936
+1,1,source lookup,115059
+1,1,missing source,0
+1,1,nondeferred inaccessible source,0
+1,1,writable page matched archive,30
+1,1,read-only source matched backing,28144
+1,1,content sample,52949
+1,1,zero frame,41178
+1,1,nonzero frame,39915
+1,1,source permission check,81123
+1,1,archive eligibility check,81123
+1,1,full zero test,27831
+1,2,file-backed source entry,34840
+1,2,source lookup,114554
+1,2,missing source,0
+1,2,nondeferred inaccessible source,0
+1,2,writable page matched archive,21
+1,2,read-only source matched backing,27240
+1,2,content sample,52453
+1,2,zero frame,39812
+1,2,nonzero frame,39881
+1,2,source permission check,79714
+1,2,archive eligibility check,79714
+1,2,full zero test,27366
+1,3,file-backed source entry,34080
+1,3,source lookup,114594
+1,3,missing source,0
+1,3,nondeferred inaccessible source,0
+1,3,writable page matched archive,123
+1,3,read-only source matched backing,28000
+1,3,content sample,52391
+1,3,zero frame,40480
+1,3,nonzero frame,39911
+1,3,source permission check,80514
+1,3,archive eligibility check,80514
+1,3,full zero test,27274
+1,4,file-backed source entry,34964
+1,4,source lookup,114252
+1,4,missing source,0
+1,4,nondeferred inaccessible source,0
+1,4,writable page matched archive,183
+1,4,read-only source matched backing,27116
+1,4,content sample,51989
+1,4,zero frame,39225
+1,4,nonzero frame,39880
+1,4,source permission check,79288
+1,4,archive eligibility check,79288
+1,4,full zero test,26903
+1,5,file-backed source entry,34964
+1,5,source lookup,113691
+1,5,missing source,0
+1,5,nondeferred inaccessible source,0
+1,5,writable page matched archive,136
+1,5,read-only source matched backing,27116
+1,5,content sample,51475
+1,5,zero frame,38710
+1,5,nonzero frame,39881
+1,5,source permission check,78727
+1,5,archive eligibility check,78727
+1,5,full zero test,26389
+1,6,file-backed source entry,34856
+1,6,source lookup,113692
+1,6,missing source,0
+1,6,nondeferred inaccessible source,0
+1,6,writable page matched archive,105
+1,6,read-only source matched backing,27224
+1,6,content sample,51507
+1,6,zero frame,38853
+1,6,nonzero frame,39878
+1,6,source permission check,78836
+1,6,archive eligibility check,78836
+1,6,full zero test,26420
+1,7,file-backed source entry,35028
+1,7,source lookup,113257
+1,7,missing source,0
+1,7,nondeferred inaccessible source,0
+1,7,writable page matched archive,115
+1,7,read-only source matched backing,27052
+1,7,content sample,51062
+1,7,zero frame,38235
+1,7,nonzero frame,39879
+1,7,source permission check,78229
+1,7,archive eligibility check,78229
+1,7,full zero test,25974
+1,8,file-backed source entry,34676
+1,8,source lookup,113612
+1,8,missing source,0
+1,8,nondeferred inaccessible source,0
+1,8,writable page matched archive,189
+1,8,read-only source matched backing,27404
+1,8,content sample,51343
+1,8,zero frame,38868
+1,8,nonzero frame,39879
+1,8,source permission check,78936
+1,8,archive eligibility check,78936
+1,8,full zero test,26256
+1,9,file-backed source entry,34716
+1,9,source lookup,113326
+1,9,missing source,0
+1,9,nondeferred inaccessible source,0
+1,9,writable page matched archive,255
+1,9,read-only source matched backing,27364
+1,9,content sample,50991
+1,9,zero frame,38475
+1,9,nonzero frame,39880
+1,9,source permission check,78610
+1,9,archive eligibility check,78610
+1,9,full zero test,25904
+1,10,file-backed source entry,34691
+1,10,source lookup,113362
+1,10,missing source,0
+1,10,nondeferred inaccessible source,0
+1,10,writable page matched archive,121
+1,10,read-only source matched backing,27389
+1,10,content sample,51161
+1,10,zero frame,38636
+1,10,nonzero frame,39914
+1,10,source permission check,78671
+1,10,archive eligibility check,78671
+1,10,full zero test,26040
+1,11,file-backed source entry,34727
+1,11,source lookup,113109
+1,11,missing source,0
+1,11,nondeferred inaccessible source,0
+1,11,writable page matched archive,154
+1,11,read-only source matched backing,27345
+1,11,content sample,50883
+1,11,zero frame,38354
+1,11,nonzero frame,39874
+1,11,source permission check,78382
+1,11,archive eligibility check,78382
+1,11,full zero test,25795
+1,12,file-backed source entry,34667
+1,12,source lookup,113277
+1,12,missing source,0
+1,12,nondeferred inaccessible source,0
+1,12,writable page matched archive,154
+1,12,read-only source matched backing,27413
+1,12,content sample,51043
+1,12,zero frame,38577
+1,12,nonzero frame,39879
+1,12,source permission check,78610
+1,12,archive eligibility check,78610
+1,12,full zero test,25955
+1,13,file-backed source entry,34643
+1,13,source lookup,113314
+1,13,missing source,0
+1,13,nondeferred inaccessible source,0
+1,13,writable page matched archive,145
+1,13,read-only source matched backing,27429
+1,13,content sample,51097
+1,13,zero frame,38651
+1,13,nonzero frame,39875
+1,13,source permission check,78671
+1,13,archive eligibility check,78671
+1,13,full zero test,26009
+1,14,file-backed source entry,34715
+1,14,source lookup,113202
+1,14,missing source,0
+1,14,nondeferred inaccessible source,0
+1,14,writable page matched archive,140
+1,14,read-only source matched backing,27365
+1,14,content sample,50982
+1,14,zero frame,38468
+1,14,nonzero frame,39879
+1,14,source permission check,78487
+1,14,archive eligibility check,78487
+1,14,full zero test,25894
+1,15,file-backed source entry,34624
+1,15,source lookup,113030
+1,15,missing source,0
+1,15,nondeferred inaccessible source,0
+1,15,writable page matched archive,199
+1,15,read-only source matched backing,27456
+1,15,content sample,50751
+1,15,zero frame,38327
+1,15,nonzero frame,39880
+1,15,source permission check,78406
+1,15,archive eligibility check,78406
+1,15,full zero test,25664
+1,16,file-backed source entry,34736
+1,16,source lookup,112984
+1,16,missing source,0
+1,16,nondeferred inaccessible source,0
+1,16,writable page matched archive,177
+1,16,read-only source matched backing,27344
+1,16,content sample,50727
+1,16,zero frame,38192
+1,16,nonzero frame,39879
+1,16,source permission check,78248
+1,16,archive eligibility check,78248
+1,16,full zero test,25639

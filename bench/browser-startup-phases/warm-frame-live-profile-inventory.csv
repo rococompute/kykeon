@@ -1,0 +1,12 @@
+configuration,round,launch,verified,completed_cleanup,logged_entries,default_entries,segmentation_entries,shader_entries,gpu_persistent_entries,oom_score_messages
+control,0,1,1,1,185,145,13,18,6,2
+control,0,2,1,1,0,0,0,0,0,2
+control,0,3,1,1,0,0,0,0,0,2
+control,0,4,1,1,0,0,0,0,0,2
+control,0,5,1,1,0,0,0,0,0,2
+control,0,6,1,1,0,0,0,0,0,2
+control,0,7,1,1,0,0,0,0,0,2
+control,0,8,1,1,0,0,0,0,0,2
+control,0,9,0,1,18,0,0,0,6,0
+control,0,10,0,1,18,0,0,0,6,0
+control,0,11,0,0,124,83,13,0,6,0

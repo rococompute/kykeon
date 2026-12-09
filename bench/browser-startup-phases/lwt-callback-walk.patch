@@ -1,0 +1,73 @@
+--- a/src/core/lwt.ml
++++ b/src/core/lwt.ml
+@@ -1155,6 +1155,26 @@
+ 
+ 
+ 
++  let run_regular_leaf result = function
++    | Regular_callback_list_empty
++    | Regular_callback_list_explicitly_removable_callback {contents = None} -> ()
++    | Regular_callback_list_implicitly_removed_callback f
++    | Regular_callback_list_explicitly_removable_callback {contents = Some f} -> f result
++    | Regular_callback_list_concat _ -> assert false
++
++  let rec run_regular_callbacks result fs rest =
++    match fs with
++    | Regular_callback_list_concat ((Regular_callback_list_concat _ as left), right) ->
++      run_regular_callbacks result left (right :: rest)
++    | Regular_callback_list_concat (left, right) ->
++      run_regular_leaf result left;
++      run_regular_callbacks result right rest
++    | leaf ->
++      run_regular_leaf result leaf;
++      match rest with
++      | [] -> ()
++      | next :: tail -> run_regular_callbacks result next tail
++
+   (* Runs the callbacks (formerly) associated to a promise. Cancel callbacks are
+      run first, if the promise was canceled. These are followed by regular
+      callbacks.
+@@ -1192,34 +1212,6 @@
+       iter_callback_list fs []
+     in
+ 
+-    let run_regular_callbacks fs =
+-      let rec iter_callback_list fs rest =
+-        match fs with
+-        | Regular_callback_list_empty ->
+-          iter_list rest
+-        | Regular_callback_list_implicitly_removed_callback f ->
+-          f result;
+-          iter_list rest
+-        | Regular_callback_list_explicitly_removable_callback
+-            {contents = None} ->
+-          iter_list rest
+-        | Regular_callback_list_explicitly_removable_callback
+-            {contents = Some f} ->
+-          f result;
+-          iter_list rest
+-        | Regular_callback_list_concat (fs, fs') ->
+-          iter_callback_list fs (fs'::rest)
+-
+-      and iter_list rest =
+-        match rest with
+-        | [] -> ()
+-        | fs::rest -> iter_callback_list fs rest
+-
+-      in
+-
+-      iter_callback_list fs []
+-    in
+-
+     (* Pattern matching is much faster than polymorphic comparison. *)
+     let is_canceled =
+       match result with
+@@ -1229,7 +1221,7 @@
+     in
+     if is_canceled then
+       run_cancel_callbacks callbacks.cancel_callbacks;
+-    run_regular_callbacks callbacks.regular_callbacks
++    run_regular_callbacks result callbacks.regular_callbacks []
+ 
+ 
+ 

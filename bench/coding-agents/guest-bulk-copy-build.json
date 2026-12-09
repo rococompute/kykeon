@@ -1,0 +1,29 @@
+{
+  "control": {
+    "sha256": "9ce55bf0e9c6a3c7c307a4f7cbcb3375469d8b31a4be0fb1857eed71b81bb8fe",
+    "bytes": 62556
+  },
+  "artifacts": {
+    "control": {
+      "sha256": "578f092a3defcfe29be238f9b094b3df05cb7a96ab53d2e8a67a9478334583be",
+      "size": 29000784
+    },
+    "copy": {
+      "sha256": "06d76cde2c8d622deac096a2a1b074e12735dda3d8138925b97e341598d4acac",
+      "size": 29000784
+    },
+    "fill": {
+      "sha256": "56c48bfc782cebfca6c2a0b80c2b654ee8c017902441d84f614aba651cc4c4d3",
+      "size": 29000784
+    },
+    "both": {
+      "sha256": "edebe7baa2cf36d65517eeb79afd0c861dd63ce3545184e3b4d6f66477ced96d",
+      "size": 29000784
+    }
+  },
+  "overlapped_with": "release source verification",
+  "sources": {
+    "memcpy.c": "5c0a66561c649f63cd28e55263d60ecd8692b4e6a8ccd7fb8c1362d44682d8ad",
+    "memset.S": "3ac0dfe6dfac90b07d44cee4d76b7f64d8c7db711e825002dbe09405b6e482cd"
+  }
+}

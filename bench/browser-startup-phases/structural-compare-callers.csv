@@ -1,0 +1,33 @@
+vm,caller_chain,samples
+1,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Kernel_filesystem.fun_16053 > camlLx__Soma_effect.run_invoke_1371,13
+0,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Kernel_filesystem.fun_16053 > camlLx__Soma_effect.run_invoke_1371,8
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.piece_step_3130 > caml_apply2,5
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_get64_3426 > camlLx__Soma_effect.run_invoke_1371,3
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.piece_step_3130 > caml_apply2,3
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel.page_42170 > camlLx__Soma_effect.run_invoke_1371,2
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Vfs_path.advance_2485 > camlLx__Vfs_path.loop_2208 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel_file_providers.fun_5259,2
+1,camlLwt.compare_276 > camlStdlib__Map.find_opt_531 > camlLwt.get_from_storage_727 > camlLx__Guest_memory.pieces_program_3143 > camlLx__Guest_memory.memory_transition_3216,2
+1,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Browser_frames.fun_6070 > camlLx__Browser_frames.fun_6109 > camlLx__Soma_effect.advance_1422 > camlLx__Browser_frames.protect_resident_3633,2
+1,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1433,2
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Kernel_mapping.fun_5231 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel.fun_217744,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Browser_packet.handle_3672 > camlLx__Kernel.fun_217744 > camlLwt.catch_1552 > camlLx__Kernel_runtime.run_3114,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_set64_3451 > camlStdlib__List.iter_373,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Kernel_wait.fun_6373 > camlLx__Soma_effect.advance_1422,1
+0,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Browser_unix_io.fun_9958,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_event_providers.fun_4023 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1433 > camlLx__Kernel.fun_217744,1
+0,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Kernel_runtime.run_3114 > camlLwt.callback_1427 > camlLwt.iter_callback_list_991 > camlLwt.run_in_resolution_loop_1063,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Browser_frames.fun_5598 > camlLx__Browser_namespace.fun_10229 > camlLx__Browser_namespace.member_futex_4093 > camlLx__Kernel.param_53555,1
+0,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_get32_3436 > camlLx__Soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d.fun_2597,1
+0,camlStdlib__Hashtbl.retrieve_bucket_1510 > camlStdlib__Hashtbl.replace_1534 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631,1
+0,camlLwt.compare_276 > camlStdlib__Map.find_opt_531 > camlLwt.get_from_storage_727 > camlLx__Guest_memory.public_set32_3464 > camlStdlib__List.iter_373,1
+1,camlStdlib__Hashtbl.mem_in_bucket_1542 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1422 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Browser_unix_io.fun_9958,1
+1,camlLwt.compare_276 > camlStdlib__Map.find_opt_531 > camlLwt.get_from_storage_727 > camlLx__Guest_layout.with_space_1581,1
+1,camlStdlib__Hashtbl.retrieve_bucket_1510 > camlStdlib__Hashtbl.replace_1534 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel_memory.run_2855 > camlLx__Soma_effect.run_invoke_1371,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_set32_3464 > camlLx__Kernel_events.sample_3233,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_get32_3436 > camlLx__Soma_effect.run_invoke_1371,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_get32_3436 > camlLx__Soma_published_468ead688f1aa83d40921ff6d8475f185d461524d6ef2f2e23447c77a1bcaa8d.fun_2597,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Guest_memory.xl_2631 > camlLx__Guest_memory.public_set64_3451 > camlStdlib__List.iter_373,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_event_providers.fun_4023 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Soma_effect.advance_1433 > camlLx__Kernel.fun_217744,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel.page_42170 > camlLx__Soma_effect.run_invoke_1371,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_memory.run_2855 > camlLx__Kernel_mapping.fun_5231 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel.fun_217744,1
+1,camlStdlib__Hashtbl.find_opt_1488 > camlLx__Kernel_sysio.fun_6976 > camlLx__Soma_effect.run_invoke_1371 > camlLx__Kernel.fun_217744 > camlLwt.catch_1552,1

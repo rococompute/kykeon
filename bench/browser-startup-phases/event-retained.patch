@@ -1,0 +1,32 @@
+--- a/lx/kernel_events.ml
++++ b/lx/kernel_events.ml
+@@ -1627,18 +1627,24 @@
+ (** val native_invoke :
+     'a1 -> (unit -> 'a2) -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)
+ 
++let[@inline never] run_event_scope owner before next =
++  let value = before () in
++  ignore (Sys.opaque_identity owner);
++  next value ()
++
++let retained_scope (owner,before,next) () = run_event_scope owner before next
++
+ let native_invoke current primitive next =
+-  Soma_effect.invoke ((Obj.magic primitive), (fun value -> Soma_effect.invoke
+-    ((fun _ -> opaque (Obj.magic current)), (fun _ -> Obj.magic next value))))
++  retained_scope ((Obj.magic current),
++    (Soma_effect.tail_invoke (Obj.magic primitive)), (Obj.magic next))
+ 
+ (** val native_borrow :
+     'a1 -> 'a2 Soma_effect.t -> ('a2 -> 'a3 Soma_effect.t) -> 'a3
+     Soma_effect.t **)
+ 
+ let native_borrow current body next =
+-  let native_before = Obj.magic body in fun () -> let value = native_before () in 
+-    ((Soma_effect.invoke ((fun _ -> opaque (Obj.magic current)), (fun _ ->
+-      Obj.magic next value))) ())
++  retained_scope ((Obj.magic current), (Obj.magic body),
++    (Obj.magic next))
+ 
+ (** val native_apply :
+     ('a1 -> 'a2) -> 'a1 -> ('a2 -> 'a3 Soma_effect.t) -> 'a3 Soma_effect.t **)

@@ -1,0 +1,2 @@
+{"file": "~/.lima/kykeon-docker-bench/disk", "logical": 17179869184, "allocated": 6640435200, "private": 4225675264, "stage": "after_image_import"}
+{"file": "~/.lima/kykeon-docker-bench/disk", "logical": 17179869184, "allocated": 6720671744, "private": 4321492992, "stage": "after_workloads"}

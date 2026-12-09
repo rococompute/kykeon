@@ -1,0 +1,28 @@
+--- a/toplevel/somaNative.ml
++++ b/toplevel/somaNative.ml
+@@ -145,7 +145,7 @@
+ (* Fully enter a worker before the provider call. A partially applied thunk
+    otherwise shares its closure environment with the still-live continuation,
+    retaining the provider through callbacks it tailcalls. *)
+-let[@inline never] run_invoke primitive next = let value = primitive () in next value ()
++let[@inline never] run_invoke primitive next = let value = primitive () in (Sys.opaque_identity (next value)) ()
+ let invoke (primitive, next) () = run_invoke primitive next
+ let tail_invoke primitive () = primitive ()
+ let bind (before, next) () = let value = before () in next value ()
+@@ -156,14 +156,14 @@
+   let value = body argument in next value ()
+ let call_then body argument next () = run_call_then body argument next
+ let loop (step, initial) () =
+-  let rec advance state = match step state () with
++  let rec advance state = match (Sys.opaque_identity (step state)) () with
+     | Continue state -> advance state
+     | Finish value -> value in
+   advance initial
+ (* Fully enter the worker before constructing its recursive closure; only
+    step/next remain captured, and the initial input can be consumed. *)
+ let[@inline never] run_loop_then step next initial =
+-  let rec advance state = match step state () with
++  let rec advance state = match (Sys.opaque_identity (step state)) () with
+     | Continue state -> advance state
+     | Finish value -> next value () in
+   advance initial

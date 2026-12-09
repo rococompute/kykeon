@@ -1,0 +1,43 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -723,7 +723,7 @@
+     uint64_t *dst = pgt_slot((uint64_t *)Long_val(child), page, 1);
+     if (!dst) return Val_long(-1);
+     if (record && !deferred && !(*src & PG_RO) && phys >= lx_lo && phys < lx_hi) {
+-        const uintptr_t *origin = origin_slot(phys, 0);
++        uintptr_t *origin = origin_slot(phys, 0);
+         if (origin && *origin && open_snapshot_disk()) {
+             uintptr_t file_offset = *origin - 1;
+             const uint8_t *view = archive_bytes(disk_handle, file_offset, 4096);
+@@ -738,6 +738,8 @@
+                 ++snap_root_for(Long_val(child), 0)->low_count;
+                 return Val_long(1);
+             }
++            /* A later full-page archive read can establish the hint again. */
++            if (bytes) *origin = 0;
+         }
+     }
+     struct snap_page *p = NULL;
+@@ -850,7 +852,7 @@
+                                     uintptr_t page, uintptr_t stop)
+ {
+     if (page < lx_lo || stop > lx_hi || stop - page < 8 * 4096) return 0;
+-    const uintptr_t *origin = origin_slot(page, 0);
++    uintptr_t *origin = origin_slot(page, 0);
+     if (!origin || !*origin) return 0;
+     size_t count = leaf_run(page, stop);
+     if (count < 8 || !open_snapshot_disk()) return 0;
+@@ -868,8 +870,11 @@
+         uintptr_t va = page + i * 4096;
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+-            (src[i] & mask) != (va | PG_EL0 | PG_PAGE) ||
+-            !snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) break;
++            (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        if (!snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
++            origin[i] = 0;
++            break;
++        }
+         uint64_t attrs = (src[i] & ~(PG_ADDR_MASK | 3)) | PG_RO | FILE_PAGE;
+         dst[i] = ((uintptr_t)bytes & 4095) ? attrs : attrs | (uintptr_t)bytes | PG_PAGE;
+         record[i] = ((offset + i * 4096) << 1) | 1;

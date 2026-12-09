@@ -1,0 +1,8 @@
+PASS: 107559 runtime comparisons/contracts match frozen OCaml: trap/syscall/signal/page policy, live owners and hvm rereads, immediate/failed/pending phases, translation scope, cancellation, fault prefixes, explicit pending witnesses and 5000 traps.
+PASS: borrowed scope owner Weak traces, deferred context and exact page/await exception identities match
+PASS: checked runtime providers observe the live raw guest/owner and retain original exceptions.
+PASS: checked runtime promise observer preserves pending, exact failure identity and signed return values.
+PASS: 107559 runtime comparisons/contracts match frozen OCaml: trap/syscall/signal/page policy, live owners and hvm rereads, immediate/failed/pending phases, translation scope, cancellation, fault prefixes, explicit pending witnesses and 5000 traps.
+PASS: borrowed scope owner Weak traces, deferred context and exact page/await exception identities match
+PASS: checked runtime providers observe the live raw guest/owner and retain original exceptions.
+PASS: checked runtime promise observer preserves pending, exact failure identity and signed return values.

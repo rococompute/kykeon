@@ -1,0 +1,54 @@
+--- a/soma/browser_entry_native.definition
++++ b/soma/browser_entry_native.definition
+@@ -13,6 +13,7 @@
+ OCaml Native External Value delegates_entry : action -> bool := "Browser_namespace.delegates_entry".
+ OCaml Native External Value choose : word -> (word -> word) -> bool -> bool -> word -> path -> path -> proc_path -> (string -> string) -> (unit -> bool) -> (unit -> bool) -> (unit -> bool) -> (word -> bool) -> action := "Browser_namespace.entry_route".
+ OCaml Native External Value serve : (unit -> entry) -> word -> (word -> word) -> option namespace -> path -> (unit -> result) -> (namespace -> result) -> action -> result := "Browser_namespace.serve_entry".
++OCaml Native External Value path_call : word -> bool := "Browser_namespace.path_syscall".
+ OCaml Native External Value paths : word -> (word -> word) -> (string -> string) -> (string -> option string) -> (path -> path -> proc_path -> result) -> result := "Browser_namespace.with_paths".
+ OCaml Native External Value normalize : thread -> string -> string := "browser_path".
+ OCaml Native External Value proc_fd_path : thread -> string -> option string := "browser_proc_fd_path".
+--- a/soma/browser_entry.soma
++++ b/soma/browser_entry.soma
+@@ -29,7 +29,7 @@
+   range <- get range tt ;; make <- get build_entry tt ;; report <- get (borrow string unit) tt ;;
+   basename <- get basename tt ;; fs <- get fs tt ;; local <- get (borrow pid word) tt ;;
+   serve_member <- get member tt ;; run <- get serve tt ;; path <- get normalize tt ;;
+-  proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
++  proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; uses_path <- get path_call tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
+   cb2 <- get (borrow (unit -> string) _) tt ;; cb3 <- get (borrow (unit -> option string) result) tt ;;
+   Native.New_callback2 (fun _ (th : thread) (nr : word) =>
+   if PrimInt63.eqb nr 178 then
+@@ -61,6 +61,7 @@
+   let call_member := fun ns => serve_member entries (fun _ => ids p) ns th nr fallback rooted (fun _ => text cwd (state state_of p))
+     normalized proc_path fork (report log) (fun _ => render (local local_of (ids p)) (basename (text exe (state state_of p))) 0 0 0) in
+   Native.tail_invoke (fun _ => run entries nr a member_ns raw base call_member route) in
++  if negb (uses_path nr) then dispatch (fun _ => ""%string) (fun _ => ""%string) (fun _ => None) else
+   route <- Native.lexical_callback3 (fun raw normalized held => dispatch raw normalized held) ;;
+   Native.tail_invoke (fun _ => paths nr (args th) (path th) (proc_fd th) (fun a b c => cb3 (cb2 (cb1 route a) b) c)))).
+ Definition main := handle.
+--- a/soma/browser_namespace.soma
++++ b/soma/browser_namespace.soma
+@@ -638,5 +638,5 @@
+ Definition main := (map_permitted, capset_permitted, field, open_path, mapping_line, run_capability, descriptor_delegates, delegates_entry, delegates_member, entry_route, member_route, route_member, with_paths, serve_entry, serve_member).
+ 
+ Verification Properties "existing_mapping_is_final; gid_requires_setgroups_denial; writable_null_is_available; mapping_requires_one_id; unsupported_version_updates_header; eventfd_rejects_unknown_flags; installed_gid_prevents_setgroups_change"
+-  Invariants "rooted_exec_denied; unknown_prctl_denied; gettid_entry_uses_membership; gettid_ignores_descriptors; member_gettid_reads_local_tid"
++  Invariants "non_path_calls_supply_empty_paths; rooted_exec_denied; unknown_prctl_denied; gettid_entry_uses_membership; gettid_ignores_descriptors; member_gettid_reads_local_tid"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_namespace.exp
++++ b/soma/browser_namespace.exp
+@@ -51,3 +51,13 @@
+   member_route ops 178%uint63 = GetTid.
+ Proof. intros ops H. change ((if base_allowed ops tt then MemberBase else GetTid) = GetTid).
+   now rewrite H. Qed.
++
++Theorem non_path_calls_supply_empty_paths : forall nr a normalize proc_path dispatch,
++  path_syscall nr = false ->
++  with_paths nr a normalize proc_path dispatch =
++    Native.Export (Native.tail_invoke (fun _ =>
++      dispatch (fun _ => ""%string) (fun _ => ""%string) (fun _ => None))).
++Proof.
++  intros nr a normalize proc_path dispatch H.
++  unfold with_paths. unfold path_syscall in H. rewrite H. reflexivity.
++Qed.

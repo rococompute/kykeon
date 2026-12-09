@@ -1,0 +1,21 @@
+--- a/soma/browser_spans.soma
++++ b/soma/browser_spans.soma
+@@ -137,10 +137,14 @@
+     let last := checked_stop ops first (a 1) in
+     _ <-! forget_range ops first last ;; _ <-! remove_views ops first last ;; Native.Return rest).
+ Definition map_protect ops old :=
+-  let a := register ops in if PrimInt63.eqb (a 1) 0 then base ops else
+-  let updated := cut_range ops old (a 0) (checked_stop ops (a 0) (a 1)) (fun s =>
+-    [Span (lo s) (hi s) (charge_prot (a 2)) (PrimInt63.eqb (a 2) 1)
+-      (stack_guard s && PrimInt63.eqb (a 2) 0)]) in
++  let a := register ops in let len := a 1 in
++  if PrimInt63.eqb len 0 then base ops else
++  let first := a 0 in let last := checked_stop ops first len in
++  let prot := a 2 in
++  let data := charge_prot prot in let readonly := PrimInt63.eqb prot 1 in
++  let guard := PrimInt63.eqb prot 0 in
++  let updated := cut_range ops old first last (fun s =>
++    [Span (lo s) (hi s) data readonly (stack_guard s && guard)]) in
+   commit ops (charge_delta ops updated) (fun _ => Native.Return updated).
+ Definition map_remap ops old :=
+   let a := register ops in let addr := a 0 in

@@ -1,0 +1,35 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -89,19 +89,19 @@
+ 
+ static int snapshot_is_zero(const uint64_t *data)
+ {
+-    unsigned count = 4096 / 64, bits;
+-    __asm__ volatile (
+-        "movi v0.16b, #0\n movi v1.16b, #0\n"
+-        "movi v2.16b, #0\n movi v3.16b, #0\n"
+-        "1: ldp q4, q5, [%[data]], #32\n ldp q6, q7, [%[data]], #32\n"
+-        "orr v0.16b, v0.16b, v4.16b\n orr v1.16b, v1.16b, v5.16b\n"
+-        "orr v2.16b, v2.16b, v6.16b\n orr v3.16b, v3.16b, v7.16b\n"
+-        "subs %w[n], %w[n], #1\n b.ne 1b\n"
+-        "orr v0.16b, v0.16b, v1.16b\n orr v2.16b, v2.16b, v3.16b\n"
+-        "orr v0.16b, v0.16b, v2.16b\n umaxv b0, v0.16b\n umov %w[result], v0.b[0]"
+-        : [data]"+&r"(data), [n]"+&r"(count), [result]"=r"(bits)
+-        : : "v0","v1","v2","v3","v4","v5","v6","v7","cc","memory");
+-    return bits == 0;
++    /* Four independent accumulators cover 256 bytes per loop iteration. */
++    typedef uint64_t lanes __attribute__((vector_size(16)));
++    lanes a = {0, 0}, b = {0, 0}, c = {0, 0}, d = {0, 0};
++    for (size_t offset = 0; offset < 512; offset += 32) {
++        lanes chunk[16];
++        __builtin_memcpy(chunk, data + offset, sizeof(chunk));
++        a |= chunk[0] | chunk[4] | chunk[8] | chunk[12];
++        b |= chunk[1] | chunk[5] | chunk[9] | chunk[13];
++        c |= chunk[2] | chunk[6] | chunk[10] | chunk[14];
++        d |= chunk[3] | chunk[7] | chunk[11] | chunk[15];
++    }
++    lanes combined = (a | b) | (c | d);
++    return (combined[0] | combined[1]) == 0;
+ }
+ 
+ static uint64_t snap_sample(const uint64_t *data)

@@ -1,0 +1,73 @@
+round,task,case,ms,peak_mib
+0,headful,flat sampler control,332.319875,0.0
+0,headful,candidate,350.313792,0.0
+0,headful,Apple,254.32,0.0
+0,headless,flat sampler control,373.2,0.0
+0,headless,candidate,363.0,0.0
+0,headless,Apple,345.222792,0.0
+1,headless,Apple,346.984833,0.0
+1,headless,flat sampler control,390.7,0.0
+1,headless,candidate,370.1,0.0
+1,headful,Apple,350.894209,0.0
+1,headful,flat sampler control,330.841125,0.0
+1,headful,candidate,333.661625,0.0
+2,headful,candidate,359.743584,0.0
+2,headful,Apple,337.080625,0.0
+2,headful,flat sampler control,329.990667,0.0
+2,headless,candidate,361.7,0.0
+2,headless,Apple,340.631,0.0
+2,headless,flat sampler control,358.5,0.0
+3,headless,Apple,335.43025,0.0
+3,headless,candidate,368.2,0.0
+3,headless,flat sampler control,368.5,0.0
+3,headful,Apple,338.235334,0.0
+3,headful,candidate,348.534708,0.0
+3,headful,flat sampler control,400.346167,0.0
+4,headful,candidate,425.060834,0.0
+4,headful,flat sampler control,363.490375,0.0
+4,headful,Apple,328.5455,0.0
+4,headless,candidate,362.0,0.0
+4,headless,flat sampler control,362.0,0.0
+4,headless,Apple,339.984167,0.0
+5,headless,flat sampler control,373.9,0.0
+5,headless,Apple,334.700709,0.0
+5,headless,candidate,360.2,0.0
+5,headful,flat sampler control,319.981875,0.0
+5,headful,Apple,348.682458,0.0
+5,headful,candidate,346.929125,0.0
+6,headful,candidate,342.68625,548.6735458374023
+6,headful,Apple,348.145916,992.5019912719727
+6,headful,flat sampler control,513.336666,578.7517166137695
+6,headless,candidate,367.5,524.5796585083008
+6,headless,Apple,339.323375,961.8612976074219
+6,headless,flat sampler control,355.8,531.2984085083008
+7,headless,Apple,255.592541,961.2988204956055
+7,headless,flat sampler control,357.7,532.0796813964844
+7,headless,candidate,361.4,531.9859085083008
+7,headful,Apple,335.507875,989.1426162719727
+7,headful,flat sampler control,324.204375,540.0641250610352
+7,headful,candidate,315.856708,542.0953750610352
+8,headful,Apple,329.816709,990.2051391601562
+8,headful,candidate,358.746417,553.9860229492188
+8,headful,flat sampler control,340.62025,542.9235000610352
+8,headless,Apple,335.11675,961.1112976074219
+8,headless,candidate,365.8,532.1734085083008
+8,headless,flat sampler control,356.3,531.4390563964844
+9,headless,candidate,356.6,530.2202835083008
+9,headless,flat sampler control,357.0,531.8296813964844
+9,headless,Apple,260.199542,961.4394454956055
+9,headful,candidate,546.03425,579.4548187255859
+9,headful,flat sampler control,326.758792,549.2672500610352
+9,headful,Apple,335.493416,989.5176162719727
+10,headful,flat sampler control,312.971416,542.2828750610352
+10,headful,candidate,324.414,544.2516479492188
+10,headful,Apple,337.165833,990.5019454956055
+10,headless,flat sampler control,360.9,531.5640563964844
+10,headless,candidate,358.0,532.1265335083008
+10,headless,Apple,340.049,962.2362976074219
+11,headless,flat sampler control,356.4,531.6421585083008
+11,headless,Apple,331.116375,961.3300704956055
+11,headless,candidate,357.5,532.6109085083008
+11,headful,flat sampler control,332.206708,536.8922500610352
+11,headful,Apple,333.714,990.0645370483398
+11,headful,candidate,422.346625,571.0954666137695

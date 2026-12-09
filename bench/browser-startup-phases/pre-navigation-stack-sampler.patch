@@ -1,0 +1,59 @@
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -282,16 +282,56 @@
+         errx(1, "HVF: hv_vcpu_set_vtimer_mask() failed: 0x%x", ret);
+ }
+ 
++#include <mach/mach_time.h>
++#include <pthread.h>
++#include <unistd.h>
++#include <stdio.h>
++static void *sample_clock(void *ptr) {
++    hv_vcpu_t cpu = *(hv_vcpu_t *)ptr;
++    while (1) {
++        usleep(500);
++        hv_vcpus_exit(&cpu,1);
++    }
++    return NULL;
++}
+ int hvt_vcpu_loop(struct hvt *hvt)
+ {
+     struct hvt_b *hvb = hvt->b;
+     hv_return_t ret;
+ 
++    pthread_t sampler;
++    if (pthread_create(&sampler,NULL,sample_clock,&hvb->vcpu)) errx(1,"sampler");
+     while (1) {
+         ret = hv_vcpu_run(hvb->vcpu);
+         if (ret != HV_SUCCESS)
+             errx(1, "HVF: hv_vcpu_run() failed: 0x%x", ret);
+ 
++        if (hvb->vcpu_exit->reason == HV_EXIT_REASON_CANCELED) {
++            mach_timebase_info_data_t tb; mach_timebase_info(&tb);
++            unsigned long ns=(unsigned long)((__uint128_t)mach_absolute_time()*tb.numer/tb.denom);
++            uint64_t state=aarch64_get_reg(hvb->vcpu,HV_REG_CPSR);
++            uint64_t pc=aarch64_get_reg(hvb->vcpu,HV_REG_PC);
++            if((state&15)==5 && pc>=0xc0028000 && pc<0xc1400000) {
++                uint64_t sp=0;
++                if(hv_vcpu_get_sys_reg(hvb->vcpu,HV_SYS_REG_SP_EL1,&sp)==HV_SUCCESS &&
++                    sp>=0xc0000000 && sp<=hvt->guest_mem_size-768 && !(sp&7)) {
++                    fprintf(stderr,"MLSTACK %lu %lx %lx",ns,(unsigned long)pc,
++                        (unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_LR));
++                    const uint64_t *words=(const uint64_t *)(hvt->mem+sp);
++                    for(unsigned j=0;j<96;j++) {
++                        uint64_t addr=words[j]&0x00ffffffffffffffULL;
++                        if(addr<0xc0000804 || addr>=0xc1700000 || (addr&3))continue;
++                        uint32_t ins=*(const uint32_t *)(hvt->mem+addr-4);
++                        if((ins>>26)==0x25 || (ins&0xfffffc1fU)==0xd63f0000U)
++                            fprintf(stderr," %u=%lx",j*8,(unsigned long)addr);
++                    }
++                    fputc(10,stderr);
++                }
++            }
++            fprintf(stderr,"PC_SAMPLE %lu %lx %lx %lx\n",ns,(unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_CPSR),(unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_PC),
++                    (unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_LR));
++            continue;
++        }
+         int handled = 0;
+         for (hvt_vmexit_fn_t *fn = hvt_core_vmexits; *fn && !handled; fn++)
+             handled = ((*fn)(hvt) == 0);

@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,286.68,286.48,3.181,777.3
+0,file-run inheritance,289.92,289.63,3.167,768.99
+0,apple,207.23,202.51,1.766,781.6
+1,control,292.61,292.4,3.189,773.39
+1,file-run inheritance,291.21,291.01,3.177,767.75
+1,apple,207.19,202.28,1.769,781.0

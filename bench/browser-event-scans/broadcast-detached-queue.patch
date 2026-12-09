@@ -1,0 +1,19 @@
+--- a/duniverse/lwt/src/core/lwt_condition.ml
++++ b/duniverse/lwt/src/core/lwt_condition.ml
+@@ -58,9 +58,13 @@
+     ()
+ 
+ let broadcast cvar arg =
+-  let wakeners = Lwt_sequence.fold_r (fun x l -> x :: l) cvar [] in
+-  Lwt_sequence.iter_node_l Lwt_sequence.remove cvar;
+-  List.iter (fun wakener -> Lwt.wakeup_later wakener arg) wakeners
++  if not (Lwt_sequence.is_empty cvar) then begin
++    let waiting = Lwt_sequence.create () in
++    Lwt_sequence.transfer_r cvar waiting;
++    while not (Lwt_sequence.is_empty waiting) do
++      Lwt.wakeup_later (Lwt_sequence.take_l waiting) arg
++    done
++  end
+ 
+ let broadcast_exn cvar exn =
+   let wakeners = Lwt_sequence.fold_r (fun x l -> x :: l) cvar [] in

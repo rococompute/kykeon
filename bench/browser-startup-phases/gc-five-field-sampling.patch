@@ -1,0 +1,67 @@
+--- a/major_gc.c
++++ b/major_gc.c
+@@ -1422,6 +1422,8 @@
+ 
+ uint64_t browser_mark_shape[28];
+ uint32_t browser_small_shapes[512];
++unsigned browser_value_count, browser_value_slice;
++int64_t browser_values[8192][6];
+ static uint32_t browser_shape_seed=32475;
+ Caml_noinline static intnat do_some_marking(struct mark_stack* stk,
+                                             intnat budget) {
+@@ -1472,6 +1474,11 @@
+           for (unsigned j=0;j<size;j++)
+             pattern |= (unsigned)Is_long(volatile_load_uninstrumented(Op_val(block)+j))<<j;
+           browser_small_shapes[pattern]++;
++          if (pattern==63 && browser_value_slice && (browser_shape_seed & 0x00c00000)==0 && browser_value_count<8192) {
++            int64_t *row=browser_values[browser_value_count++];
++            row[0]=browser_value_slice-1;
++            for (unsigned j=0;j<5;j++) row[j+1]=Long_val(volatile_load_uninstrumented(Op_val(block)+j));
++          }
+         }
+       }
+ 
+--- a/hooks.c
++++ b/hooks.c
+@@ -6,6 +6,8 @@
+ static uint64_t gc_anchor, gc_begin[2];
+ extern uint64_t browser_mark_shape[28];
+ extern uint32_t browser_small_shapes[512];
++extern unsigned browser_value_count, browser_value_slice;
++extern int64_t browser_values[8192][6];
+ static uint32_t shapes_per_slice[1024][512];
+ static uint64_t shape_at_end[1024][28];
+ static caml_timing_hook gc_previous[4];
+@@ -17,10 +19,12 @@
+ static void span_begin(unsigned type) {
+     if (gc_previous[2*type]) gc_previous[2*type]();
+     if (gc_active && type==1) memset(browser_mark_shape,0,sizeof(shape_at_end[0]));
++    if(gc_active && type==1) browser_value_slice = gc_count[1] + 1;
+     if(gc_active && type==1) memset(browser_small_shapes,0,sizeof(shapes_per_slice[0]));
+     if (gc_active) gc_begin[type] = gc_ticks();
+ }
+ static void span_end(unsigned type) {
++    if (type==1) browser_value_slice=0;
+     if (gc_active) {
+         unsigned n = gc_count[type]++;
+         if(type==1 && n<1024) memcpy(shape_at_end[n],browser_mark_shape,sizeof(shape_at_end[n]));
+@@ -42,6 +46,7 @@
+         gc_installed = 1;
+     }
+     if (start) {
++        browser_value_count=0;
+         gc_count[0] = gc_count[1] = 0;
+         gc_anchor = gc_ticks();
+         gc_active = launch;
+@@ -68,6 +73,11 @@
+             for(unsigned j=0;j<28;j++) printf(" %llu",(unsigned long long)shape_at_end[i][j]);
+             putchar(10);
+         }
++        for(unsigned i=0;i<browser_value_count;i++) {
++            printf("FIVEVALUES %u",launch);
++            for(unsigned j=0;j<6;j++) printf(" %lld",(long long)browser_values[i][j]);
++            putchar(10);
++        }
+         fflush(stdout);
+     }
+ }

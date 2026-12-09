@@ -1,0 +1,218 @@
+--- a/unikernel/lx/kernel_syscall_dispatch.ml
++++ b/unikernel/lx/kernel_syscall_dispatch.ml
+@@ -526,15 +526,15 @@
+     'a14) routes -> (Uint63.t -> (int -> Uint63.t) -> Uint63.t ->
+     syscall_kind) -> Uint63.t -> Uint63.t -> 'a2 -> Uint63.t -> 'a3 **)
+ 
++let route_path routes0 p th number a i =
++  (Gradual_rt.check routes0).path_argument p th number a (opaque i)
++
+ let dispatch_with routes0 select high_base high_top th number =
+   let p = (Gradual_rt.check routes0).process th in
+   let a = fun i -> (Gradual_rt.check routes0).read_register th (opaque i) in
+-  let path = fun i ->
+-    (Gradual_rt.check routes0).path_argument p th number a (opaque i)
+-  in
+   (match Gradual_rt.check (select high_base a number) with
+    | Sys_access_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_access_at p)
+    | Sys_affinity ->
+      (Gradual_rt.check routes0).system_run th a
+@@ -547,7 +547,7 @@
+        ((Gradual_rt.check routes0).map_brk
+          ((Gradual_rt.check routes0).map_state p) (a 0))
+    | Sys_chdir ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_chdir p)
+    | Sys_clock_getres ->
+      (Gradual_rt.check routes0).system_run th a
+@@ -598,16 +598,16 @@
+        ((Gradual_rt.check routes0).event_run a
+          ((Gradual_rt.check routes0).plan_eventfd p))
+    | Sys_execve ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_execve
+    | Sys_exit ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_exit
+    | Sys_exit_group ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_exit_group
+    | Sys_fchdir ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_fchdir p)
+    | Sys_fcntl ->
+      (Gradual_rt.check routes0).result
+@@ -617,37 +617,37 @@
+      (Gradual_rt.check routes0).result ((Gradual_rt.check routes0).flock a p)
+    | Sys_futex -> (Gradual_rt.check routes0).futex a th
+    | Sys_getcwd ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_getcwd p)
+    | Sys_getdents ->
+      (Gradual_rt.check routes0).io_run th a
+        ((Gradual_rt.check routes0).plan_getdents p)
+    | Sys_getgroups ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_getgroups
+    | Sys_getlimit legacy_limit ->
+      (Gradual_rt.check routes0).system_run th a
+        ((Gradual_rt.check routes0).plan_getlimit legacy_limit)
+    | Sys_getpgid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_getpgid
+    | Sys_getpid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_getpid
+    | Sys_getppid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_getppid
+    | Sys_getrandom ->
+      (Gradual_rt.check routes0).system_run th a
+        ((Gradual_rt.check routes0).plan_getrandom ())
+    | Sys_getresid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_getresid
+    | Sys_getsockopt ->
+      (Gradual_rt.check routes0).result
+        ((Gradual_rt.check routes0).socket_option a p)
+    | Sys_gettid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_gettid
+    | Sys_gettimeofday ->
+      (Gradual_rt.check routes0).system_run th a
+@@ -671,16 +671,16 @@
+        ((Gradual_rt.check routes0).descriptor_run p a
+          ((Gradual_rt.check routes0).plan_ioctl ()))
+    | Sys_link_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_link_at p)
+    | Sys_memfd ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_memfd p)
+    | Sys_message_io send_mode ->
+      (Gradual_rt.check routes0).network_run th a
+        ((Gradual_rt.check routes0).plan_message_io p send_mode)
+    | Sys_mkdir_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_mkdir_at p)
+    | Sys_mmap ->
+      (Gradual_rt.check routes0).map_run p
+@@ -703,7 +703,7 @@
+      (Gradual_rt.check routes0).system_run th a
+        ((Gradual_rt.check routes0).plan_nanosleep ())
+    | Sys_openat ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_openat p)
+    | Sys_pipe ->
+      (Gradual_rt.check routes0).io_run th a
+@@ -718,7 +718,7 @@
+      (Gradual_rt.check routes0).poll_run th a
+        ((Gradual_rt.check routes0).plan_ppoll p)
+    | Sys_prctl ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_prctl
+    | Sys_pselect ->
+      (Gradual_rt.check routes0).poll_run th a
+@@ -727,13 +727,13 @@
+      (Gradual_rt.check routes0).io_run th a
+        ((Gradual_rt.check routes0).plan_read p)
+    | Sys_readlink_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_readlink_at p)
+    | Sys_recvfrom ->
+      (Gradual_rt.check routes0).network_run th a
+        ((Gradual_rt.check routes0).plan_recvfrom p)
+    | Sys_rename_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_rename_at p)
+    | Sys_return value -> (Gradual_rt.check routes0).result value
+    | Sys_seek ->
+@@ -744,13 +744,13 @@
+      (Gradual_rt.check routes0).network_run th a
+        ((Gradual_rt.check routes0).plan_sendto p)
+    | Sys_set_tid_address ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_set_tid_address
+    | Sys_setpgid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_setpgid
+    | Sys_setsid ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_setsid
+    | Sys_sigaction ->
+      (Gradual_rt.check routes0).signal_run a
+@@ -786,16 +786,16 @@
+      (Gradual_rt.check routes0).network_run th a
+        ((Gradual_rt.check routes0).plan_sockname p local_name)
+    | Sys_stat ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_stat p)
+    | Sys_stat_at legacy_stat ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_stat_at p legacy_stat)
+    | Sys_statfs ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_statfs ())
+    | Sys_symlink_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_symlink_at p)
+    | Sys_sync_cache ->
+      (Gradual_rt.check routes0).flush_cache (fun _ ->
+@@ -819,10 +819,10 @@
+      (Gradual_rt.check routes0).system_run th a
+        ((Gradual_rt.check routes0).plan_times ())
+    | Sys_truncate ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_truncate p)
+    | Sys_umask ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_umask
+    | Sys_uname ->
+      (Gradual_rt.check routes0).system_run th a
+@@ -831,13 +831,13 @@
+      (Gradual_rt.check routes0).result
+        ((Gradual_rt.check routes0).unimplemented p number)
+    | Sys_unlink_at ->
+-     (Gradual_rt.check routes0).file_run a path
++     (Gradual_rt.check routes0).file_run a (route_path routes0 p th number a)
+        ((Gradual_rt.check routes0).plan_unlink_at p)
+    | Sys_vector_io write_mode ->
+      (Gradual_rt.check routes0).io_run th a
+        ((Gradual_rt.check routes0).plan_vector_io p write_mode)
+    | Sys_wait4 ->
+-     (Gradual_rt.check routes0).process_run a path th p
++     (Gradual_rt.check routes0).process_run a (route_path routes0 p th number a) th p
+        (Gradual_rt.check routes0).plan_wait4
+    | Sys_write ->
+      (Gradual_rt.check routes0).io_run th a

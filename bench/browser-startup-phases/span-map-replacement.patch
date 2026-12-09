@@ -1,0 +1,19 @@
+--- a/soma/browser_spans.soma
++++ b/soma/browser_spans.soma
+@@ -70,8 +70,14 @@
+   | Disjoint t => match overlaps ranges l h with
+     | [] => ranges
+     | affected =>
+-      let '(updated,total) := fold_left (fun acc s => fold_left insert_piece (pieces s)
+-        (erase (lo s) (fst acc), sub (snd acc) (contribution s)))
++      let '(updated,total) := fold_left (fun acc s =>
++        let fragments := pieces s in
++        (* In the disjoint map, insertion at the original start replaces its binding. *)
++        let base := match fragments with
++          | first :: _ => if PrimInt63.eqb (lo first) (lo s)
++                          then fst acc else erase (lo s) (fst acc)
++          | [] => erase (lo s) (fst acc) end in
++        fold_left insert_piece fragments (base, sub (snd acc) (contribution s)))
+         affected (t,charged_bytes ranges) in
+       Spans (Disjoint updated) total end end.
+ End Index.

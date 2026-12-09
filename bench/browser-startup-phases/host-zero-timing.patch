@@ -1,0 +1,30 @@
+--- a/tenders/hvt/hvt_core.c
++++ b/tenders/hvt/hvt_core.c
+@@ -354,12 +354,14 @@
+ static const struct mft *user_memory_manifest;
+ static size_t host_page_size;
+ 
++#include <mach/mach_time.h>
+ static void hypercall_user_memory_zero(struct hvt *hvt, hvt_gpa_t gpa)
+ {
+     struct hvt_hc_user_memory_zero *r = HVT_CHECKED_GPA_P(hvt, gpa, sizeof(*r));
+     hvt_gpa_t address = r->data;
+     size_t len = r->len;
+ 
++    uint64_t start = mach_absolute_time();
+     for (unsigned i = 0; i < user_memory_manifest->entries; i++) {
+         const struct mft_entry *e = &user_memory_manifest->e[i];
+         if (e->type != MFT_USER_MEMORY || !e->attached)
+@@ -384,6 +386,12 @@
+                 memset(dest, 0, len);
+             }
+         }
++        uint64_t end = mach_absolute_time();
++        mach_timebase_info_data_t tb;
++        mach_timebase_info(&tb);
++        fprintf(stderr,"ZERO_TIME %llu %llu %zu\n",
++            (unsigned long long)((__uint128_t)start*tb.numer/tb.denom),
++            (unsigned long long)((__uint128_t)end*tb.numer/tb.denom),len);
+         r->ret = SOLO5_R_OK;
+         return;
+     }

@@ -1,0 +1,219 @@
+vm,launch,generated_line,column,samples,generated_source
+kykeon-0,1,34956,30,33,else let dispatch = fun raw normalized proc_path ->
+kykeon-0,1,34958,17,39,fun () -> let p = (Obj.magic process_of) th in
+kykeon-0,1,34959,55,2,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-0,1,34961,35,2,Soma_effect.return x))) ()) in
+kykeon-0,1,34963,30,1,let cow_ok = fun _ ->
+kykeon-0,1,34969,59,3,normalized proc_path parent (fun _ ->
+kykeon-0,1,34972,38,4,cow_ok (fun _ ->
+kykeon-0,1,34979,24,4,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,1,34979,36,5,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,1,34980,35,1,else let base = fun _ -> Obj.magic fallback th nr in
+kykeon-0,1,34995,24,5,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-0,1,34996,38,5,let entries = fun _ ->
+kykeon-0,1,34998,49,1,(Obj.magic install th) (fun _ -> Obj.magic force0 dir0)
+kykeon-0,1,35029,42,2,let call_member = fun ns ->
+kykeon-0,1,35030,55,1,Obj.magic serve_member entries (fun _ -> Obj.magic ids p)
+kykeon-0,1,35034,26,2,(fun _ ->
+kykeon-0,1,35047,35,3,let native_before = Obj.magic
+kykeon-0,1,35048,53,3,(fun body () -> fun a b c -> body a b c ())
+kykeon-0,1,35049,49,2,dispatch in fun () -> let route = native_before () in
+kykeon-0,1,35050,29,6,((tail_invoke (fun _ ->
+kykeon-0,1,35051,39,3,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-0,1,35052,44,1,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-0,1,35053,35,2,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,1,35053,50,4,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,2,34950,55,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-0,2,34956,30,23,else let dispatch = fun raw normalized proc_path ->
+kykeon-0,2,34957,25,2,let a = Obj.magic args th in
+kykeon-0,2,34958,17,26,fun () -> let p = (Obj.magic process_of) th in
+kykeon-0,2,34959,55,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-0,2,34961,35,1,Soma_effect.return x))) ()) in
+kykeon-0,2,34963,30,3,let cow_ok = fun _ ->
+kykeon-0,2,34969,59,4,normalized proc_path parent (fun _ ->
+kykeon-0,2,34972,38,3,cow_ok (fun _ ->
+kykeon-0,2,34979,24,3,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,2,34979,36,3,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,2,34982,26,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-0,2,34982,42,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-0,2,34995,24,6,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-0,2,34996,38,1,let entries = fun _ ->
+kykeon-0,2,35012,26,1,(fun _ ->
+kykeon-0,2,35014,46,1,(Obj.magic exec th) (Obj.magic range0 context0) in
+kykeon-0,2,35015,61,2,let log = ((Soma_effect.new_callback (fun _ path0 ->
+kykeon-0,2,35029,42,3,let call_member = fun ns ->
+kykeon-0,2,35031,52,1,ns th nr fallback rooted0 (fun _ ->
+kykeon-0,2,35034,26,1,(fun _ ->
+kykeon-0,2,35041,38,2,((tail_invoke (fun _ ->
+kykeon-0,2,35047,35,3,let native_before = Obj.magic
+kykeon-0,2,35048,53,3,(fun body () -> fun a b c -> body a b c ())
+kykeon-0,2,35049,49,6,dispatch in fun () -> let route = native_before () in
+kykeon-0,2,35050,29,4,((tail_invoke (fun _ ->
+kykeon-0,2,35051,39,2,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-0,2,35052,44,4,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-0,2,35053,50,1,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,3,34956,30,24,else let dispatch = fun raw normalized proc_path ->
+kykeon-0,3,34957,25,2,let a = Obj.magic args th in
+kykeon-0,3,34958,17,27,fun () -> let p = (Obj.magic process_of) th in
+kykeon-0,3,34961,35,6,Soma_effect.return x))) ()) in
+kykeon-0,3,34963,30,1,let cow_ok = fun _ ->
+kykeon-0,3,34969,59,1,normalized proc_path parent (fun _ ->
+kykeon-0,3,34972,38,1,cow_ok (fun _ ->
+kykeon-0,3,34979,24,1,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,3,34979,36,2,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,3,34982,68,2,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-0,3,34995,24,4,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-0,3,34996,38,3,let entries = fun _ ->
+kykeon-0,3,34998,49,1,(Obj.magic install th) (fun _ -> Obj.magic force0 dir0)
+kykeon-0,3,34999,26,1,(fun _ -> Obj.magic force0 groups0) (fun _ ->
+kykeon-0,3,35012,26,1,(fun _ ->
+kykeon-0,3,35029,42,3,let call_member = fun ns ->
+kykeon-0,3,35031,52,1,ns th nr fallback rooted0 (fun _ ->
+kykeon-0,3,35034,26,2,(fun _ ->
+kykeon-0,3,35041,38,1,((tail_invoke (fun _ ->
+kykeon-0,3,35047,35,3,let native_before = Obj.magic
+kykeon-0,3,35048,53,4,(fun body () -> fun a b c -> body a b c ())
+kykeon-0,3,35049,49,4,dispatch in fun () -> let route = native_before () in
+kykeon-0,3,35050,29,7,((tail_invoke (fun _ ->
+kykeon-0,3,35051,39,2,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-0,3,35052,44,2,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-0,3,35053,35,3,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,3,35053,50,2,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,4,34950,55,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-0,4,34956,30,31,else let dispatch = fun raw normalized proc_path ->
+kykeon-0,4,34957,25,5,let a = Obj.magic args th in
+kykeon-0,4,34958,17,23,fun () -> let p = (Obj.magic process_of) th in
+kykeon-0,4,34959,54,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-0,4,34963,30,3,let cow_ok = fun _ ->
+kykeon-0,4,34969,59,4,normalized proc_path parent (fun _ ->
+kykeon-0,4,34970,46,1,Obj.magic held (Obj.magic descriptors p)
+kykeon-0,4,34972,38,4,cow_ok (fun _ ->
+kykeon-0,4,34979,36,1,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-0,4,34980,35,2,else let base = fun _ -> Obj.magic fallback th nr in
+kykeon-0,4,34982,26,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-0,4,34982,42,2,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-0,4,34995,24,3,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-0,4,34996,38,1,let entries = fun _ ->
+kykeon-0,4,35003,63,1,stat_fd (Obj.magic reserve0 p) fork0 (fun flag ->
+kykeon-0,4,35015,61,1,let log = ((Soma_effect.new_callback (fun _ path0 ->
+kykeon-0,4,35029,42,4,let call_member = fun ns ->
+kykeon-0,4,35030,55,1,Obj.magic serve_member entries (fun _ -> Obj.magic ids p)
+kykeon-0,4,35031,52,2,ns th nr fallback rooted0 (fun _ ->
+kykeon-0,4,35041,38,1,((tail_invoke (fun _ ->
+kykeon-0,4,35047,35,1,let native_before = Obj.magic
+kykeon-0,4,35048,53,3,(fun body () -> fun a b c -> body a b c ())
+kykeon-0,4,35049,49,1,dispatch in fun () -> let route = native_before () in
+kykeon-0,4,35050,29,2,((tail_invoke (fun _ ->
+kykeon-0,4,35051,39,1,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-0,4,35052,44,4,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-0,4,35053,35,3,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-0,4,35053,50,3,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,1,34950,55,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-1,1,34955,41,1,| None -> tail_invoke (fun _ -> Obj.magic fallback th nr)) ())
+kykeon-1,1,34956,30,28,else let dispatch = fun raw normalized proc_path ->
+kykeon-1,1,34958,17,37,fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,1,34959,54,1,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-1,1,34959,55,2,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-1,1,34961,35,1,Soma_effect.return x))) ()) in
+kykeon-1,1,34963,30,2,let cow_ok = fun _ ->
+kykeon-1,1,34969,59,5,normalized proc_path parent (fun _ ->
+kykeon-1,1,34972,38,4,cow_ok (fun _ ->
+kykeon-1,1,34979,24,1,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,1,34979,36,2,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,1,34982,42,2,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,1,34995,24,3,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-1,1,34996,38,5,let entries = fun _ ->
+kykeon-1,1,34998,49,1,(Obj.magic install th) (fun _ -> Obj.magic force0 dir0)
+kykeon-1,1,35005,26,1,(fun _ ->
+kykeon-1,1,35015,61,1,let log = ((Soma_effect.new_callback (fun _ path0 ->
+kykeon-1,1,35029,42,1,let call_member = fun ns ->
+kykeon-1,1,35031,52,1,ns th nr fallback rooted0 (fun _ ->
+kykeon-1,1,35034,26,1,(fun _ ->
+kykeon-1,1,35047,35,1,let native_before = Obj.magic
+kykeon-1,1,35048,53,1,(fun body () -> fun a b c -> body a b c ())
+kykeon-1,1,35049,49,3,dispatch in fun () -> let route = native_before () in
+kykeon-1,1,35050,29,6,((tail_invoke (fun _ ->
+kykeon-1,1,35051,39,3,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-1,1,35052,44,2,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-1,1,35053,35,1,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,1,35053,50,5,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,2,34949,15,1,then fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,2,34956,30,33,else let dispatch = fun raw normalized proc_path ->
+kykeon-1,2,34957,25,3,let a = Obj.magic args th in
+kykeon-1,2,34958,17,19,fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,2,34959,55,3,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-1,2,34961,35,1,Soma_effect.return x))) ()) in
+kykeon-1,2,34963,30,4,let cow_ok = fun _ ->
+kykeon-1,2,34969,59,3,normalized proc_path parent (fun _ ->
+kykeon-1,2,34979,24,1,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,2,34979,36,4,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,2,34982,26,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,2,34995,24,4,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-1,2,34996,38,3,let entries = fun _ ->
+kykeon-1,2,34997,39,1,Obj.magic make (Obj.magic descriptors p) sign
+kykeon-1,2,35003,63,1,stat_fd (Obj.magic reserve0 p) fork0 (fun flag ->
+kykeon-1,2,35012,26,1,(fun _ ->
+kykeon-1,2,35015,61,2,let log = ((Soma_effect.new_callback (fun _ path0 ->
+kykeon-1,2,35041,38,1,((tail_invoke (fun _ ->
+kykeon-1,2,35047,35,1,let native_before = Obj.magic
+kykeon-1,2,35048,53,5,(fun body () -> fun a b c -> body a b c ())
+kykeon-1,2,35049,49,5,dispatch in fun () -> let route = native_before () in
+kykeon-1,2,35050,29,4,((tail_invoke (fun _ ->
+kykeon-1,2,35051,39,3,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-1,2,35052,44,1,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-1,2,35053,35,1,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,2,35053,50,2,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,3,34956,30,24,else let dispatch = fun raw normalized proc_path ->
+kykeon-1,3,34957,25,1,let a = Obj.magic args th in
+kykeon-1,3,34958,17,28,fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,3,34961,35,1,Soma_effect.return x))) ()) in
+kykeon-1,3,34963,30,3,let cow_ok = fun _ ->
+kykeon-1,3,34969,59,5,normalized proc_path parent (fun _ ->
+kykeon-1,3,34972,38,8,cow_ok (fun _ ->
+kykeon-1,3,34979,24,4,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,3,34979,36,4,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,3,34982,26,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,3,34982,42,2,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,3,34982,68,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,3,34995,24,4,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-1,3,34996,38,2,let entries = fun _ ->
+kykeon-1,3,34999,26,1,(fun _ -> Obj.magic force0 groups0) (fun _ ->
+kykeon-1,3,35012,26,1,(fun _ ->
+kykeon-1,3,35029,42,1,let call_member = fun ns ->
+kykeon-1,3,35030,55,1,Obj.magic serve_member entries (fun _ -> Obj.magic ids p)
+kykeon-1,3,35034,26,2,(fun _ ->
+kykeon-1,3,35047,35,2,let native_before = Obj.magic
+kykeon-1,3,35048,53,1,(fun body () -> fun a b c -> body a b c ())
+kykeon-1,3,35049,49,9,dispatch in fun () -> let route = native_before () in
+kykeon-1,3,35050,29,5,((tail_invoke (fun _ ->
+kykeon-1,3,35051,39,1,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-1,3,35052,44,2,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-1,3,35053,50,5,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,4,34949,15,1,then fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,4,34956,30,27,else let dispatch = fun raw normalized proc_path ->
+kykeon-1,4,34957,25,3,let a = Obj.magic args th in
+kykeon-1,4,34958,17,15,fun () -> let p = (Obj.magic process_of) th in
+kykeon-1,4,34959,55,2,let member_ns = ((Soma_effect.invoke ((fun _ ->
+kykeon-1,4,34961,35,2,Soma_effect.return x))) ()) in
+kykeon-1,4,34963,30,2,let cow_ok = fun _ ->
+kykeon-1,4,34969,59,3,normalized proc_path parent (fun _ ->
+kykeon-1,4,34972,38,3,cow_ok (fun _ ->
+kykeon-1,4,34979,24,4,then tail_invoke (fun _ -> Obj.magic fallback th nr)
+kykeon-1,4,34980,35,1,else let base = fun _ -> Obj.magic fallback th nr in
+kykeon-1,4,34982,26,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,4,34982,42,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,4,34982,68,1,Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+kykeon-1,4,34995,24,5,fun () -> let context0 = (Obj.magic ctx) th in
+kykeon-1,4,34996,38,3,let entries = fun _ ->
+kykeon-1,4,34999,62,1,(fun _ -> Obj.magic force0 groups0) (fun _ ->
+kykeon-1,4,35015,61,1,let log = ((Soma_effect.new_callback (fun _ path0 ->
+kykeon-1,4,35029,42,4,let call_member = fun ns ->
+kykeon-1,4,35031,52,1,ns th nr fallback rooted0 (fun _ ->
+kykeon-1,4,35047,35,1,let native_before = Obj.magic
+kykeon-1,4,35048,53,2,(fun body () -> fun a b c -> body a b c ())
+kykeon-1,4,35049,49,8,dispatch in fun () -> let route = native_before () in
+kykeon-1,4,35050,29,3,((tail_invoke (fun _ ->
+kykeon-1,4,35051,39,2,Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+kykeon-1,4,35052,44,7,(Obj.magic proc_fd th) (fun a b c ->
+kykeon-1,4,35053,35,1,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))
+kykeon-1,4,35053,50,2,Obj.magic cb3 (Obj.magic cb2 (Obj.magic cb1 route a) b) c)))

@@ -1,0 +1,38 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -392,8 +392,16 @@
+                          ::"r"(t) : "memory");
+ }
+ 
++/* The single vCPU only adds intermediate tables during a root's lifetime.
++ * Keep the last level-three table; individual leaf entries remain mutable. */
++static uint64_t *last_walk_root;
++static uint64_t last_walk_region;
++static uint64_t *last_walk_table;
++
+ static void pgt_free_level(uint64_t *t, int level)
+ {
++    if (level == 0 && t == last_walk_root)
++        last_walk_root = NULL;
+     if (level < 3)
+         for (int i = 0; i < 512; i++)
+             if ((t[i] & 3) == PG_TABLE)
+@@ -491,6 +499,8 @@
+ /* The PTE slot for [va] (VA_BITS = 40: levels 0-3), allocating tables. */
+ static uint64_t *pgt_walk(uint64_t *pgd, uint64_t va, int alloc)
+ {
++    if (pgd == last_walk_root && pgd && (va >> 21) == last_walk_region)
++        return &last_walk_table[(va >> 12) & 511];
+     uint64_t *t = pgd;
+     for (int level = 0; level < 3; level++) {
+         int idx = (va >> (39 - 9 * level)) & 511;
+@@ -512,6 +522,9 @@
+         }
+         t = (uint64_t *)(t[idx] & PG_ADDR_MASK);
+     }
++    last_walk_root = pgd;
++    last_walk_region = va >> 21;
++    last_walk_table = t;
+     return &t[(va >> 12) & 511];
+ }
+ 

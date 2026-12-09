@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,291.83,291.57,3.183,770.24
+0,direct return,294.02,293.75,3.193,771.22
+0,apple,207.3,202.56,1.765,781.28
+1,control,295.02,294.86,3.196,775.94
+1,direct return,294.4,294.23,3.192,770.74
+1,apple,206.98,202.26,1.765,781.41

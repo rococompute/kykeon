@@ -1,0 +1,17 @@
+policy,launch,verified,explicit_attributes,stack_bytes,successful_pthread_creates_before_frame
+default,1,1,0,8388608,1
+default,1,1,1,8388608,66
+default,2,1,0,8388608,1
+default,2,1,1,8388608,65
+default,3,1,0,8388608,1
+default,3,1,1,8388608,66
+default,4,1,0,8388608,1
+default,4,1,1,8388608,65
+4m,1,1,0,4194304,1
+4m,1,1,1,4194304,66
+4m,2,1,0,4194304,1
+4m,2,1,1,4194304,66
+4m,3,1,0,4194304,1
+4m,3,1,1,4194304,66
+4m,4,1,0,4194304,1
+4m,4,1,1,4194304,66

@@ -1,0 +1,56 @@
+--- a/guest_memory.soma
++++ b/guest_memory.soma
+@@ -24,8 +24,12 @@
+     inside its copy-on-write range: the window is translated, never paged. *)
+ Definition windowed {S} native(sp:S)address:=le(native_lo native sp)address&&lt address(native_hi native sp).
+ Definition paged {S} native(sp:S)address:=le high_base address||(le(native_cow_lo native sp)address&&lt address(native_cow_hi native sp)&&negb(windowed native sp address)).
+-Definition xl {S} native(sp:S)address:=if paged native sp address then add(native_page native sp address)(PrimInt63.land address 4095%uint63)
+- else if le(native_lo native sp)address&&lt address(native_hi native sp)then add address(native_delta native sp)else address.
++Definition xl {S} native (sp:S) address :=
++ let page_address := fun _ : unit => add (native_page native sp address) (PrimInt63.land address 4095%uint63) in
++ if le high_base address then page_address tt else
++ if windowed native sp address then add address (native_delta native sp) else
++ if le (native_cow_lo native sp) address && lt address (native_cow_hi native sp)
++ then page_address tt else address.
+ Definition tr {S} native address:=match @current S native tt with None=>address|Some sp=>xl native sp address end.
+ Definition boundary address before candidate:=if lt address candidate&&lt candidate before then candidate else before.
+ Definition run_end {S} native(sp:S)address:=if paged native sp address then add(PrimInt63.lor address 4095%uint63)one
+@@ -342,5 +346,5 @@
+  @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).
+ 
+ Verification Properties "active_piece_uses_piece_window; checked_page_piece_accepts_span; checked_piece_uses_bounded_count; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; window_below_high_is_translated; word16_allocates_before_store_and_translation"
+-  Invariants "checked_page_piece_is_bounded; piece_window_is_forward_and_bounded; active_piece_callback_span_is_bounded; bounded_pieces_program_is_total"
++  Invariants "translation_order_exact; checked_page_piece_is_bounded; piece_window_is_forward_and_bounded; active_piece_callback_span_is_bounded; bounded_pieces_program_is_total"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec".
+--- a/guest_memory.exp
++++ b/guest_memory.exp
+@@ -1,9 +1,17 @@
+ Theorem untranslated_scalar_keeps_address : forall S native address,
+  @current S native tt=None->tr native address=address.
+ Proof. intros. unfold tr. now rewrite H. Qed.
++Theorem translation_order_exact : forall S native (sp:S) address,
++ xl native sp address = if paged native sp address then
++ add (native_page native sp address) (PrimInt63.land address 4095%uint63)
++ else if windowed native sp address then add address (native_delta native sp) else address.
++Proof.
++ intros. unfold xl, paged. destruct (le high_base address), (windowed native sp address),
++  (le (native_cow_lo native sp) address && lt address (native_cow_hi native sp)); reflexivity.
++Qed.
+ Theorem paged_translation_calls_original_address : forall S native(space:S)address,
+  paged native space address=true->xl native space address=add(native_page native space address)(PrimInt63.land address 4095%uint63).
+-Proof. intros. unfold xl. now rewrite H. Qed.
++Proof. intros. rewrite translation_order_exact. now rewrite H. Qed.
+ Theorem window_below_high_is_translated : forall S native(space:S)address,
+  lt address high_base=true->windowed native space address=true->
+  xl native space address=add address(native_delta native space).
+@@ -13,8 +21,8 @@
+  { destruct (le high_base address) eqn:Above; [|reflexivity]. exfalso.
+    unfold le in Above. unfold lt in Low.
+    apply CheckedWord.signed_le_spec in Above. apply CheckedWord.signed_lt_spec in Low. lia. }
+- unfold xl, paged. rewrite High, Window. rewrite orb_false_l. simpl negb. rewrite !andb_false_r.
+- unfold windowed in Window. rewrite Window. reflexivity.
++ rewrite translation_order_exact. unfold paged. rewrite High, Window.
++ rewrite andb_false_r. reflexivity.
+ Qed.
+ Theorem paged_run_end_wraps_after_page : forall S native(space:S)address,
+  paged native space address=true->run_end native space address=add(PrimInt63.lor address 4095%uint63)one.

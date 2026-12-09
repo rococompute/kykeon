@@ -1,0 +1,40 @@
+--- a/soma/kernel_policy.soma
++++ b/soma/kernel_policy.soma
+@@ -111,12 +111,18 @@
+       if lt ending stop then (ending, sub stop ending) :: acc else acc) ranges []).
+ Definition map_len_at ranges address :=
+   find_result (fun range => let '(start, size) := range in if eq start address then Some size else None) ranges.
+-Definition in_reservations address ranges :=
+-  existsb (fun range => let '(start, size) := range in le start address && lt address (add start size)) ranges.
++Fixpoint in_reservations (address : PrimInt63.int)
++    (ranges : list (PrimInt63.int * PrimInt63.int)) : bool :=
++  match ranges with
++  | [] => false
++  | (start, size) :: rest =>
++    if le start address && lt address (add start size) then true
++    else in_reservations address rest
++  end.
+ Definition main := (u32, s32, poll_state, timer_needs_clock, ready_mask, epoll_events,
+   timer_deadline, signals_deliverable, @wait_step, shared_lookup, mirror_plan,
+   remove_ranges, map_len_at, in_reservations).
+ 
+-Verification Properties "closed_pipe_read_hangup; dead_wait_has_no_effect; disarmed_epoll_quiet; empty_mirror_plan; empty_range_removal; empty_reservations_reject; empty_shared_lookup; interrupted_wait_has_no_clock_effect; ready_wait_condition_has_no_further_effect; regular_object_ready; timer_with_ticks_avoids_clock"
++Verification Properties "closed_pipe_read_hangup; dead_wait_has_no_effect; disarmed_epoll_quiet; empty_mirror_plan; empty_range_removal; empty_reservations_reject; reservation_scan_matches_exists; empty_shared_lookup; interrupted_wait_has_no_clock_effect; ready_wait_condition_has_no_further_effect; regular_object_ready; timer_with_ticks_avoids_clock"
+   Invariants ""
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/kernel_policy.exp
++++ b/soma/kernel_policy.exp
+@@ -33,3 +33,13 @@
+   intros A deadline condition signals H E. unfold wait_step in H. injection H as <-.
+   injection E as <-. reflexivity.
+ Qed.
++
++Theorem reservation_scan_matches_exists : forall address ranges,
++  in_reservations address ranges =
++  existsb (fun range => let '(start, size) := range in
++    le start address && lt address (add start size)) ranges.
++Proof.
++  intros address ranges. induction ranges as [|[start size] rest IH].
++  - reflexivity.
++  - simpl. destruct (le start address && lt address (add start size)); simpl; auto.
++Qed.

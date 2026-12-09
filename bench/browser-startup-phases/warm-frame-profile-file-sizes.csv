@@ -1,0 +1,917 @@
+platform,launch,verified,group,regular_files,apparent_bytes
+kykeon,1,1,BrowserMetrics,1,4194304
+kykeon,1,1,Default/Account Web Data,1,75776
+kykeon,1,1,Default/Account Web Data-journal,1,0
+kykeon,1,1,Default/Affiliation Database,1,53248
+kykeon,1,1,Default/Affiliation Database-journal,1,0
+kykeon,1,1,Default/ClientCertificates,2,0
+kykeon,1,1,Default/Code Cache,4,144
+kykeon,1,1,Default/Cookies,1,20480
+kykeon,1,1,Default/Cookies-journal,1,0
+kykeon,1,1,Default/DawnGraphiteCache,5,557424
+kykeon,1,1,Default/DawnWebGPUCache,5,557424
+kykeon,1,1,Default/Extension Rules,5,306
+kykeon,1,1,Default/Extension Scripts,5,291
+kykeon,1,1,Default/Extension State,5,325
+kykeon,1,1,Default/Favicons,1,20480
+kykeon,1,1,Default/Favicons-journal,1,0
+kykeon,1,1,Default/GPUCache,5,557424
+kykeon,1,1,Default/History,1,204800
+kykeon,1,1,Default/History-journal,1,41552
+kykeon,1,1,Default/LOCK,1,0
+kykeon,1,1,Default/LOG,1,0
+kykeon,1,1,Default/Login Data,1,40960
+kykeon,1,1,Default/Login Data For Account,1,40960
+kykeon,1,1,Default/Login Data For Account-journal,1,0
+kykeon,1,1,Default/Login Data-journal,1,0
+kykeon,1,1,Default/PersistentOriginTrials,2,0
+kykeon,1,1,Default/Preferences,1,12087
+kykeon,1,1,Default/README,1,170
+kykeon,1,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,1,1,Default/Secure Preferences,1,95
+kykeon,1,1,Default/Segmentation Platform,6,0
+kykeon,1,1,Default/ServerCertificate,1,20480
+kykeon,1,1,Default/ServerCertificate-journal,1,0
+kykeon,1,1,Default/Shared Dictionary,4,45128
+kykeon,1,1,Default/Site Characteristics Database,5,336
+kykeon,1,1,Default/Sync Data,5,390
+kykeon,1,1,Default/Top Sites,1,20480
+kykeon,1,1,Default/Top Sites-journal,1,0
+kykeon,1,1,Default/Trust Tokens,1,36864
+kykeon,1,1,Default/Trust Tokens-journal,1,0
+kykeon,1,1,Default/Web Data,1,151552
+kykeon,1,1,Default/Web Data-journal,1,0
+kykeon,1,1,Default/WebStorage,2,49680
+kykeon,1,1,Default/chrome_cart_db,2,0
+kykeon,1,1,Default/commerce_subscription_db,2,0
+kykeon,1,1,Default/declarative_performance_observer.db,1,32768
+kykeon,1,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,1,1,Default/discount_infos_db,2,0
+kykeon,1,1,Default/discounts_db,2,0
+kykeon,1,1,Default/parcel_tracking_db,2,0
+kykeon,1,1,Default/shared_proto_db,10,11696
+kykeon,1,1,GPUPersistentCache,3,16488
+kykeon,1,1,Last Version,1,13
+kykeon,1,1,Local State,1,2310
+kykeon,1,1,Variations,1,85
+kykeon,1,1,segmentation_platform,2,94768
+kykeon,2,1,BrowserMetrics,1,4194304
+kykeon,2,1,Default/Account Web Data,1,75776
+kykeon,2,1,Default/Account Web Data-journal,1,0
+kykeon,2,1,Default/Affiliation Database,1,53248
+kykeon,2,1,Default/Affiliation Database-journal,1,0
+kykeon,2,1,Default/ClientCertificates,2,0
+kykeon,2,1,Default/Code Cache,4,144
+kykeon,2,1,Default/Cookies,1,20480
+kykeon,2,1,Default/Cookies-journal,1,0
+kykeon,2,1,Default/DawnGraphiteCache,5,557424
+kykeon,2,1,Default/DawnWebGPUCache,5,557424
+kykeon,2,1,Default/Extension Rules,5,306
+kykeon,2,1,Default/Extension Scripts,5,291
+kykeon,2,1,Default/Extension State,5,325
+kykeon,2,1,Default/Favicons,1,20480
+kykeon,2,1,Default/Favicons-journal,1,0
+kykeon,2,1,Default/GPUCache,5,557424
+kykeon,2,1,Default/History,1,204800
+kykeon,2,1,Default/History-journal,1,41552
+kykeon,2,1,Default/LOCK,1,0
+kykeon,2,1,Default/LOG,1,0
+kykeon,2,1,Default/Login Data,1,40960
+kykeon,2,1,Default/Login Data For Account,1,40960
+kykeon,2,1,Default/Login Data For Account-journal,1,0
+kykeon,2,1,Default/Login Data-journal,1,0
+kykeon,2,1,Default/PersistentOriginTrials,2,0
+kykeon,2,1,Default/Preferences,1,12087
+kykeon,2,1,Default/README,1,170
+kykeon,2,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,2,1,Default/Secure Preferences,1,95
+kykeon,2,1,Default/Segmentation Platform,6,0
+kykeon,2,1,Default/ServerCertificate,1,20480
+kykeon,2,1,Default/ServerCertificate-journal,1,0
+kykeon,2,1,Default/Shared Dictionary,4,45128
+kykeon,2,1,Default/Site Characteristics Database,5,336
+kykeon,2,1,Default/Sync Data,5,390
+kykeon,2,1,Default/Top Sites,1,20480
+kykeon,2,1,Default/Top Sites-journal,1,0
+kykeon,2,1,Default/Trust Tokens,1,36864
+kykeon,2,1,Default/Trust Tokens-journal,1,0
+kykeon,2,1,Default/Web Data,1,151552
+kykeon,2,1,Default/Web Data-journal,1,0
+kykeon,2,1,Default/WebStorage,2,49680
+kykeon,2,1,Default/chrome_cart_db,2,0
+kykeon,2,1,Default/commerce_subscription_db,2,0
+kykeon,2,1,Default/declarative_performance_observer.db,1,32768
+kykeon,2,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,2,1,Default/discount_infos_db,2,0
+kykeon,2,1,Default/discounts_db,2,0
+kykeon,2,1,Default/parcel_tracking_db,2,0
+kykeon,2,1,Default/shared_proto_db,10,11696
+kykeon,2,1,GPUPersistentCache,3,16488
+kykeon,2,1,Last Version,1,13
+kykeon,2,1,Local State,1,2309
+kykeon,2,1,Variations,1,85
+kykeon,2,1,segmentation_platform,2,94768
+kykeon,3,1,BrowserMetrics,1,4194304
+kykeon,3,1,Default/Account Web Data,1,75776
+kykeon,3,1,Default/Account Web Data-journal,1,0
+kykeon,3,1,Default/Affiliation Database,1,53248
+kykeon,3,1,Default/Affiliation Database-journal,1,0
+kykeon,3,1,Default/ClientCertificates,2,0
+kykeon,3,1,Default/Code Cache,4,144
+kykeon,3,1,Default/Cookies,1,20480
+kykeon,3,1,Default/Cookies-journal,1,0
+kykeon,3,1,Default/DawnGraphiteCache,5,557424
+kykeon,3,1,Default/DawnWebGPUCache,5,557424
+kykeon,3,1,Default/Extension Rules,5,306
+kykeon,3,1,Default/Extension Scripts,5,291
+kykeon,3,1,Default/Extension State,5,325
+kykeon,3,1,Default/Favicons,1,20480
+kykeon,3,1,Default/Favicons-journal,1,0
+kykeon,3,1,Default/GPUCache,5,557424
+kykeon,3,1,Default/History,1,204800
+kykeon,3,1,Default/History-journal,1,41552
+kykeon,3,1,Default/LOCK,1,0
+kykeon,3,1,Default/LOG,1,0
+kykeon,3,1,Default/Login Data,1,40960
+kykeon,3,1,Default/Login Data For Account,1,40960
+kykeon,3,1,Default/Login Data For Account-journal,1,0
+kykeon,3,1,Default/Login Data-journal,1,0
+kykeon,3,1,Default/PersistentOriginTrials,2,0
+kykeon,3,1,Default/Preferences,1,12087
+kykeon,3,1,Default/README,1,170
+kykeon,3,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,3,1,Default/Secure Preferences,1,95
+kykeon,3,1,Default/Segmentation Platform,6,0
+kykeon,3,1,Default/ServerCertificate,1,20480
+kykeon,3,1,Default/ServerCertificate-journal,1,0
+kykeon,3,1,Default/Shared Dictionary,4,45128
+kykeon,3,1,Default/Site Characteristics Database,5,336
+kykeon,3,1,Default/Sync Data,5,390
+kykeon,3,1,Default/Top Sites,1,20480
+kykeon,3,1,Default/Top Sites-journal,1,0
+kykeon,3,1,Default/Trust Tokens,1,36864
+kykeon,3,1,Default/Trust Tokens-journal,1,0
+kykeon,3,1,Default/Web Data,1,151552
+kykeon,3,1,Default/Web Data-journal,1,0
+kykeon,3,1,Default/WebStorage,2,49680
+kykeon,3,1,Default/chrome_cart_db,2,0
+kykeon,3,1,Default/commerce_subscription_db,2,0
+kykeon,3,1,Default/declarative_performance_observer.db,1,32768
+kykeon,3,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,3,1,Default/discount_infos_db,2,0
+kykeon,3,1,Default/discounts_db,2,0
+kykeon,3,1,Default/parcel_tracking_db,2,0
+kykeon,3,1,Default/shared_proto_db,10,11696
+kykeon,3,1,GPUPersistentCache,3,16488
+kykeon,3,1,Last Version,1,13
+kykeon,3,1,Local State,1,2310
+kykeon,3,1,Variations,1,85
+kykeon,3,1,segmentation_platform,2,94768
+kykeon,4,1,BrowserMetrics,1,4194304
+kykeon,4,1,Default/Account Web Data,1,75776
+kykeon,4,1,Default/Account Web Data-journal,1,0
+kykeon,4,1,Default/Affiliation Database,1,53248
+kykeon,4,1,Default/Affiliation Database-journal,1,0
+kykeon,4,1,Default/ClientCertificates,2,0
+kykeon,4,1,Default/Code Cache,4,144
+kykeon,4,1,Default/Cookies,1,20480
+kykeon,4,1,Default/Cookies-journal,1,0
+kykeon,4,1,Default/DawnGraphiteCache,5,557424
+kykeon,4,1,Default/DawnWebGPUCache,5,557424
+kykeon,4,1,Default/Extension Rules,5,308
+kykeon,4,1,Default/Extension Scripts,5,293
+kykeon,4,1,Default/Extension State,5,327
+kykeon,4,1,Default/Favicons,1,20480
+kykeon,4,1,Default/Favicons-journal,1,0
+kykeon,4,1,Default/GPUCache,5,557424
+kykeon,4,1,Default/History,1,204800
+kykeon,4,1,Default/History-journal,1,41552
+kykeon,4,1,Default/LOCK,1,0
+kykeon,4,1,Default/LOG,1,0
+kykeon,4,1,Default/Login Data,1,40960
+kykeon,4,1,Default/Login Data For Account,1,40960
+kykeon,4,1,Default/Login Data For Account-journal,1,0
+kykeon,4,1,Default/Login Data-journal,1,0
+kykeon,4,1,Default/PersistentOriginTrials,2,0
+kykeon,4,1,Default/Preferences,1,12087
+kykeon,4,1,Default/README,1,170
+kykeon,4,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,4,1,Default/Secure Preferences,1,95
+kykeon,4,1,Default/Segmentation Platform,6,0
+kykeon,4,1,Default/ServerCertificate,1,20480
+kykeon,4,1,Default/ServerCertificate-journal,1,0
+kykeon,4,1,Default/Shared Dictionary,4,45128
+kykeon,4,1,Default/Site Characteristics Database,5,338
+kykeon,4,1,Default/Sync Data,5,392
+kykeon,4,1,Default/Top Sites,1,20480
+kykeon,4,1,Default/Top Sites-journal,1,0
+kykeon,4,1,Default/Trust Tokens,1,36864
+kykeon,4,1,Default/Trust Tokens-journal,1,0
+kykeon,4,1,Default/Web Data,1,151552
+kykeon,4,1,Default/Web Data-journal,1,0
+kykeon,4,1,Default/WebStorage,2,49680
+kykeon,4,1,Default/chrome_cart_db,2,0
+kykeon,4,1,Default/commerce_subscription_db,2,0
+kykeon,4,1,Default/declarative_performance_observer.db,1,32768
+kykeon,4,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,4,1,Default/discount_infos_db,2,0
+kykeon,4,1,Default/discounts_db,2,0
+kykeon,4,1,Default/parcel_tracking_db,2,0
+kykeon,4,1,Default/shared_proto_db,10,11700
+kykeon,4,1,GPUPersistentCache,3,16488
+kykeon,4,1,Last Version,1,13
+kykeon,4,1,Local State,1,2308
+kykeon,4,1,Variations,1,85
+kykeon,4,1,segmentation_platform,2,94768
+kykeon,5,1,BrowserMetrics,1,4194304
+kykeon,5,1,Default/Account Web Data,1,75776
+kykeon,5,1,Default/Account Web Data-journal,1,0
+kykeon,5,1,Default/Affiliation Database,1,53248
+kykeon,5,1,Default/Affiliation Database-journal,1,0
+kykeon,5,1,Default/ClientCertificates,2,0
+kykeon,5,1,Default/Code Cache,4,144
+kykeon,5,1,Default/Cookies,1,20480
+kykeon,5,1,Default/Cookies-journal,1,0
+kykeon,5,1,Default/DawnGraphiteCache,5,557424
+kykeon,5,1,Default/DawnWebGPUCache,5,557424
+kykeon,5,1,Default/Extension Rules,5,308
+kykeon,5,1,Default/Extension Scripts,5,293
+kykeon,5,1,Default/Extension State,5,327
+kykeon,5,1,Default/Favicons,1,20480
+kykeon,5,1,Default/Favicons-journal,1,0
+kykeon,5,1,Default/GPUCache,5,557424
+kykeon,5,1,Default/History,1,204800
+kykeon,5,1,Default/History-journal,1,41552
+kykeon,5,1,Default/LOCK,1,0
+kykeon,5,1,Default/LOG,1,0
+kykeon,5,1,Default/Login Data,1,40960
+kykeon,5,1,Default/Login Data For Account,1,40960
+kykeon,5,1,Default/Login Data For Account-journal,1,0
+kykeon,5,1,Default/Login Data-journal,1,0
+kykeon,5,1,Default/PersistentOriginTrials,2,0
+kykeon,5,1,Default/Preferences,1,12087
+kykeon,5,1,Default/README,1,170
+kykeon,5,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,5,1,Default/Secure Preferences,1,95
+kykeon,5,1,Default/Segmentation Platform,6,0
+kykeon,5,1,Default/ServerCertificate,1,20480
+kykeon,5,1,Default/ServerCertificate-journal,1,0
+kykeon,5,1,Default/Shared Dictionary,4,45128
+kykeon,5,1,Default/Site Characteristics Database,5,338
+kykeon,5,1,Default/Sync Data,5,392
+kykeon,5,1,Default/Top Sites,1,20480
+kykeon,5,1,Default/Top Sites-journal,1,0
+kykeon,5,1,Default/Trust Tokens,1,36864
+kykeon,5,1,Default/Trust Tokens-journal,1,0
+kykeon,5,1,Default/Web Data,1,151552
+kykeon,5,1,Default/Web Data-journal,1,0
+kykeon,5,1,Default/WebStorage,2,49680
+kykeon,5,1,Default/chrome_cart_db,2,0
+kykeon,5,1,Default/commerce_subscription_db,2,0
+kykeon,5,1,Default/declarative_performance_observer.db,1,32768
+kykeon,5,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,5,1,Default/discount_infos_db,2,0
+kykeon,5,1,Default/discounts_db,2,0
+kykeon,5,1,Default/parcel_tracking_db,2,0
+kykeon,5,1,Default/shared_proto_db,10,11700
+kykeon,5,1,GPUPersistentCache,3,16488
+kykeon,5,1,Last Version,1,13
+kykeon,5,1,Local State,1,2310
+kykeon,5,1,Variations,1,85
+kykeon,5,1,segmentation_platform,2,94768
+kykeon,6,1,BrowserMetrics,1,4194304
+kykeon,6,1,Default/Account Web Data,1,75776
+kykeon,6,1,Default/Account Web Data-journal,1,0
+kykeon,6,1,Default/Affiliation Database,1,53248
+kykeon,6,1,Default/Affiliation Database-journal,1,0
+kykeon,6,1,Default/ClientCertificates,2,0
+kykeon,6,1,Default/Code Cache,4,144
+kykeon,6,1,Default/Cookies,1,20480
+kykeon,6,1,Default/Cookies-journal,1,0
+kykeon,6,1,Default/DawnGraphiteCache,5,557424
+kykeon,6,1,Default/DawnWebGPUCache,5,557424
+kykeon,6,1,Default/Extension Rules,5,308
+kykeon,6,1,Default/Extension Scripts,5,293
+kykeon,6,1,Default/Extension State,5,327
+kykeon,6,1,Default/Favicons,1,20480
+kykeon,6,1,Default/Favicons-journal,1,0
+kykeon,6,1,Default/GPUCache,5,557424
+kykeon,6,1,Default/History,1,204800
+kykeon,6,1,Default/History-journal,1,41552
+kykeon,6,1,Default/LOCK,1,0
+kykeon,6,1,Default/LOG,1,0
+kykeon,6,1,Default/Login Data,1,40960
+kykeon,6,1,Default/Login Data For Account,1,40960
+kykeon,6,1,Default/Login Data For Account-journal,1,0
+kykeon,6,1,Default/Login Data-journal,1,0
+kykeon,6,1,Default/PersistentOriginTrials,2,0
+kykeon,6,1,Default/Preferences,1,12087
+kykeon,6,1,Default/README,1,170
+kykeon,6,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,6,1,Default/Secure Preferences,1,95
+kykeon,6,1,Default/Segmentation Platform,6,0
+kykeon,6,1,Default/ServerCertificate,1,20480
+kykeon,6,1,Default/ServerCertificate-journal,1,0
+kykeon,6,1,Default/Shared Dictionary,4,45128
+kykeon,6,1,Default/Site Characteristics Database,5,338
+kykeon,6,1,Default/Sync Data,5,392
+kykeon,6,1,Default/Top Sites,1,20480
+kykeon,6,1,Default/Top Sites-journal,1,0
+kykeon,6,1,Default/Trust Tokens,1,36864
+kykeon,6,1,Default/Trust Tokens-journal,1,0
+kykeon,6,1,Default/Web Data,1,151552
+kykeon,6,1,Default/Web Data-journal,1,0
+kykeon,6,1,Default/WebStorage,2,49680
+kykeon,6,1,Default/chrome_cart_db,2,0
+kykeon,6,1,Default/commerce_subscription_db,2,0
+kykeon,6,1,Default/declarative_performance_observer.db,1,32768
+kykeon,6,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,6,1,Default/discount_infos_db,2,0
+kykeon,6,1,Default/discounts_db,2,0
+kykeon,6,1,Default/parcel_tracking_db,2,0
+kykeon,6,1,Default/shared_proto_db,10,11700
+kykeon,6,1,GPUPersistentCache,3,16488
+kykeon,6,1,Last Version,1,13
+kykeon,6,1,Local State,1,2308
+kykeon,6,1,Variations,1,85
+kykeon,6,1,segmentation_platform,2,94768
+kykeon,7,1,BrowserMetrics,1,4194304
+kykeon,7,1,Default/Account Web Data,1,75776
+kykeon,7,1,Default/Account Web Data-journal,1,0
+kykeon,7,1,Default/Affiliation Database,1,53248
+kykeon,7,1,Default/Affiliation Database-journal,1,0
+kykeon,7,1,Default/ClientCertificates,2,0
+kykeon,7,1,Default/Code Cache,4,144
+kykeon,7,1,Default/Cookies,1,20480
+kykeon,7,1,Default/Cookies-journal,1,0
+kykeon,7,1,Default/DawnGraphiteCache,5,557424
+kykeon,7,1,Default/DawnWebGPUCache,5,557424
+kykeon,7,1,Default/Extension Rules,5,308
+kykeon,7,1,Default/Extension Scripts,5,293
+kykeon,7,1,Default/Extension State,5,327
+kykeon,7,1,Default/Favicons,1,20480
+kykeon,7,1,Default/Favicons-journal,1,0
+kykeon,7,1,Default/GPUCache,5,557424
+kykeon,7,1,Default/History,1,204800
+kykeon,7,1,Default/History-journal,1,41552
+kykeon,7,1,Default/LOCK,1,0
+kykeon,7,1,Default/LOG,1,0
+kykeon,7,1,Default/Login Data,1,40960
+kykeon,7,1,Default/Login Data For Account,1,40960
+kykeon,7,1,Default/Login Data For Account-journal,1,0
+kykeon,7,1,Default/Login Data-journal,1,0
+kykeon,7,1,Default/PersistentOriginTrials,2,0
+kykeon,7,1,Default/Preferences,1,12087
+kykeon,7,1,Default/README,1,170
+kykeon,7,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,7,1,Default/Secure Preferences,1,95
+kykeon,7,1,Default/Segmentation Platform,6,0
+kykeon,7,1,Default/ServerCertificate,1,20480
+kykeon,7,1,Default/ServerCertificate-journal,1,0
+kykeon,7,1,Default/Shared Dictionary,4,45128
+kykeon,7,1,Default/Site Characteristics Database,5,338
+kykeon,7,1,Default/Sync Data,5,392
+kykeon,7,1,Default/Top Sites,1,20480
+kykeon,7,1,Default/Top Sites-journal,1,0
+kykeon,7,1,Default/Trust Tokens,1,36864
+kykeon,7,1,Default/Trust Tokens-journal,1,0
+kykeon,7,1,Default/Web Data,1,151552
+kykeon,7,1,Default/Web Data-journal,1,0
+kykeon,7,1,Default/WebStorage,2,49680
+kykeon,7,1,Default/chrome_cart_db,2,0
+kykeon,7,1,Default/commerce_subscription_db,2,0
+kykeon,7,1,Default/declarative_performance_observer.db,1,32768
+kykeon,7,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,7,1,Default/discount_infos_db,2,0
+kykeon,7,1,Default/discounts_db,2,0
+kykeon,7,1,Default/parcel_tracking_db,2,0
+kykeon,7,1,Default/shared_proto_db,10,11700
+kykeon,7,1,GPUPersistentCache,3,16488
+kykeon,7,1,Last Version,1,13
+kykeon,7,1,Local State,1,2310
+kykeon,7,1,Variations,1,85
+kykeon,7,1,segmentation_platform,2,94768
+kykeon,8,1,BrowserMetrics,1,4194304
+kykeon,8,1,Default/Account Web Data,1,75776
+kykeon,8,1,Default/Account Web Data-journal,1,0
+kykeon,8,1,Default/Affiliation Database,1,53248
+kykeon,8,1,Default/Affiliation Database-journal,1,0
+kykeon,8,1,Default/ClientCertificates,2,0
+kykeon,8,1,Default/Code Cache,4,144
+kykeon,8,1,Default/Cookies,1,20480
+kykeon,8,1,Default/Cookies-journal,1,0
+kykeon,8,1,Default/DawnGraphiteCache,5,557424
+kykeon,8,1,Default/DawnWebGPUCache,5,557424
+kykeon,8,1,Default/Extension Rules,5,308
+kykeon,8,1,Default/Extension Scripts,5,293
+kykeon,8,1,Default/Extension State,5,327
+kykeon,8,1,Default/Favicons,1,20480
+kykeon,8,1,Default/Favicons-journal,1,0
+kykeon,8,1,Default/GPUCache,5,557424
+kykeon,8,1,Default/History,1,204800
+kykeon,8,1,Default/History-journal,1,41552
+kykeon,8,1,Default/LOCK,1,0
+kykeon,8,1,Default/LOG,1,0
+kykeon,8,1,Default/Login Data,1,40960
+kykeon,8,1,Default/Login Data For Account,1,40960
+kykeon,8,1,Default/Login Data For Account-journal,1,0
+kykeon,8,1,Default/Login Data-journal,1,0
+kykeon,8,1,Default/PersistentOriginTrials,2,0
+kykeon,8,1,Default/Preferences,1,12087
+kykeon,8,1,Default/README,1,170
+kykeon,8,1,Default/SCT Auditing Pending Reports,1,2
+kykeon,8,1,Default/Secure Preferences,1,95
+kykeon,8,1,Default/Segmentation Platform,6,0
+kykeon,8,1,Default/ServerCertificate,1,20480
+kykeon,8,1,Default/ServerCertificate-journal,1,0
+kykeon,8,1,Default/Shared Dictionary,4,45128
+kykeon,8,1,Default/Site Characteristics Database,5,338
+kykeon,8,1,Default/Sync Data,5,392
+kykeon,8,1,Default/Top Sites,1,20480
+kykeon,8,1,Default/Top Sites-journal,1,0
+kykeon,8,1,Default/Trust Tokens,1,36864
+kykeon,8,1,Default/Trust Tokens-journal,1,0
+kykeon,8,1,Default/Web Data,1,151552
+kykeon,8,1,Default/Web Data-journal,1,0
+kykeon,8,1,Default/WebStorage,2,49680
+kykeon,8,1,Default/chrome_cart_db,2,0
+kykeon,8,1,Default/commerce_subscription_db,2,0
+kykeon,8,1,Default/declarative_performance_observer.db,1,32768
+kykeon,8,1,Default/declarative_performance_observer.db-journal,1,0
+kykeon,8,1,Default/discount_infos_db,2,0
+kykeon,8,1,Default/discounts_db,2,0
+kykeon,8,1,Default/parcel_tracking_db,2,0
+kykeon,8,1,Default/shared_proto_db,10,11700
+kykeon,8,1,GPUPersistentCache,3,16488
+kykeon,8,1,Last Version,1,13
+kykeon,8,1,Local State,1,2309
+kykeon,8,1,Variations,1,85
+kykeon,8,1,segmentation_platform,2,94768
+apple,1,1,BrowserMetrics,1,4194304
+apple,1,1,Variations,1,85
+apple,1,1,GPUPersistentCache,3,16488
+apple,1,1,Last Version,1,13
+apple,1,1,Local State,1,2310
+apple,1,1,segmentation_platform,2,94768
+apple,1,1,Default/README,1,170
+apple,1,1,Default/Sync Data,5,390
+apple,1,1,Default/History,1,204800
+apple,1,1,Default/Local Storage,5,308
+apple,1,1,Default/History-journal,1,41552
+apple,1,1,Default/ServerCertificate,1,20480
+apple,1,1,Default/ServerCertificate-journal,1,0
+apple,1,1,Default/Shared Dictionary,4,45128
+apple,1,1,Default/Favicons,1,20480
+apple,1,1,Default/Favicons-journal,1,0
+apple,1,1,Default/declarative_performance_observer.db,1,32768
+apple,1,1,Default/declarative_performance_observer.db-journal,1,0
+apple,1,1,Default/Code Cache,4,144
+apple,1,1,Default/Affiliation Database,1,53248
+apple,1,1,Default/Affiliation Database-journal,1,0
+apple,1,1,Default/ClientCertificates,2,0
+apple,1,1,Default/Site Characteristics Database,5,336
+apple,1,1,Default/commerce_subscription_db,2,0
+apple,1,1,Default/discounts_db,2,0
+apple,1,1,Default/chrome_cart_db,2,0
+apple,1,1,Default/parcel_tracking_db,2,0
+apple,1,1,Default/discount_infos_db,2,0
+apple,1,1,Default/Segmentation Platform,6,0
+apple,1,1,Default/LOG,1,0
+apple,1,1,Default/LOCK,1,0
+apple,1,1,Default/PersistentOriginTrials,2,0
+apple,1,1,Default/Extension Rules,5,306
+apple,1,1,Default/Extension Scripts,5,291
+apple,1,1,Default/Top Sites,1,20480
+apple,1,1,Default/Top Sites-journal,1,0
+apple,1,1,Default/GPUCache,5,557424
+apple,1,1,Default/DawnWebGPUCache,5,557424
+apple,1,1,Default/DawnGraphiteCache,5,557424
+apple,1,1,Default/Session Storage,5,315
+apple,1,1,Default/shared_proto_db,10,11696
+apple,1,1,Default/Login Data,1,40960
+apple,1,1,Default/Login Data-journal,1,0
+apple,1,1,Default/Login Data For Account,1,40960
+apple,1,1,Default/Login Data For Account-journal,1,0
+apple,1,1,Default/Web Data,1,151552
+apple,1,1,Default/Web Data-journal,1,0
+apple,1,1,Default/Trust Tokens,1,36864
+apple,1,1,Default/Trust Tokens-journal,1,0
+apple,1,1,Default/Account Web Data,1,75776
+apple,1,1,Default/Account Web Data-journal,1,0
+apple,1,1,Default/SCT Auditing Pending Reports,1,2
+apple,1,1,Default/Cookies,1,20480
+apple,1,1,Default/Cookies-journal,1,0
+apple,1,1,Default/Extension State,5,325
+apple,1,1,Default/WebStorage,2,49680
+apple,1,1,Default/Secure Preferences,1,95
+apple,1,1,Default/Preferences,1,12087
+apple,2,1,BrowserMetrics,1,4194304
+apple,2,1,Variations,1,85
+apple,2,1,Last Version,1,13
+apple,2,1,Default/README,1,170
+apple,2,1,Default/Sync Data,5,390
+apple,2,1,Default/History,1,204800
+apple,2,1,Default/History-journal,1,41552
+apple,2,1,Default/ServerCertificate,1,20480
+apple,2,1,Default/ServerCertificate-journal,1,0
+apple,2,1,Default/ClientCertificates,2,0
+apple,2,1,Default/Affiliation Database,1,53248
+apple,2,1,Default/Affiliation Database-journal,1,0
+apple,2,1,Default/declarative_performance_observer.db,1,32768
+apple,2,1,Default/declarative_performance_observer.db-journal,1,0
+apple,2,1,Default/Shared Dictionary,4,45128
+apple,2,1,Default/Code Cache,4,144
+apple,2,1,Default/Site Characteristics Database,5,336
+apple,2,1,Default/Favicons,1,20480
+apple,2,1,Default/Favicons-journal,1,0
+apple,2,1,Default/commerce_subscription_db,2,0
+apple,2,1,Default/chrome_cart_db,2,0
+apple,2,1,Default/parcel_tracking_db,2,0
+apple,2,1,Default/discount_infos_db,2,0
+apple,2,1,Default/discounts_db,2,0
+apple,2,1,Default/LOG,1,0
+apple,2,1,Default/PersistentOriginTrials,2,0
+apple,2,1,Default/Segmentation Platform,6,0
+apple,2,1,Default/LOCK,1,0
+apple,2,1,Default/Extension Rules,5,306
+apple,2,1,Default/Local Storage,5,308
+apple,2,1,Default/Extension Scripts,5,291
+apple,2,1,Default/Top Sites,1,20480
+apple,2,1,Default/Top Sites-journal,1,0
+apple,2,1,Default/GPUCache,5,557424
+apple,2,1,Default/DawnWebGPUCache,5,557424
+apple,2,1,Default/DawnGraphiteCache,5,557424
+apple,2,1,Default/Session Storage,5,315
+apple,2,1,Default/shared_proto_db,10,11696
+apple,2,1,Default/Trust Tokens,1,36864
+apple,2,1,Default/Trust Tokens-journal,1,0
+apple,2,1,Default/Web Data,1,151552
+apple,2,1,Default/Web Data-journal,1,0
+apple,2,1,Default/Login Data,1,40960
+apple,2,1,Default/SCT Auditing Pending Reports,1,2
+apple,2,1,Default/Login Data For Account,1,40960
+apple,2,1,Default/Login Data For Account-journal,1,0
+apple,2,1,Default/Login Data-journal,1,0
+apple,2,1,Default/Cookies,1,20480
+apple,2,1,Default/Cookies-journal,1,0
+apple,2,1,Default/Account Web Data,1,75776
+apple,2,1,Default/Account Web Data-journal,1,0
+apple,2,1,Default/WebStorage,2,49680
+apple,2,1,Default/Extension State,5,325
+apple,2,1,Default/Secure Preferences,1,95
+apple,2,1,Default/Preferences,1,12087
+apple,2,1,Default/.org.chromium.Chromium.Network Persistent State.lNWXW8,1,116
+apple,2,1,GPUPersistentCache,3,16488
+apple,2,1,Local State,1,2309
+apple,2,1,segmentation_platform,2,94768
+apple,3,1,BrowserMetrics,1,4194304
+apple,3,1,Variations,1,85
+apple,3,1,Last Version,1,13
+apple,3,1,Default/README,1,170
+apple,3,1,Default/Sync Data,5,390
+apple,3,1,Default/History,1,204800
+apple,3,1,Default/History-journal,1,41552
+apple,3,1,Default/ServerCertificate,1,20480
+apple,3,1,Default/ServerCertificate-journal,1,0
+apple,3,1,Default/Shared Dictionary,4,45128
+apple,3,1,Default/Code Cache,4,144
+apple,3,1,Default/declarative_performance_observer.db,1,32768
+apple,3,1,Default/declarative_performance_observer.db-journal,1,0
+apple,3,1,Default/Affiliation Database,1,53248
+apple,3,1,Default/Affiliation Database-journal,1,0
+apple,3,1,Default/Site Characteristics Database,5,336
+apple,3,1,Default/ClientCertificates,2,0
+apple,3,1,Default/commerce_subscription_db,2,0
+apple,3,1,Default/discounts_db,2,0
+apple,3,1,Default/chrome_cart_db,2,0
+apple,3,1,Default/discount_infos_db,2,0
+apple,3,1,Default/parcel_tracking_db,2,0
+apple,3,1,Default/Segmentation Platform,6,0
+apple,3,1,Default/LOG,1,0
+apple,3,1,Default/LOCK,1,0
+apple,3,1,Default/Favicons,1,20480
+apple,3,1,Default/Favicons-journal,1,0
+apple,3,1,Default/PersistentOriginTrials,2,0
+apple,3,1,Default/Extension Rules,5,306
+apple,3,1,Default/Local Storage,5,308
+apple,3,1,Default/Extension Scripts,5,291
+apple,3,1,Default/Top Sites,1,20480
+apple,3,1,Default/Top Sites-journal,1,0
+apple,3,1,Default/GPUCache,5,557424
+apple,3,1,Default/DawnWebGPUCache,5,557424
+apple,3,1,Default/DawnGraphiteCache,5,557424
+apple,3,1,Default/Session Storage,5,315
+apple,3,1,Default/shared_proto_db,10,11696
+apple,3,1,Default/Trust Tokens,1,36864
+apple,3,1,Default/Trust Tokens-journal,1,0
+apple,3,1,Default/Web Data,1,151552
+apple,3,1,Default/Web Data-journal,1,0
+apple,3,1,Default/Login Data,1,40960
+apple,3,1,Default/SCT Auditing Pending Reports,1,2
+apple,3,1,Default/Login Data-journal,1,0
+apple,3,1,Default/Login Data For Account,1,40960
+apple,3,1,Default/Login Data For Account-journal,1,0
+apple,3,1,Default/Cookies,1,20480
+apple,3,1,Default/Cookies-journal,1,0
+apple,3,1,Default/Account Web Data,1,75776
+apple,3,1,Default/Account Web Data-journal,1,0
+apple,3,1,Default/WebStorage,2,49680
+apple,3,1,Default/Extension State,5,325
+apple,3,1,Default/Secure Preferences,1,95
+apple,3,1,Default/Preferences,1,12087
+apple,3,1,GPUPersistentCache,3,16488
+apple,3,1,Local State,1,2309
+apple,3,1,segmentation_platform,2,94768
+apple,4,1,BrowserMetrics,1,4194304
+apple,4,1,Variations,1,85
+apple,4,1,Last Version,1,13
+apple,4,1,Default/README,1,170
+apple,4,1,Default/History,1,204800
+apple,4,1,Default/History-journal,1,41552
+apple,4,1,Default/ServerCertificate,1,20480
+apple,4,1,Default/ServerCertificate-journal,1,0
+apple,4,1,Default/ClientCertificates,2,0
+apple,4,1,Default/Sync Data,5,392
+apple,4,1,Default/Code Cache,4,144
+apple,4,1,Default/Shared Dictionary,4,45128
+apple,4,1,Default/Site Characteristics Database,5,338
+apple,4,1,Default/Affiliation Database,1,53248
+apple,4,1,Default/declarative_performance_observer.db,1,32768
+apple,4,1,Default/Affiliation Database-journal,1,0
+apple,4,1,Default/declarative_performance_observer.db-journal,1,0
+apple,4,1,Default/Favicons,1,20480
+apple,4,1,Default/Favicons-journal,1,0
+apple,4,1,Default/commerce_subscription_db,2,0
+apple,4,1,Default/discounts_db,2,0
+apple,4,1,Default/chrome_cart_db,2,0
+apple,4,1,Default/discount_infos_db,2,0
+apple,4,1,Default/parcel_tracking_db,2,0
+apple,4,1,Default/Segmentation Platform,6,0
+apple,4,1,Default/Local Storage,5,308
+apple,4,1,Default/LOG,1,0
+apple,4,1,Default/LOCK,1,0
+apple,4,1,Default/PersistentOriginTrials,2,0
+apple,4,1,Default/Extension Rules,5,308
+apple,4,1,Default/Extension Scripts,5,293
+apple,4,1,Default/Top Sites,1,20480
+apple,4,1,Default/Top Sites-journal,1,0
+apple,4,1,Default/GPUCache,5,557424
+apple,4,1,Default/DawnWebGPUCache,5,557424
+apple,4,1,Default/DawnGraphiteCache,5,557424
+apple,4,1,Default/Session Storage,5,315
+apple,4,1,Default/shared_proto_db,10,11700
+apple,4,1,Default/Trust Tokens,1,36864
+apple,4,1,Default/Trust Tokens-journal,1,0
+apple,4,1,Default/Web Data,1,151552
+apple,4,1,Default/Web Data-journal,1,0
+apple,4,1,Default/Login Data,1,40960
+apple,4,1,Default/SCT Auditing Pending Reports,1,2
+apple,4,1,Default/Login Data-journal,1,0
+apple,4,1,Default/Login Data For Account,1,40960
+apple,4,1,Default/Login Data For Account-journal,1,0
+apple,4,1,Default/Cookies,1,20480
+apple,4,1,Default/Cookies-journal,1,0
+apple,4,1,Default/Account Web Data,1,75776
+apple,4,1,Default/Account Web Data-journal,1,0
+apple,4,1,Default/WebStorage,2,49680
+apple,4,1,Default/Extension State,5,327
+apple,4,1,Default/Secure Preferences,1,95
+apple,4,1,Default/Preferences,1,12087
+apple,4,1,GPUPersistentCache,3,16488
+apple,4,1,Local State,1,2308
+apple,4,1,segmentation_platform,2,94768
+apple,5,1,BrowserMetrics,1,4194304
+apple,5,1,Variations,1,85
+apple,5,1,Last Version,1,13
+apple,5,1,Default/README,1,170
+apple,5,1,Default/History,1,204800
+apple,5,1,Default/History-journal,1,41552
+apple,5,1,Default/ServerCertificate,1,20480
+apple,5,1,Default/ServerCertificate-journal,1,0
+apple,5,1,Default/ClientCertificates,2,0
+apple,5,1,Default/Sync Data,5,392
+apple,5,1,Default/declarative_performance_observer.db,1,32768
+apple,5,1,Default/declarative_performance_observer.db-journal,1,0
+apple,5,1,Default/Code Cache,4,144
+apple,5,1,Default/Affiliation Database,1,53248
+apple,5,1,Default/Site Characteristics Database,5,338
+apple,5,1,Default/Shared Dictionary,4,45128
+apple,5,1,Default/Affiliation Database-journal,1,0
+apple,5,1,Default/Favicons,1,20480
+apple,5,1,Default/Favicons-journal,1,0
+apple,5,1,Default/commerce_subscription_db,2,0
+apple,5,1,Default/discounts_db,2,0
+apple,5,1,Default/parcel_tracking_db,2,0
+apple,5,1,Default/chrome_cart_db,2,0
+apple,5,1,Default/discount_infos_db,2,0
+apple,5,1,Default/Segmentation Platform,6,0
+apple,5,1,Default/LOG,1,0
+apple,5,1,Default/LOCK,1,0
+apple,5,1,Default/PersistentOriginTrials,2,0
+apple,5,1,Default/Extension Rules,5,308
+apple,5,1,Default/Local Storage,5,308
+apple,5,1,Default/Extension Scripts,5,293
+apple,5,1,Default/Top Sites,1,20480
+apple,5,1,Default/Top Sites-journal,1,0
+apple,5,1,Default/GPUCache,5,557424
+apple,5,1,Default/DawnWebGPUCache,5,557424
+apple,5,1,Default/DawnGraphiteCache,5,557424
+apple,5,1,Default/Session Storage,5,315
+apple,5,1,Default/shared_proto_db,10,11700
+apple,5,1,Default/Trust Tokens,1,36864
+apple,5,1,Default/Trust Tokens-journal,1,0
+apple,5,1,Default/Web Data,1,151552
+apple,5,1,Default/Web Data-journal,1,0
+apple,5,1,Default/Login Data,1,40960
+apple,5,1,Default/SCT Auditing Pending Reports,1,2
+apple,5,1,Default/Login Data-journal,1,0
+apple,5,1,Default/Login Data For Account,1,40960
+apple,5,1,Default/Login Data For Account-journal,1,0
+apple,5,1,Default/Cookies,1,20480
+apple,5,1,Default/Cookies-journal,1,0
+apple,5,1,Default/Account Web Data,1,75776
+apple,5,1,Default/Account Web Data-journal,1,0
+apple,5,1,Default/WebStorage,2,49680
+apple,5,1,Default/Extension State,5,327
+apple,5,1,Default/Secure Preferences,1,95
+apple,5,1,Default/Preferences,1,12087
+apple,5,1,Default/.org.chromium.Chromium.Network Persistent State.4NwXds,1,116
+apple,5,1,GPUPersistentCache,3,16488
+apple,5,1,Local State,1,2309
+apple,5,1,segmentation_platform,2,94768
+apple,6,1,BrowserMetrics,1,4194304
+apple,6,1,Variations,1,85
+apple,6,1,Last Version,1,13
+apple,6,1,Default/README,1,170
+apple,6,1,Default/History,1,204800
+apple,6,1,Default/History-journal,1,41552
+apple,6,1,Default/ServerCertificate,1,20480
+apple,6,1,Default/ServerCertificate-journal,1,0
+apple,6,1,Default/ClientCertificates,2,0
+apple,6,1,Default/Sync Data,5,392
+apple,6,1,Default/declarative_performance_observer.db,1,32768
+apple,6,1,Default/Code Cache,4,144
+apple,6,1,Default/Affiliation Database,1,53248
+apple,6,1,Default/Affiliation Database-journal,1,0
+apple,6,1,Default/Shared Dictionary,4,45128
+apple,6,1,Default/declarative_performance_observer.db-journal,1,0
+apple,6,1,Default/Favicons,1,20480
+apple,6,1,Default/Favicons-journal,1,0
+apple,6,1,Default/Site Characteristics Database,5,338
+apple,6,1,Default/Local Storage,5,308
+apple,6,1,Default/commerce_subscription_db,2,0
+apple,6,1,Default/chrome_cart_db,2,0
+apple,6,1,Default/discounts_db,2,0
+apple,6,1,Default/LOG,1,0
+apple,6,1,Default/LOCK,1,0
+apple,6,1,Default/Segmentation Platform,6,0
+apple,6,1,Default/parcel_tracking_db,2,0
+apple,6,1,Default/discount_infos_db,2,0
+apple,6,1,Default/PersistentOriginTrials,2,0
+apple,6,1,Default/Extension Rules,5,308
+apple,6,1,Default/Extension Scripts,5,293
+apple,6,1,Default/Top Sites,1,20480
+apple,6,1,Default/Top Sites-journal,1,0
+apple,6,1,Default/GPUCache,5,557424
+apple,6,1,Default/DawnWebGPUCache,5,557424
+apple,6,1,Default/DawnGraphiteCache,5,557424
+apple,6,1,Default/Session Storage,5,315
+apple,6,1,Default/shared_proto_db,10,11700
+apple,6,1,Default/Trust Tokens,1,36864
+apple,6,1,Default/Trust Tokens-journal,1,0
+apple,6,1,Default/Web Data,1,151552
+apple,6,1,Default/Web Data-journal,1,0
+apple,6,1,Default/Login Data,1,40960
+apple,6,1,Default/SCT Auditing Pending Reports,1,2
+apple,6,1,Default/Login Data-journal,1,0
+apple,6,1,Default/Login Data For Account,1,40960
+apple,6,1,Default/Login Data For Account-journal,1,0
+apple,6,1,Default/Cookies,1,20480
+apple,6,1,Default/Cookies-journal,1,0
+apple,6,1,Default/Account Web Data,1,75776
+apple,6,1,Default/Account Web Data-journal,1,0
+apple,6,1,Default/WebStorage,2,49680
+apple,6,1,Default/Extension State,5,327
+apple,6,1,Default/Secure Preferences,1,95
+apple,6,1,Default/Preferences,1,12087
+apple,6,1,GPUPersistentCache,3,16488
+apple,6,1,Local State,1,2307
+apple,6,1,segmentation_platform,2,94768
+apple,7,1,BrowserMetrics,1,4194304
+apple,7,1,Variations,1,85
+apple,7,1,Last Version,1,13
+apple,7,1,Default/README,1,170
+apple,7,1,Default/History,1,204800
+apple,7,1,Default/History-journal,1,41552
+apple,7,1,Default/ServerCertificate,1,20480
+apple,7,1,Default/ServerCertificate-journal,1,0
+apple,7,1,Default/Sync Data,5,392
+apple,7,1,Default/Shared Dictionary,4,45128
+apple,7,1,Default/Affiliation Database,1,53248
+apple,7,1,Default/Site Characteristics Database,5,338
+apple,7,1,Default/declarative_performance_observer.db,1,32768
+apple,7,1,Default/Code Cache,4,144
+apple,7,1,Default/ClientCertificates,2,0
+apple,7,1,Default/Favicons,1,20480
+apple,7,1,Default/Favicons-journal,1,0
+apple,7,1,Default/Affiliation Database-journal,1,0
+apple,7,1,Default/declarative_performance_observer.db-journal,1,0
+apple,7,1,Default/commerce_subscription_db,2,0
+apple,7,1,Default/discounts_db,2,0
+apple,7,1,Default/discount_infos_db,2,0
+apple,7,1,Default/parcel_tracking_db,2,0
+apple,7,1,Default/chrome_cart_db,2,0
+apple,7,1,Default/PersistentOriginTrials,2,0
+apple,7,1,Default/Segmentation Platform,6,0
+apple,7,1,Default/LOG,1,0
+apple,7,1,Default/LOCK,1,0
+apple,7,1,Default/Local Storage,5,308
+apple,7,1,Default/Extension Rules,5,308
+apple,7,1,Default/Extension Scripts,5,293
+apple,7,1,Default/Top Sites,1,20480
+apple,7,1,Default/Top Sites-journal,1,0
+apple,7,1,Default/GPUCache,5,557424
+apple,7,1,Default/DawnWebGPUCache,5,557424
+apple,7,1,Default/DawnGraphiteCache,5,557424
+apple,7,1,Default/Session Storage,5,315
+apple,7,1,Default/shared_proto_db,10,11700
+apple,7,1,Default/Trust Tokens,1,36864
+apple,7,1,Default/Trust Tokens-journal,1,0
+apple,7,1,Default/Web Data,1,151552
+apple,7,1,Default/Web Data-journal,1,0
+apple,7,1,Default/Login Data,1,40960
+apple,7,1,Default/SCT Auditing Pending Reports,1,2
+apple,7,1,Default/Login Data-journal,1,0
+apple,7,1,Default/Login Data For Account,1,40960
+apple,7,1,Default/Login Data For Account-journal,1,0
+apple,7,1,Default/Cookies,1,20480
+apple,7,1,Default/Cookies-journal,1,0
+apple,7,1,Default/Account Web Data,1,75776
+apple,7,1,Default/Account Web Data-journal,1,0
+apple,7,1,Default/WebStorage,2,49680
+apple,7,1,Default/Extension State,5,327
+apple,7,1,Default/Secure Preferences,1,95
+apple,7,1,Default/Preferences,1,12087
+apple,7,1,Default/.org.chromium.Chromium.Network Persistent State.0oQR48,1,116
+apple,7,1,GPUPersistentCache,3,16488
+apple,7,1,segmentation_platform,2,94768
+apple,7,1,Local State,1,2309
+apple,8,1,BrowserMetrics,1,4194304
+apple,8,1,Variations,1,85
+apple,8,1,Default/README,1,170
+apple,8,1,Default/Sync Data,5,392
+apple,8,1,Default/History,1,204800
+apple,8,1,Default/History-journal,1,41552
+apple,8,1,Default/ServerCertificate,1,20480
+apple,8,1,Default/ServerCertificate-journal,1,0
+apple,8,1,Default/Shared Dictionary,4,45128
+apple,8,1,Default/declarative_performance_observer.db,1,32768
+apple,8,1,Default/declarative_performance_observer.db-journal,1,0
+apple,8,1,Default/Code Cache,4,144
+apple,8,1,Default/Affiliation Database,1,53248
+apple,8,1,Default/Affiliation Database-journal,1,0
+apple,8,1,Default/Site Characteristics Database,5,338
+apple,8,1,Default/commerce_subscription_db,2,0
+apple,8,1,Default/ClientCertificates,2,0
+apple,8,1,Default/discount_infos_db,2,0
+apple,8,1,Default/parcel_tracking_db,2,0
+apple,8,1,Default/chrome_cart_db,2,0
+apple,8,1,Default/discounts_db,2,0
+apple,8,1,Default/Favicons,1,20480
+apple,8,1,Default/Favicons-journal,1,0
+apple,8,1,Default/Segmentation Platform,6,0
+apple,8,1,Default/LOG,1,0
+apple,8,1,Default/LOCK,1,0
+apple,8,1,Default/PersistentOriginTrials,2,0
+apple,8,1,Default/Local Storage,5,308
+apple,8,1,Default/Extension Rules,5,308
+apple,8,1,Default/Extension Scripts,5,293
+apple,8,1,Default/Top Sites,1,20480
+apple,8,1,Default/Top Sites-journal,1,0
+apple,8,1,Default/GPUCache,5,557424
+apple,8,1,Default/DawnWebGPUCache,5,557424
+apple,8,1,Default/DawnGraphiteCache,5,557424
+apple,8,1,Default/Session Storage,5,315
+apple,8,1,Default/Trust Tokens,1,36864
+apple,8,1,Default/Trust Tokens-journal,1,0
+apple,8,1,Default/Web Data,1,151552
+apple,8,1,Default/Web Data-journal,1,0
+apple,8,1,Default/Login Data,1,40960
+apple,8,1,Default/shared_proto_db,10,11700
+apple,8,1,Default/SCT Auditing Pending Reports,1,2
+apple,8,1,Default/Login Data-journal,1,0
+apple,8,1,Default/Login Data For Account,1,40960
+apple,8,1,Default/Login Data For Account-journal,1,0
+apple,8,1,Default/Cookies,1,20480
+apple,8,1,Default/Cookies-journal,1,0
+apple,8,1,Default/Account Web Data,1,75776
+apple,8,1,Default/Account Web Data-journal,1,0
+apple,8,1,Default/WebStorage,2,49680
+apple,8,1,Default/Extension State,5,327
+apple,8,1,Default/Secure Preferences,1,95
+apple,8,1,Default/Preferences,1,12087
+apple,8,1,Default/Network Persistent State,1,116
+apple,8,1,segmentation_platform,2,94768
+apple,8,1,GPUPersistentCache,3,16488
+apple,8,1,Last Version,1,13
+apple,8,1,Local State,1,2308

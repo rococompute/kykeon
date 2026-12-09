@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,304.51,304.42,3.17,781.67
+0,stream-fit,303.95,303.81,3.164,769.47
+0,apple,211.35,206.69,1.772,781.74
+1,control,298.78,298.65,3.167,777.35
+1,stream-fit,299.37,299.21,3.164,761.64
+1,apple,210.15,206.0,1.773,781.72

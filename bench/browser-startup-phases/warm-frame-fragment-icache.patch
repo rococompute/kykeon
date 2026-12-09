@@ -1,0 +1,40 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1094,11 +1094,27 @@
+ /* Only EL0 executes snapshot frames. Consecutive copies can share the
+  * cache barriers as long as all pending bytes are synchronized at entry. */
+ static uintptr_t pending_code_start, pending_code_end;
++static int snapshot_idc, pending_disjoint;
++static int snapshot_auto_clean(void)
++{
++    if (!snapshot_idc) {
++        uint64_t ctr;
++        __asm__ volatile ("mrs %0, ctr_el0" : "=r"(ctr));
++        snapshot_idc = ctr & (UINT64_C(1) << 28) ? 1 : -1;
++    }
++    return snapshot_idc > 0;
++}
+ 
+ static void sync_snapshot_code(void)
+ {
+     uintptr_t start = pending_code_start, end = pending_code_end;
+     if (!end) return;
++    if (pending_disjoint) {
++        __asm__ volatile ("dsb ish; ic iallu; dsb ish; isb" ::: "memory");
++        pending_disjoint = 0;
++        pending_code_end = 0;
++        return;
++    }
+ 
+     /* Only this vCPU can execute the new snapshots. For large contiguous
+      * copies, invalidate its instruction cache once. Small ranges retain
+@@ -1127,7 +1143,8 @@
+ static void record_snapshot_code(uintptr_t frame)
+ {
+     if (frame != pending_code_end) {
+-        sync_snapshot_code();
++        if (pending_code_end && snapshot_auto_clean()) pending_disjoint = 1;
++        else sync_snapshot_code();
+         pending_code_start = frame;
+     }
+     pending_code_end = frame + 4096;

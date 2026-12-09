@@ -1,0 +1,3 @@
+{"case": "pack-fails", "exit": 23, "appended": 0, "rechecked": false}
+{"case": "broker-changed", "exit": 0, "appended": 1, "rechecked": true}
+{"case": "broker-held", "exit": 0, "appended": 1, "rechecked": false}

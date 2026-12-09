@@ -1,0 +1,97 @@
+--- a/soma/browser_namespace.soma
++++ b/soma/browser_namespace.soma
+@@ -128,13 +128,13 @@
+   let fd_kind := fun _ : unit => kind (arg 0%uint63) in
+   let pair := fun _ : unit => match fd_kind tt with PairFd => true | _ => false end in
+   if eq nr 20%uint63 then only_flags (arg 0%uint63) 524288%uint63 else
+-  if one_of nr [21;22]%uint63 then match fd_kind tt with EpollFd => true | _ => false end else
++  if ((eq nr 21%uint63) || (eq nr 22%uint63)) then match fd_kind tt with EpollFd => true | _ => false end else
+   if eq nr 19%uint63 then only_flags (arg 1%uint63) 526337%uint63 else
+-  if one_of nr [63;64]%uint63 then match fd_kind tt with PairFd | EventFd => true | _ => false end else
++  if ((eq nr 63%uint63) || (eq nr 64%uint63)) then match fd_kind tt with PairFd | EventFd => true | _ => false end else
+   if eq nr 59%uint63 then only_flags (arg 1%uint63) 526336%uint63 else
+   if eq nr 199%uint63 then eq (arg 0%uint63) 1%uint63 && eq (arg 2%uint63) 0%uint63 &&
+     one_of (mask (arg 1%uint63) (complement 526336%uint63)) [1;5]%uint63 else
+-  if one_of nr [206;211;212]%uint63 then pair tt else
++  if ((eq nr 206%uint63) || (eq nr 211%uint63) || (eq nr 212%uint63)) then pair tt else
+   if eq nr 67%uint63 then readable (arg 0%uint63) else
+   if eq nr 66%uint63 then match fd_kind tt with OutputFd => true | _ => false end else
+   if eq nr 261%uint63 then eq (arg 0%uint63) 0%uint63 && eq (arg 2%uint63) 0%uint63 else
+@@ -142,7 +142,7 @@
+     (eq (arg 1%uint63) 4%uint63 && only_flags (arg 2%uint63) 133123%uint63 && pair tt) ||
+     one_of (arg 1%uint63) [0;1;2;3;1030]%uint63 else
+   if eq nr 61%uint63 then proc_fd_dir (arg 0%uint63) else
+-  one_of nr [23;24;57;80;93;94;99;113;132;134;135;139;160;169;214;278;436]%uint63.
++  ((eq nr 23%uint63) || (eq nr 24%uint63) || (eq nr 57%uint63) || (eq nr 80%uint63) || (eq nr 93%uint63) || (eq nr 94%uint63) || (eq nr 99%uint63) || (eq nr 113%uint63) || (eq nr 132%uint63) || (eq nr 134%uint63) || (eq nr 135%uint63) || (eq nr 139%uint63) || (eq nr 160%uint63) || (eq nr 169%uint63) || (eq nr 214%uint63) || (eq nr 278%uint63) || (eq nr 436%uint63)).
+ 
+ Record control_operations := ControlOperations {
+   contents : unit -> string;
+@@ -341,7 +341,7 @@
+ | HostStack | HostFork | FreshNamespace (new_pid : bool)
+ | InspectNode (name : string) (node : namespace_node) | StatTask | Capabilities
+ | SharedHostFile | ExecSelf | AllocateFile | BaseCall | MemberCall.
+-Definition path_syscall nr := one_of nr [48;56;78;79]%uint63.
++Definition path_syscall nr := ((eq nr 48%uint63) || (eq nr 56%uint63) || (eq nr 78%uint63) || (eq nr 79%uint63)).
+ Definition sealed_path nr path (dirname : string -> string) := match path with
+   | None => false
+   | Some name => (eq nr 56%uint63 && String.eqb name "/proc/self/fd") ||
+@@ -370,14 +370,14 @@
+   else if eq nr 220%uint63 && negb member && eq (arg 0%uint63) 0x1200011%uint63 && cow_allowed tt then HostFork
+   else if eq nr 220%uint63 && negb member && allowed_clone (arg 0%uint63) then
+     FreshNamespace (negb (eq (mask (arg 0%uint63) 0x20000000%uint63) 0%uint63))
+-  else if one_of nr [48;56;79]%uint63 then
++  else if ((eq nr 48%uint63) || (eq nr 56%uint63) || (eq nr 79%uint63)) then
+     let name := normalized tt in
+     if String.eqb name "/proc/self/ns/user" then InspectNode name UserNode
+     else if String.eqb name "/proc/self/ns/pid" then InspectNode name PidNode
+     else if negb member && String.eqb name "/proc/self/setgroups" then InspectNode name RootGroups
+     else if eq nr 79%uint63 && String.eqb name "/proc/self/task" then StatTask
+     else if member then MemberCall else BaseCall
+-  else if one_of nr [90;91]%uint63 then Capabilities
++  else if ((eq nr 90%uint63) || (eq nr 91%uint63)) then Capabilities
+   else if member then MemberCall else host_entry nr arg limit self_exe.
+ 
+ Inductive member_action :=
+@@ -457,17 +457,17 @@
+   else if eq nr 172%uint63 then GetPid else if eq nr 178%uint63 then GetTid
+   else if eq nr 173%uint63 then GetParent else if eq nr 96%uint63 then SetTid
+   else if eq nr 78%uint63 then if String.eqb (normal_name ops tt) "/proc/self/exe" then MemberBase else denied
+-  else if one_of nr [293;435]%uint63 then member_error 38%uint63
++  else if ((eq nr 293%uint63) || (eq nr 435%uint63)) then member_error 38%uint63
+   else if eq nr 222%uint63 then MemberMmap else if eq nr 226%uint63 then MemberProtect
+-  else if one_of nr [215;233]%uint63 then if owned_at ops (a 0%uint63) (a 1%uint63) then MemberBase else denied
+-  else if one_of nr [174;175]%uint63 then GetIdentity true else if one_of nr [176;177]%uint63 then GetIdentity false
+-  else if one_of nr [148;150]%uint63 then WriteIdentity (eq nr 148%uint63)
++  else if ((eq nr 215%uint63) || (eq nr 233%uint63)) then if owned_at ops (a 0%uint63) (a 1%uint63) then MemberBase else denied
++  else if ((eq nr 174%uint63) || (eq nr 175%uint63)) then GetIdentity true else if ((eq nr 176%uint63) || (eq nr 177%uint63)) then GetIdentity false
++  else if ((eq nr 148%uint63) || (eq nr 150%uint63)) then WriteIdentity (eq nr 148%uint63)
+   else if eq nr 97%uint63 then if eq (a 0%uint63) 0x10000000%uint63 then UnshareUser else denied
+   else if eq nr 48%uint63 then match field (normal_name ops tt) with Some _ => MemberReturn 0%uint63
+     | None => if has_bits (a 2%uint63) 2%uint63 then denied else MemberBase end
+   else if eq nr 56%uint63 then OpenMemberFile
+   else if eq nr 79%uint63 then if held_descriptor ops tt then StatDescriptor else MemberBase
+-  else if one_of nr [63;64]%uint63 then ControlIO else denied.
++  else if ((eq nr 63%uint63) || (eq nr 64%uint63)) then ControlIO else denied.
+ Definition present {A : Type} (x : option A) := match x with None => false | Some _ => true end.
+ Definition route_member ns nr a rooted (ids : unit -> pid) (cwd normalized : unit -> string)
+     (proc_path : unit -> option string) writable owned (frame : word -> option word) base :=
+@@ -490,7 +490,7 @@
+ Definition with_paths nr (a : word -> word) (normalize : string -> string)
+     (proc_path : string -> option string)
+     (dispatch : (unit -> string) -> (unit -> string) -> (unit -> option string) -> Soma.Handles.promise word) :=
+-  Native.Export (if one_of nr [48;56;78;79]%uint63 then
++  Native.Export (if ((eq nr 48%uint63) || (eq nr 56%uint63) || (eq nr 78%uint63) || (eq nr 79%uint63)) then
+     text <- native_value (borrow word string) ;; later <- native_value (delay string) ;;
+     optional <- native_value (delay (option string)) ;; read <- native_value (force string) ;;
+     read_opt <- native_value (force (option string)) ;;
+--- a/soma/browser_syscall.soma
++++ b/soma/browser_syscall.soma
+@@ -52,7 +52,7 @@
+ Definition syscall (dispatch : thread -> word -> result) th nr := Native.Protect
+   (if eq nr 261 || eq nr 163 then limit_call dispatch th nr else
+    if eq nr 212 then recv_call dispatch th nr else
+-   if existsb (eq nr) [24;57;93;94;221;436] then
++   if ((eq nr 24%uint63) || (eq nr 57%uint63) || (eq nr 93%uint63) || (eq nr 94%uint63) || (eq nr 221%uint63) || (eq nr 436%uint63)) then
+      rc <- Native.tail_invoke (fun _ => dispatch th nr) ;; sweep <- get cleanup tt ;;
+      Native.Promise_map (fun _ => rc) (fun value => Native.Export (_ <- Native.Invoke sweep Native.Return ;; Native.Return value))
+    else Native.tail_invoke (fun _ => dispatch th nr))

@@ -1,0 +1,14 @@
+{"round": 0, "mode": "in_place", "clone_ms": 3.3442910062149167, "pad_ms": 2175.104291003663, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 0, "mode": "truncate", "clone_ms": 4.240666021360084, "pad_ms": 460.569624992786, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 1, "mode": "in_place", "clone_ms": 3.911459003575146, "pad_ms": 408.1726250005886, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 1, "mode": "truncate", "clone_ms": 4.189083003439009, "pad_ms": 348.04920898750424, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 2, "mode": "in_place", "clone_ms": 2.628832997288555, "pad_ms": 379.6834579843562, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 2, "mode": "truncate", "clone_ms": 4.301040986320004, "pad_ms": 452.7184999897145, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 3, "mode": "truncate", "clone_ms": 4.145249986322597, "pad_ms": 364.6578330080956, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 3, "mode": "in_place", "clone_ms": 4.061625018948689, "pad_ms": 351.2647500028834, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 4, "mode": "truncate", "clone_ms": 4.420624987687916, "pad_ms": 437.52679199678823, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 4, "mode": "in_place", "clone_ms": 3.574958012904972, "pad_ms": 350.91716700117104, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 5, "mode": "truncate", "clone_ms": 4.346290981629863, "pad_ms": 444.8604589852039, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 5, "mode": "in_place", "clone_ms": 3.717332991072908, "pad_ms": 431.84987499262206, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}
+{"round": 6, "mode": "truncate", "clone_ms": 3.0978330178186297, "pad_ms": 387.7066250133794, "pad_bytes": 30208, "logical": 556892160, "allocated": 531767296, "private": 20480}
+{"round": 6, "mode": "in_place", "clone_ms": 2.339416998438537, "pad_ms": 367.1424580097664, "pad_bytes": 62976, "logical": 556924928, "allocated": 531828736, "private": 32768}

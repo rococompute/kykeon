@@ -1,0 +1,20 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -35593,7 +35593,7 @@
+                                      ()) in
+                         let as_fn = (Obj.magic borrow) (Obj.magic ()) in
+                         let flag_fn = (Obj.magic borrow) (Obj.magic ()) in
+-                        let send = Obj.magic transfer watched
++                        let send nr file ep reader writer = Obj.magic transfer watched
+                                      (Obj.magic find table0) hold close changed
+                                      (Obj.magic descriptors p) (fun _ ->
+                                      Obj.magic identify p)
+@@ -35605,7 +35605,7 @@
+                                        flag)
+                                      (fun attempt ->
+                                      Obj.magic poll wait (th, attempt))
+-                                     (Obj.magic arg th) in
++                                     (Obj.magic arg th) nr file ep reader writer in
+                         ((tail_invoke (fun _ ->
+                             Obj.magic dispatch recent (Obj.magic find table0)
+                               (Obj.magic put table0) (Obj.magic descriptors p)

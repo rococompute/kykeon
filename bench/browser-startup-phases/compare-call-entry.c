@@ -1,0 +1,22 @@
+/* Invoked with the OCaml runtime's caml_c_call convention. x8 contains
+   caml_compare and LR holds the original OCaml frame-table return address. */
+__asm__(".text\n"
+        ".balign 4\n"
+        ".global __wrap_caml_c_call\n"
+        ".type __wrap_caml_c_call,%function\n"
+        "__wrap_caml_c_call:\n"
+        "adrp x16,caml_compare\n"
+        "add x16,x16,:lo12:caml_compare\n"
+        "cmp x8,x16\n"
+        "b.ne 2f\n"
+        "cmp x0,x1\n"
+        "b.eq 1f\n"
+        "and x9,x0,x1\n"
+        "tbz x9,#0,2f\n"
+        "mov x9,#3\n"
+        "csinv x0,x9,xzr,gt\n"
+        "ret\n"
+        "1: mov x0,#1\n"
+        "ret\n"
+        "2: b __real_caml_c_call\n"
+        ".size __wrap_caml_c_call,.-__wrap_caml_c_call\n");

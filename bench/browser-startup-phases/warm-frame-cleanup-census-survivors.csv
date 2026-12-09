@@ -1,0 +1,7 @@
+arm,round,launch,phase,pid,ppid,live_threads,exe,role
+candidate,0,11,3,918,2,1,/opt/chromium/chrome_crashpad_handler,-
+candidate,0,11,3,916,2,2,/opt/chromium/chrome_crashpad_handler,-
+candidate,0,12,1,918,2,1,/opt/chromium/chrome_crashpad_handler,-
+candidate,0,12,1,916,2,2,/opt/chromium/chrome_crashpad_handler,-
+candidate,0,12,3,973,2,1,/opt/chromium/chrome_crashpad_handler,-
+candidate,0,12,3,971,2,2,/opt/chromium/chrome_crashpad_handler,-

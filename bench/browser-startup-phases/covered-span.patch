@@ -1,0 +1,12 @@
+--- a/soma/browser_spans.soma
++++ b/soma/browser_spans.soma
+@@ -15,7 +15,8 @@
+ Definition contribution s := if charged s then sub (hi s) (lo s) else 0%uint63.
+ Definition intersects l h s := lt (lo s) h && lt l (hi s).
+ Definition contains address s := le (lo s) address && lt address (hi s).
+-Definition replace_span l h middle s :=
++Definition replace_span l h (middle : span -> list span) s :=
++  if le l (lo s) && le (hi s) h then middle s else
+   let first := if lt (lo s) l then l else lo s in
+   let last := if lt (hi s) h then hi s else h in
+   (if lt (lo s) first then [bounds s (lo s) first] else []) ++

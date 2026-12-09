@@ -1,0 +1,100 @@
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -282,16 +282,78 @@
+         errx(1, "HVF: hv_vcpu_set_vtimer_mask() failed: 0x%x", ret);
+ }
+ 
++#include <mach/mach_time.h>
++#include <pthread.h>
++#include <unistd.h>
++#include <stdio.h>
++#include <CommonCrypto/CommonDigest.h>
++extern const uint8_t *sample_block_page(struct hvt *, uint64_t);
++static void sample_user_text(struct hvt *hvt, uint64_t pc, uint64_t ttbr, unsigned long ns)
++{
++    const uint64_t addr_mask = UINT64_C(0x0000fffffffff000);
++    uint64_t table = ttbr & addr_mask;
++    for (int shift = 39; shift >= 12; shift -= 9) {
++        if (table > hvt->guest_mem_size - 4096)
++            return;
++        const uint64_t *entries = (const void *)(hvt->mem + table);
++        uint64_t desc = entries[(pc >> shift) & 511];
++        if (!(desc & 1))
++            return;
++        if (shift == 12 || !(desc & 2)) {
++            if ((shift == 12 && !(desc & 2)) || shift == 39)
++                return;
++            uint64_t mask = (UINT64_C(1) << shift) - 1;
++            uint64_t page = (desc & addr_mask & ~mask) | (pc & mask & ~UINT64_C(4095));
++            const uint8_t *bytes = page <= hvt->guest_mem_size - 4096 ? hvt->mem + page : sample_block_page(hvt, page);
++            if (!bytes)
++                return;
++            unsigned char digest[CC_SHA256_DIGEST_LENGTH];
++            CC_SHA256(bytes, 4096, digest);
++            char hex[65];
++            static const char digits[] = "0123456789abcdef";
++            for (unsigned i = 0; i < sizeof digest; i++) {
++                hex[2*i] = digits[digest[i] >> 4];
++                hex[2*i+1] = digits[digest[i] & 15];
++            }
++            hex[64] = 0;
++            fprintf(stderr, "USERPAGE %lu %llx %s\n", ns, (unsigned long long)pc, hex);
++            return;
++        }
++        table = desc & addr_mask;
++    }
++}
++static void *sample_clock(void *ptr) {
++    hv_vcpu_t cpu = *(hv_vcpu_t *)ptr;
++    while (1) {
++        usleep(500);
++        hv_vcpus_exit(&cpu,1);
++    }
++    return NULL;
++}
+ int hvt_vcpu_loop(struct hvt *hvt)
+ {
+     struct hvt_b *hvb = hvt->b;
+     hv_return_t ret;
+ 
++    pthread_t sampler;
++    if (pthread_create(&sampler,NULL,sample_clock,&hvb->vcpu)) errx(1,"sampler");
+     while (1) {
+         ret = hv_vcpu_run(hvb->vcpu);
+         if (ret != HV_SUCCESS)
+             errx(1, "HVF: hv_vcpu_run() failed: 0x%x", ret);
+ 
++        if (hvb->vcpu_exit->reason == HV_EXIT_REASON_CANCELED) {
++            mach_timebase_info_data_t tb; mach_timebase_info(&tb);
++            unsigned long ns=(unsigned long)((__uint128_t)mach_absolute_time()*tb.numer/tb.denom);
++            uint64_t mode=aarch64_get_reg(hvb->vcpu,HV_REG_CPSR)&15;
++            uint64_t ttbr=0;
++            if(mode==0 && hv_vcpu_get_sys_reg(hvb->vcpu,HV_SYS_REG_TTBR0_EL1,&ttbr)==HV_SUCCESS)
++                sample_user_text(hvt,aarch64_get_reg(hvb->vcpu,HV_REG_PC),ttbr,ns);
++            fprintf(stderr,"MODE %lu %llu\n",ns,(unsigned long long)mode);
++            fprintf(stderr,"PC_SAMPLE %lu %lx %lx\n",ns,(unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_PC),
++                    (unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_LR));
++            continue;
++        }
+         int handled = 0;
+         for (hvt_vmexit_fn_t *fn = hvt_core_vmexits; *fn && !handled; fn++)
+             handled = ((*fn)(hvt) == 0);
+--- a/tenders/hvt/hvt_module_blk.c
++++ b/tenders/hvt/hvt_module_blk.c
+@@ -270,6 +270,16 @@
+ 
+ /* Opt-in for an immutable regular file. Keep the view within --mem and above
+  * every byte that HVT_CHECKED_GPA_P accepts, including for hypercall output. */
++const uint8_t *sample_block_page(struct hvt *hvt, uint64_t page)
++{
++    if (!readonly_block || hvt->b->block_extents || !hvt->b->block_view_size ||
++        page < hvt->b->block_view_gpa)
++        return NULL;
++    uint64_t off = page - hvt->b->block_view_gpa;
++    if (off >= hvt->b->block_view_size || hvt->b->block_view_size - off < 4096)
++        return NULL;
++    return (const uint8_t *)block_maps[hvt->b->block_view_handle] + off;
++}
+ void hvt_block_reserve_view(struct hvt *hvt, struct mft *mft, hvt_gpa_t kernel_end)
+ {
+     const char *name = getenv("SOLO5_HVT_READONLY_BLOCK");

@@ -1,0 +1,92 @@
+--- a/duniverse/lwt/src/core/lwt.ml
++++ b/duniverse/lwt/src/core/lwt.ml
+@@ -362,7 +362,10 @@
+       type t = int
+       let compare = compare
+     end)
+-type storage = (unit -> unit) Storage_map.t
++type storage =
++  | No_bindings
++  | Binding of int * (unit -> unit) * storage
++  | Binding_map of (unit -> unit) Storage_map.t
+ 
+ 
+ 
+@@ -775,27 +778,60 @@
+     {id = id; value = None}
+ 
+   (* generic storage *)
+-  let empty_storage = Storage_map.empty
++  let empty_storage = No_bindings
+ 
+   let get_from_storage key storage =
+-    match Storage_map.find_opt key.id storage with
+-    | Some refresh ->
++    let read refresh =
+       refresh ();
+       let value = key.value in
+       key.value <- None;
+       value
+-    | None -> None
++    in
++    let rec find = function
++      | No_bindings -> None
++      | Binding (id, refresh, rest) -> if key.id = id then read refresh else find rest
++      | Binding_map map -> match Storage_map.find_opt key.id map with
++        | Some refresh -> read refresh
++        | None -> None
++    in find storage
++
++  let rec storage_map = function
++    | No_bindings -> Storage_map.empty
++    | Binding (id, refresh, rest) -> Storage_map.add id refresh (storage_map rest)
++    | Binding_map map -> map
+ 
+   let modify_storage key value storage =
+     match value with
+     | Some _ ->
+-      let refresh = fun () -> key.value <- value in
+-      Storage_map.add key.id refresh storage
++      let refresh () = key.value <- value in
++      let rec put depth = function
++        | No_bindings when depth = 4 ->
++          Binding_map (Storage_map.add key.id refresh (storage_map storage))
++        | No_bindings -> Binding (key.id, refresh, No_bindings)
++        | Binding (id, previous, rest) ->
++          if key.id = id then Binding (id, refresh, rest)
++          else begin match put (depth + 1) rest with
++            | Binding_map _ as all -> all
++            | tail -> Binding (id, previous, tail)
++          end
++        | Binding_map map -> Binding_map (Storage_map.add key.id refresh map)
++      in put 0 storage
+     | None ->
+-      Storage_map.remove key.id storage
++      let rec remove current = match current with
++        | No_bindings -> current
++        | Binding (id, refresh, rest) ->
++          if key.id = id then rest else
++            let tail = remove rest in
++            if tail == rest then current else Binding (id, refresh, tail)
++        | Binding_map map ->
++          let remaining = Storage_map.remove key.id map in
++          if remaining == map then current
++          else if Storage_map.is_empty remaining then No_bindings
++          else Binding_map remaining
++      in remove storage
+ 
+   (* built-in storage: propagated by bind and such *)
+-  let current_storage = ref Storage_map.empty
++  let current_storage = ref No_bindings
+ 
+   let get key = get_from_storage key !current_storage
+ 
+@@ -1276,7 +1312,7 @@
+      The name should probably be [abaondon_resolution_loop]. *)
+   let abandon_wakeups () =
+     if !current_callback_nesting_depth <> 0 then
+-      leave_resolution_loop Storage_map.empty
++      leave_resolution_loop No_bindings
+ 
+ 
+ 

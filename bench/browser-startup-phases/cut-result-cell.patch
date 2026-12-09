@@ -1,0 +1,51 @@
+--- a/lx/allocator_policy.ml
++++ b/lx/allocator_policy.ml
+@@ -1000,27 +1000,27 @@
+         'a1) -> ('a1 list -> 'a1 list -> bool) -> Uint63.t -> Uint63.t -> 'a1
+         list -> 'a1 list -> 'a1 list * 'a1 list **)
+ 
+-    let rec remove first0 stop0 clip0 same_tail0 lo hi taken items = match items with
+-    | [] -> ([], taken)
+-    | r :: rest ->
+-      let last = stop0 r in
+-      if lesb hi (first0 r)
+-      then (items, taken)
+-      else if lesb last lo
+-           then let (tail, removed) =
+-                  remove first0 stop0 clip0 same_tail0 lo hi taken rest
+-                in
+-                ((if same_tail0 tail rest then items else r :: tail), removed)
+-           else let removed = (clip0 lo hi r) :: taken in
+-                let (tail, removed0) =
+-                  if ltsb hi last
+-                  then (((clip0 hi last r) :: rest), removed)
+-                  else remove first0 stop0 clip0 same_tail0 lo hi removed rest
+-                in
+-                ((if ltsb (first0 r) lo
+-                  then (clip0 (first0 r) lo r) :: tail
+-                  else tail),
+-                removed0)
++    let remove first0 stop0 clip0 same_tail0 lo hi taken items =
++      let removed = ref taken in
++      let rec retain items = match items with
++        | [] -> []
++        | r :: rest ->
++          let last = stop0 r in
++          if lesb hi (first0 r) then items
++          else if lesb last lo then
++            let tail = retain rest in
++            if same_tail0 tail rest then items else r :: tail
++          else begin
++            removed := clip0 lo hi r :: !removed;
++            let tail =
++              if ltsb hi last then clip0 hi last r :: rest
++              else retain rest
++            in
++            if ltsb (first0 r) lo then clip0 (first0 r) lo r :: tail else tail
++          end
++      in
++      let remaining = retain items in
++      remaining, !removed
+ 
+     (** val choose :
+         ('a1 -> Uint63.t) -> ('a1 -> Uint63.t) -> (Uint63.t -> Uint63.t -> 'a1 ->

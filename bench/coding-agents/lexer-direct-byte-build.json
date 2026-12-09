@@ -1,0 +1,20 @@
+{
+  "hashes": {
+    "control.ml": "3908e7054d71c56106e1e187ed51f0ce4c086f65ac618d5ad4a1807ec63b231f",
+    "changed.ml": "521a977a26f5716dd7868a7e660461ab772a1b12e0ce5f47b373969477a6f0fe",
+    "control.hvt": "5d272befcc7b6e8a7a1c24a4019771b8f775186e32de0e8858dcc4521b7446c7",
+    "changed.hvt": "c7a94638c88a3ed1f6e88a0399ef7b9007a76bd11ee2d6f5548772d7d843ccd1"
+  },
+  "exact_lexer_comparisons": 70798,
+  "control_matches_installed": true,
+  "test_inputs": [
+    "empty",
+    "all single bytes",
+    "all pairs of bytes",
+    "5000 random byte strings",
+    "shell scripts in unikernel/lx/test"
+  ],
+  "changed_expression": "String.substring pos 1 src",
+  "previous_expression": "bytes [code]",
+  "verification": "Soma project build, verified extract_shell_lexer and its published implementation and interface"
+}

@@ -1,0 +1,25 @@
+--- a/soma/browser_packet_runtime.soma
++++ b/soma/browser_packet_runtime.soma
+@@ -18,15 +18,17 @@
+   fields <- get (borrow namespace (option word)) tt ;; install <- get (borrow (bool * (proc * obj)) word) tt ;;
+   poll <- get (borrow (thread * Native.callback unit (option word)) _) tt ;; arg <- get regs tt ;;
+   cleanup <- Native.New_callback (fun _ (_ : unit) => Native.tail_invoke (fun _ => run watched close)) ;;
++  let find_endpoint := find table in let put_endpoint := put table in
+   serve <- Native.lexical_callback3 (fun (fallback : thread -> word -> promise word) th nr =>
+-    p <- get owner th ;; push <- Native.New_callback2 (fun _ o cloexec =>
++    p <- get owner th ;; let fd := descriptors p in let registers := arg th in
++    push <- Native.New_callback2 (fun _ o cloexec =>
+       _ <- Native.Invoke (fun _ => hold o) Native.Return ;; Native.Return (install install_fd (cloexec,(p,o)))) ;;
+     as_fn <- get (borrow obj _) tt ;; flag_fn <- get (borrow bool word) tt ;;
+-    let send := transfer watched (find table) hold close changed (descriptors p) (fun _ => identify p)
++    let send := transfer watched find_endpoint hold close changed fd (fun _ => identify p)
+       (translate p) (fun _ => credentials show fields (lookup_ns p))
+-      (fun o flag => flag_fn (as_fn push o) flag) (fun attempt => poll wait (th,attempt)) (arg th) in
+-    Native.tail_invoke (fun _ => dispatch recent (find table) (put table) (descriptors p) send
+-      (fun _ => fallback th nr) (arg th) nr)) ;;
++      (fun o flag => flag_fn (as_fn push o) flag) (fun attempt => poll wait (th,attempt)) registers in
++    Native.tail_invoke (fun _ => dispatch recent find_endpoint put_endpoint fd send
++      (fun _ => fallback th nr) registers nr)) ;;
+   Native.Return (cleanup,serve)).
+ Definition main := driver.
+ OCaml Native Assembly driver As "(browser_packet_sweep, browser_packet_handle)".

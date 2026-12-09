@@ -1,0 +1,9 @@
+{"agent": "prime", "round": 0, "variant": "normal", "pread_ns": 37516650, "copy_ns": 0, "mapped_reads": 0, "mapped_bytes": 0, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 0, "variant": "python", "pread_ns": 19499331, "copy_ns": 6835228, "mapped_reads": 1560, "mapped_bytes": 392318240, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 0, "variant": "repeat", "pread_ns": 9268845, "copy_ns": 13603085, "mapped_reads": 2564, "mapped_bytes": 633482209, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 1, "variant": "repeat", "pread_ns": 9224586, "copy_ns": 13715423, "mapped_reads": 2564, "mapped_bytes": 633482209, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 1, "variant": "normal", "pread_ns": 38061211, "copy_ns": 0, "mapped_reads": 0, "mapped_bytes": 0, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 1, "variant": "python", "pread_ns": 19705293, "copy_ns": 6798133, "mapped_reads": 1560, "mapped_bytes": 392318240, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 2, "variant": "python", "pread_ns": 20487256, "copy_ns": 6738765, "mapped_reads": 1560, "mapped_bytes": 392318240, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 2, "variant": "repeat", "pread_ns": 9257159, "copy_ns": 13744632, "mapped_reads": 2564, "mapped_bytes": 633482209, "eligible_reads": 3440, "eligible_bytes": 826324607}
+{"agent": "prime", "round": 2, "variant": "normal", "pread_ns": 37617148, "copy_ns": 0, "mapped_reads": 0, "mapped_bytes": 0, "eligible_reads": 3440, "eligible_bytes": 826324607}

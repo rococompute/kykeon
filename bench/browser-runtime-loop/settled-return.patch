@@ -1,0 +1,30 @@
+--- a/runner.ml
++++ b/runner.ml
+@@ -20,7 +20,15 @@
+         let number = e.get thread (Uint63.of_int 8) in
+         let pc = e.get thread config.runtime_pc in
+         let promise = syscall_catch e thread number (syscall_error thread number) () in
+-        run (dispatch_state config thread remaining number pc promise (e.state promise))
++        let state = e.state promise in
++        match Gradual_rt.check state with
++        | Runtime_return result ->
++          if e.trace () then e.log_result thread number result;
++          if not (eq result no_result) && eq (e.get thread config.runtime_pc) pc then
++            e.set thread zero result;
++          run (Runtime_loop (config, thread, sub0 remaining one))
++        | Runtime_pending | Runtime_failed _ ->
++          run (dispatch_state config thread remaining number pc promise state)
+       end else begin
+         let far = e.get thread config.runtime_far in
+         run (populate config thread ec far (fun populated ->
+@@ -29,6 +37,10 @@
+       end
+     | Runtime_hvm (thread, next) -> run (next (e.hvm thread))
+     | Runtime_has_page (high, address, next) -> run (next (e.has_page high address))
++    | Runtime_loop (config, thread, remaining) when not (sample_clock remaining) ->
++      if not (e.alive thread) then run Runtime_done
++      else if eq remaining zero then run (Runtime_pause (Runtime_start (config, thread)))
++      else finish (Ready_scope (thread, Runtime_step (config, thread, remaining))) ()
+     | Runtime_scope (thread, body) -> finish (Ready_scope (thread, body)) ()
+     | other ->
+       match browser_step e expires self other () with

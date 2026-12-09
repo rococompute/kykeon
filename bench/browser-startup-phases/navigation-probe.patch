@@ -1,0 +1,41 @@
+--- a/benchmarks/elf-ownership/dom-arrival.c
++++ b/benchmarks/elf-ownership/dom-arrival.c
+@@ -32,7 +32,7 @@
+         execl("/opt/chromium/chrome", "chrome", "--headless",
+               "--disable-features=WebUIOmniboxPopup,WebUIOmniboxAimPopup",
+               "--disable-gpu-shader-disk-cache", profile, "--dump-dom",
+-              "file:///fixtures/calc.html", (char *)NULL);
++              "file:///fixtures/phase.html", (char *)NULL);
+         _exit(127);
+     }
+     close(channel[1]);
+@@ -53,7 +53,15 @@
+     uint64_t end = now();
+     if (done != child || !WIFEXITED(status) || WEXITSTATUS(status) ||
+         !arrival || used == sizeof(output) - 1) return 4;
+-    printf("ARRIVAL %d %" PRIu64 " %" PRIu64 "\n", iteration, arrival-start, end-arrival);
++    char *marker = strstr(output, "<i id=\"phase\">");
++    unsigned long long origin, response, entered, done_js;
++    if (!marker || sscanf(marker, "<i id=\"phase\">%llu,%llu,%llu,%llu", &origin, &response, &entered, &done_js) != 4) return 6;
++    struct timespec rt;
++    uint64_t m1 = now();
++    if (clock_gettime(CLOCK_REALTIME, &rt)) return 7;
++    uint64_t m2 = now();
++    printf("NAV %d %llu %llu %llu %llu %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", iteration, origin, response, entered, done_js, m1, (uint64_t)rt.tv_sec*1000000000 + (uint64_t)rt.tv_nsec,m2);
++    printf("PHASE %d %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", iteration, start, arrival, end);
+     fflush(stdout);
+     return 0;
+ }
+--- /dev/null
++++ b/fixtures/phase.html
+@@ -0,0 +1,10 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Headless renderer test</title>
++<output></output><i id="phase"></i>
++<script>
++const entered = Date.now();
++document.querySelector("output").textContent = 6 * 7;
++const nav = performance.getEntriesByType("navigation")[0];
++document.querySelector("#phase").textContent = [Math.round(performance.timeOrigin), Math.round(performance.timeOrigin + nav.responseStart), entered, Date.now()].join(",");
++</script>

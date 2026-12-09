@@ -1,0 +1,13 @@
+vm,sampled_symbol,saved_return_symbols,samples
+0,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.find_opt_1488 > caml_startup_common > caml_startup,19
+0,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.mem_in_bucket_1542 > caml_startup_common > caml_startup,18
+0,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.retrieve_bucket_1510 > caml_startup_common > caml_startup,1
+0,solo5_clock_wall,caml_c_call > camlMirage_ptime.now_d_ps_332 > caml_startup_common > caml_startup > solo5_app_main,1
+0,solo5_clock_wall,caml_get_wall_clock > caml_c_call > camlMirage_ptime.now_d_ps_332 > caml_startup_common > caml_startup,29
+1,compare_val,caml_compare > caml_c_call > camlLwt.compare_276 > caml_startup_common > caml_startup,6
+1,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.find_opt_1488 > caml_startup_common > caml_startup,25
+1,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.find_rec_opt_1482 > caml_startup_common > caml_startup,2
+1,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.mem_in_bucket_1542 > caml_startup_common > caml_startup,15
+1,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.remove_bucket_1442 > caml_startup_common > caml_startup,1
+1,compare_val,caml_compare > caml_c_call > camlStdlib__Hashtbl.retrieve_bucket_1510 > caml_startup_common > caml_startup,1
+1,solo5_clock_wall,caml_get_wall_clock > caml_c_call > camlMirage_ptime.now_d_ps_332 > caml_startup_common > caml_startup,26

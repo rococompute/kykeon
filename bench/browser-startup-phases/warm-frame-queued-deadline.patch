@@ -1,0 +1,11 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1293,7 +1293,7 @@
+     let widen = (Obj.magic ticks) (Obj.magic ()) in
+     let plus = (Obj.magic after) (Obj.magic ()) in
+     (Obj.magic plus (Obj.magic now ())
+-      (Obj.magic widen (Uint63.of_int (250000))))
++      (Obj.magic widen (Uint63.of_int (if Lwt.paused_count () >= 2 then 125000 else 250000))))
+ 
+ (** val browser_step :
+     ('a1, 'a2) effects -> instant Soma_handles.reference -> (('a1, 'a2)

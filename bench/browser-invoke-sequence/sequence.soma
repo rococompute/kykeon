@@ -1,0 +1,5 @@
+From Soma Require Import Native.
+Definition sequence (f g : bool -> bool) x :=
+  Native.Invoke (fun _ => f x) (fun y =>
+  Native.Invoke (fun _ => g y) (fun z => Native.Return (y,z))).
+Definition main := sequence.

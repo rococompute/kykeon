@@ -1,0 +1,90 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -982,19 +982,21 @@
+ #define SNAP_BUCKETS (1u << 17)
+ #define SNAP_BATCH 256
+ 
+-struct snap_slab {
+-    struct snap_slab *next;
+-    uintptr_t base;
+-    unsigned used;
+-    uint64_t occupied[8];
+-    struct snap_page *pages[512];
+-};
++struct snap_slab;
+ struct snap_page {
+     struct snap_page *next;
+     struct snap_slab *slab;
+     uintptr_t disk_key;
+     uint64_t hash;
+     unsigned index, refs, bucket;
++};
++
++struct snap_slab {
++    struct snap_slab *next;
++    uintptr_t base;
++    unsigned used;
++    uint64_t occupied[8];
++    struct snap_page pages[512];
+ };
+ struct snap_batch {
+     struct snap_batch *next;
+@@ -1162,19 +1164,17 @@
+         head = &snap_full_table[hash % SNAP_BUCKETS];
+     }
+ 
+-    struct snap_page *p = malloc(sizeof(*p));
+-    if (!p) return NULL;
+     struct snap_slab *s = snap_slabs;
+     while (s && s->used == 512) s = s->next;
+     if (!s) {
+         if (!snap_by_chunk) {
+             snap_by_chunk = calloc((frame_end - frame_begin) / FRAME_CHUNK, sizeof(*snap_by_chunk));
+-            if (!snap_by_chunk) { free(p); return NULL; }
++            if (!snap_by_chunk) return NULL;
+         }
+         s = calloc(1, sizeof(*s));
+-        if (!s) { free(p); return NULL; }
++        if (!s) return NULL;
+         s->base = claim_frame_chunk();
+-        if (!s->base) { free(s); free(p); return NULL; }
++        if (!s->base) { free(s); return NULL; }
+         snap_by_chunk[(s->base - frame_begin) / FRAME_CHUNK] = s;
+         s->next = snap_slabs;
+         snap_slabs = s;
+@@ -1184,8 +1184,9 @@
+     unsigned bit = __builtin_ctzll(~s->occupied[word]);
+     s->occupied[word] |= UINT64_C(1) << bit;
+     ++s->used;
+-    *p = (struct snap_page){.slab=s, .index=64*word+bit, .hash=hash, .bucket=bucket, .next=*head};
+-    s->pages[p->index] = p;
++    unsigned index = 64 * word + bit;
++    struct snap_page *p = &s->pages[index];
++    *p = (struct snap_page){.slab=s, .index=index, .hash=hash, .bucket=bucket, .next=*head};
+     memcpy((void *)snap_address(p), data, 4096);
+     record_snapshot_code(snap_address(p));
+     *head = p;
+@@ -1315,10 +1316,8 @@
+             while (*link != p) link = &(*link)->next;
+             *link = p->next;
+             p->slab->occupied[p->index / 64] &= ~(UINT64_C(1) << (p->index % 64));
+-            p->slab->pages[p->index] = NULL;
+             --p->slab->used;
+             forget_disk_page(p);
+-            free(p);
+         }
+         free(b);
+     }
+@@ -1729,8 +1728,10 @@
+             if (!snap_by_chunk || phys < frame_begin || phys >= frame_end) return Val_long(-1);
+             struct snap_slab *slab = snap_by_chunk[(phys - frame_begin) / FRAME_CHUNK];
+             if (!slab) return Val_long(-1);
+-            p = slab->pages[(phys - slab->base) / 4096];
+-            if (!p) return Val_long(-1);
++            unsigned index = (phys - slab->base) / 4096;
++            if (index >= 512 || !(slab->occupied[index / 64] & (UINT64_C(1) << (index % 64))))
++                return Val_long(-1);
++            p = &slab->pages[index];
+         }
+     } else {
+         const uint64_t *data = (const uint64_t *)phys;

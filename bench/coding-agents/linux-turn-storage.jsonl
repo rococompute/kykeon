@@ -1,0 +1,21 @@
+{"agent": "codex", "mode": "apple", "peak": {"logical": 1099526474723, "allocated": 1192054784, "private": 4407296}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "codex", "mode": "microvm", "peak": {"logical": 11993088, "allocated": 12521472, "private": 12521472}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "codex", "mode": "docker", "writable_bytes_before_removal": 3674112}
+{"agent": "claude", "mode": "apple", "peak": {"logical": 1099526472760, "allocated": 1185144832, "private": 995328}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "claude", "mode": "microvm", "peak": {"logical": 6553600, "allocated": 7012352, "private": 7012352}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "claude", "mode": "docker", "writable_bytes_before_removal": 757760}
+{"agent": "grok", "mode": "apple", "peak": {"logical": 1099526473230, "allocated": 1003573248, "private": 2711552}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "grok", "mode": "microvm", "peak": {"logical": 3014656, "allocated": 3014656, "private": 3014656}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "grok", "mode": "docker", "writable_bytes_before_removal": 2002944}
+{"agent": "muse", "mode": "apple", "peak": {"logical": 1099526473137, "allocated": 1258737664, "private": 14561280}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "muse", "mode": "microvm", "peak": {"logical": 43384832, "allocated": 44240896, "private": 44240896}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "muse", "mode": "docker", "writable_bytes_before_removal": 9076736}
+{"agent": "pi", "mode": "apple", "peak": {"logical": 1099526473180, "allocated": 955920384, "private": 626688}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "pi", "mode": "microvm", "peak": {"logical": 4980736, "allocated": 4980736, "private": 4980736}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "pi", "mode": "docker", "writable_bytes_before_removal": 524288}
+{"agent": "opencode", "mode": "apple", "peak": {"logical": 1099526488944, "allocated": 1068077056, "private": 31809536}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "opencode", "mode": "microvm", "peak": {"logical": 10223616, "allocated": 10420224, "private": 10420224}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "opencode", "mode": "docker", "writable_bytes_before_removal": 950272}
+{"agent": "prime", "mode": "apple", "peak": {"logical": 1099526570769, "allocated": 1367568384, "private": 26087424}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "prime", "mode": "microvm", "peak": {"logical": 38141952, "allocated": 38604800, "private": 38604800}, "retained": {"logical": 0, "allocated": 0, "private": 0}}
+{"agent": "prime", "mode": "docker", "writable_bytes_before_removal": 24834048}

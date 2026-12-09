@@ -1,0 +1,41 @@
+--- a/lx/allocator_policy.ml
++++ b/lx/allocator_policy.ml
+@@ -666,9 +666,35 @@
+ 
+ (** val merge0 : range list -> range list **)
+ 
+-let merge0 = function
+-| [] -> []
+-| a :: rest -> merge_from a rest
++let rec merge0 ranges =
++   match ranges with
++   | [] | [_] -> ranges
++   | a :: (b :: rest as tail) ->
++     if coalesces a b then merge0 ({ start =
++         (if Gradual_rt.is_exc_value a
++          then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") a
++          else a.start);
++         len =
++         (add0
++           (if Gradual_rt.is_exc_value a
++            then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") a
++            else a.len)
++           (if Gradual_rt.is_exc_value b
++            then Obj.magic Gradual_rt.propagate (Gradual_rt.prim "int") b
++            else b.len));
++         dirty =
++         (if Gradual_rt.is_exc_value a
++          then
++            Obj.magic Gradual_rt.propagate
++              (Gradual_rt.branded_ind "Corelib.Init.Datatypes.bool"
++                __soma_brand_bool
++                "5ec135797c7ddeef7cd62ddcb15bec7fd15ce417bb3a49d23347b10bd9dfdc53"
++                false Gradual_rt.anil)
++              a
++          else a.dirty) } :: rest)
++     else
++       let merged_tail = merge0 tail in
++       if merged_tail == tail then ranges else a :: merged_tail
+ 
+ (** val release : Uint63.t -> Uint63.t -> range list -> range list **)
+ 

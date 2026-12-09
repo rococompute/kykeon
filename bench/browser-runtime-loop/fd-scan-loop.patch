@@ -1,0 +1,27 @@
+--- a/soma/kernel_descriptor.soma
++++ b/soma/kernel_descriptor.soma
+@@ -325,7 +325,10 @@
+   | Descriptor_terminal_resize obj rows columns next => advance (fun _ => terminal_resize e obj rows columns) (fun _ => next)
+   | Descriptor_buffer_length obj next => advance (fun _ => buffer_length e obj) next
+   | Descriptor_keys next => advance (keys e) next
+-  | Descriptor_scan number next => Native.Return (Native.Continue (scan_step number next))
++  | Descriptor_scan number next =>
++      Native.loop_values_then (fun fd => add fd one)
++        (fun fd => if member e fd then None else Some fd) number
++        (fun fd => Native.Return (Native.Continue (next fd)))
+   end.
+ 
+ Definition perform {A} (e : effects) (plan : @descriptor_action F O P S Flow A) :=
+--- a/soma/kernel_descriptor.exp
++++ b/soma/kernel_descriptor.exp
+@@ -83,7 +83,9 @@
+ Theorem native_descriptor_scan_continues : forall F O P S Flow A
+     (ops : @effects F O P S Flow) number (next : PrimInt63.int -> @descriptor_action F O P S Flow A),
+   execute_step ops (Descriptor_scan number next) =
+-  Native.Return (Native.Continue (scan_step number next)).
++  Native.loop_values_then (fun fd => add fd one)
++    (fun fd => if member ops fd then None else Some fd) number
++    (fun fd => Native.Return (Native.Continue (next fd))).
+ Proof. reflexivity. Qed.
+ 
+ Theorem native_descriptor_close_at_provider_boundary : forall F O P S Flow A

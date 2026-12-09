@@ -1,0 +1,40 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -34944,16 +34944,7 @@
+         let cb1 = (Obj.magic borrow) (Obj.magic ()) in
+         let cb2 = (Obj.magic borrow) (Obj.magic ()) in
+         let cb3 = (Obj.magic borrow) (Obj.magic ()) in
+-        ((Soma_effect.new_callback2 (fun _ th nr ->
+-          if eqb (Obj.magic nr) (Uint63.of_int (178))
+-          then fun () -> let p = (Obj.magic process_of) th in
+-                 let member_ns = ((Soma_effect.invoke ((fun _ ->
+-                                   Obj.magic find p), (fun x ->
+-                                   Soma_effect.return x))) ()) in
+-                 ((match Obj.magic member_ns with
+-                   | Some _ -> Soma_effect.promise_return (Obj.magic tid0 th)
+-                   | None -> tail_invoke (fun _ -> Obj.magic fallback th nr)) ())
+-          else let dispatch = fun raw normalized proc_path ->
++        let dispatch th nr raw normalized proc_path =
+                  let a = Obj.magic args th in
+                  fun () -> let p = (Obj.magic process_of) th in
+                  let member_ns = ((Soma_effect.invoke ((fun _ ->
+@@ -35044,9 +35035,16 @@
+                           ()))
+                    ())
+                in
+-               let native_before = Obj.magic
+-                                     (fun body () -> fun a b c -> body a b c ())
+-                                     dispatch in fun () -> let route = native_before () in 
++        ((Soma_effect.new_callback2 (fun _ th nr ->
++          if eqb (Obj.magic nr) (Uint63.of_int (178))
++          then fun () -> let p = (Obj.magic process_of) th in
++                 let member_ns = ((Soma_effect.invoke ((fun _ ->
++                                   Obj.magic find p), (fun x ->
++                                   Soma_effect.return x))) ()) in
++                 ((match Obj.magic member_ns with
++                   | Some _ -> Soma_effect.promise_return (Obj.magic tid0 th)
++                   | None -> tail_invoke (fun _ -> Obj.magic fallback th nr)) ())
++          else fun () -> let route a b c = dispatch th nr a b c () in 
+                ((tail_invoke (fun _ ->
+                    Obj.magic paths0 nr (Obj.magic args th) (Obj.magic path th)
+                      (Obj.magic proc_fd th) (fun a b c ->

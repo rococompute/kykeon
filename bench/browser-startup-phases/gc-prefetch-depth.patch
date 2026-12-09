@@ -1,0 +1,11 @@
+--- a/runtime/major_gc.c
++++ b/runtime/major_gc.c
+@@ -157,7 +157,7 @@
+  ******************************************************************************/
+ 
+ #define PREFETCH_BUFFER_SIZE  (1 << 8)
+-#define PREFETCH_BUFFER_MIN   64 /* keep pb at least this full */
++#define PREFETCH_BUFFER_MIN   16 /* keep pb at least this full */
+ #define PREFETCH_BUFFER_MASK  (PREFETCH_BUFFER_SIZE - 1)
+ 
+ typedef struct prefetch_buffer {

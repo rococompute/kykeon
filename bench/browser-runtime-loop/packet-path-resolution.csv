@@ -1,0 +1,961 @@
+vm,launch,preceding_trap,operation,path,calls,elapsed_ns
+0,1,openat,resolve,library directory,269,270000
+0,1,openat,resolve,chromium,27,23458
+0,1,openat,resolve,proc,40,28833
+0,1,openat,resolve,tmp,341,293333
+0,1,openat,resolve,etc or usr/share,79,52958
+0,1,openat,resolve,other absolute,185,148125
+0,1,openat,lookup,library directory,83,64333
+0,1,openat,lookup,chromium,6,4833
+0,1,openat,lookup,proc,6,4083
+0,1,openat,lookup,etc or usr/share,3,3000
+0,1,openat,lookup,other absolute,6,4292
+0,1,newfstatat,resolve,library directory,1,458
+0,1,newfstatat,resolve,chromium,10,9625
+0,1,newfstatat,resolve,proc,4,3542
+0,1,newfstatat,resolve,tmp,599,486083
+0,1,newfstatat,resolve,etc or usr/share,29,24417
+0,1,newfstatat,resolve,other absolute,128,81417
+0,1,faccessat,resolve,chromium,33,24625
+0,1,faccessat,resolve,proc,20,13875
+0,1,faccessat,resolve,tmp,172,255958
+0,1,faccessat,resolve,etc or usr/share,72,68625
+0,1,faccessat,resolve,other absolute,33,24375
+0,1,other,resolve,chromium,2,1750
+0,1,other,resolve,tmp,5,4375
+0,1,other,resolve,etc or usr/share,1,625
+0,1,other,resolve,other absolute,15,9500
+0,1,other,lookup,library directory,12,49667
+0,1,other,lookup,chromium,7,18375
+0,1,other,lookup,tmp,68,106083
+0,1,other,lookup,other absolute,17,21792
+0,2,openat,resolve,library directory,269,261917
+0,2,openat,resolve,chromium,27,23958
+0,2,openat,resolve,proc,42,29833
+0,2,openat,resolve,tmp,341,337583
+0,2,openat,resolve,etc or usr/share,69,46042
+0,2,openat,resolve,other absolute,168,139833
+0,2,openat,lookup,library directory,83,67083
+0,2,openat,lookup,chromium,6,5708
+0,2,openat,lookup,proc,6,4375
+0,2,openat,lookup,etc or usr/share,3,3708
+0,2,openat,lookup,other absolute,6,4417
+0,2,newfstatat,resolve,library directory,1,500
+0,2,newfstatat,resolve,chromium,9,8542
+0,2,newfstatat,resolve,proc,4,4417
+0,2,newfstatat,resolve,tmp,599,485375
+0,2,newfstatat,resolve,etc or usr/share,20,19625
+0,2,newfstatat,resolve,other absolute,125,85375
+0,2,faccessat,resolve,chromium,33,32000
+0,2,faccessat,resolve,proc,20,14542
+0,2,faccessat,resolve,tmp,172,153375
+0,2,faccessat,resolve,etc or usr/share,72,72333
+0,2,faccessat,resolve,other absolute,25,21917
+0,2,other,resolve,chromium,2,2333
+0,2,other,resolve,tmp,5,4917
+0,2,other,resolve,etc or usr/share,1,667
+0,2,other,resolve,other absolute,11,6625
+0,2,other,lookup,library directory,12,24208
+0,2,other,lookup,chromium,6,21167
+0,2,other,lookup,tmp,68,65250
+0,2,other,lookup,other absolute,12,17750
+0,3,openat,resolve,library directory,269,327250
+0,3,openat,resolve,chromium,27,24542
+0,3,openat,resolve,proc,42,30625
+0,3,openat,resolve,tmp,341,352833
+0,3,openat,resolve,etc or usr/share,69,45958
+0,3,openat,resolve,other absolute,167,139042
+0,3,openat,lookup,library directory,83,71917
+0,3,openat,lookup,chromium,6,5750
+0,3,openat,lookup,proc,6,4667
+0,3,openat,lookup,etc or usr/share,3,4042
+0,3,openat,lookup,other absolute,6,4417
+0,3,newfstatat,resolve,library directory,1,417
+0,3,newfstatat,resolve,chromium,9,8458
+0,3,newfstatat,resolve,proc,4,4375
+0,3,newfstatat,resolve,tmp,599,482958
+0,3,newfstatat,resolve,etc or usr/share,20,19458
+0,3,newfstatat,resolve,other absolute,125,84708
+0,3,faccessat,resolve,chromium,33,25250
+0,3,faccessat,resolve,proc,20,14625
+0,3,faccessat,resolve,tmp,172,155042
+0,3,faccessat,resolve,etc or usr/share,72,72250
+0,3,faccessat,resolve,other absolute,25,21542
+0,3,other,resolve,chromium,2,2125
+0,3,other,resolve,tmp,5,5042
+0,3,other,resolve,etc or usr/share,1,667
+0,3,other,resolve,other absolute,11,6667
+0,3,other,lookup,library directory,12,26917
+0,3,other,lookup,chromium,6,18417
+0,3,other,lookup,tmp,68,63917
+0,3,other,lookup,other absolute,12,18000
+0,4,openat,resolve,library directory,269,184958
+0,4,openat,resolve,chromium,27,20917
+0,4,openat,resolve,proc,41,30125
+0,4,openat,resolve,tmp,341,282667
+0,4,openat,resolve,etc or usr/share,69,42375
+0,4,openat,resolve,other absolute,162,134500
+0,4,openat,lookup,library directory,83,62083
+0,4,openat,lookup,chromium,6,5458
+0,4,openat,lookup,proc,6,4167
+0,4,openat,lookup,etc or usr/share,3,3333
+0,4,openat,lookup,other absolute,6,3875
+0,4,newfstatat,resolve,library directory,1,542
+0,4,newfstatat,resolve,chromium,9,8708
+0,4,newfstatat,resolve,proc,4,3042
+0,4,newfstatat,resolve,tmp,599,493125
+0,4,newfstatat,resolve,etc or usr/share,20,18333
+0,4,newfstatat,resolve,other absolute,125,74667
+0,4,faccessat,resolve,chromium,33,24250
+0,4,faccessat,resolve,proc,20,13875
+0,4,faccessat,resolve,tmp,172,155958
+0,4,faccessat,resolve,etc or usr/share,72,90458
+0,4,faccessat,resolve,other absolute,25,21458
+0,4,other,resolve,chromium,2,1750
+0,4,other,resolve,tmp,5,4708
+0,4,other,resolve,etc or usr/share,1,667
+0,4,other,resolve,other absolute,11,6000
+0,4,other,lookup,library directory,12,11708
+0,4,other,lookup,chromium,6,9833
+0,4,other,lookup,tmp,68,63167
+0,4,other,lookup,other absolute,12,11875
+0,5,openat,resolve,library directory,269,250792
+0,5,openat,resolve,chromium,27,61292
+0,5,openat,resolve,proc,52,70500
+0,5,openat,resolve,tmp,341,301542
+0,5,openat,resolve,etc or usr/share,69,45667
+0,5,openat,resolve,other absolute,159,134833
+0,5,openat,lookup,library directory,83,70083
+0,5,openat,lookup,chromium,6,5875
+0,5,openat,lookup,proc,6,4625
+0,5,openat,lookup,etc or usr/share,3,3750
+0,5,openat,lookup,other absolute,6,4625
+0,5,newfstatat,resolve,library directory,1,417
+0,5,newfstatat,resolve,chromium,9,9208
+0,5,newfstatat,resolve,proc,4,4083
+0,5,newfstatat,resolve,tmp,599,551792
+0,5,newfstatat,resolve,etc or usr/share,20,17458
+0,5,newfstatat,resolve,other absolute,123,82167
+0,5,faccessat,resolve,chromium,33,24583
+0,5,faccessat,resolve,proc,20,13958
+0,5,faccessat,resolve,tmp,172,161042
+0,5,faccessat,resolve,etc or usr/share,72,72625
+0,5,faccessat,resolve,other absolute,25,22375
+0,5,other,resolve,chromium,2,2000
+0,5,other,resolve,tmp,5,4875
+0,5,other,resolve,etc or usr/share,1,625
+0,5,other,resolve,other absolute,11,6833
+0,5,other,lookup,library directory,12,23833
+0,5,other,lookup,chromium,6,18000
+0,5,other,lookup,tmp,68,69833
+0,5,other,lookup,other absolute,12,16958
+0,6,openat,resolve,library directory,269,193417
+0,6,openat,resolve,chromium,27,22458
+0,6,openat,resolve,proc,42,30792
+0,6,openat,resolve,tmp,341,288875
+0,6,openat,resolve,etc or usr/share,69,42375
+0,6,openat,resolve,other absolute,166,133625
+0,6,openat,lookup,library directory,83,59458
+0,6,openat,lookup,chromium,6,5625
+0,6,openat,lookup,proc,6,4375
+0,6,openat,lookup,etc or usr/share,3,3583
+0,6,openat,lookup,other absolute,6,4375
+0,6,newfstatat,resolve,library directory,1,458
+0,6,newfstatat,resolve,chromium,9,8333
+0,6,newfstatat,resolve,proc,4,3333
+0,6,newfstatat,resolve,tmp,599,801708
+0,6,newfstatat,resolve,etc or usr/share,20,16458
+0,6,newfstatat,resolve,other absolute,125,76083
+0,6,faccessat,resolve,chromium,33,24167
+0,6,faccessat,resolve,proc,20,13083
+0,6,faccessat,resolve,tmp,172,155667
+0,6,faccessat,resolve,etc or usr/share,72,65833
+0,6,faccessat,resolve,other absolute,25,21708
+0,6,other,resolve,chromium,2,1792
+0,6,other,resolve,tmp,5,4292
+0,6,other,resolve,etc or usr/share,1,625
+0,6,other,resolve,other absolute,11,6292
+0,6,other,lookup,library directory,12,10083
+0,6,other,lookup,chromium,6,9292
+0,6,other,lookup,tmp,68,63292
+0,6,other,lookup,other absolute,12,12375
+0,7,openat,resolve,library directory,269,194667
+0,7,openat,resolve,chromium,27,22000
+0,7,openat,resolve,proc,42,30167
+0,7,openat,resolve,tmp,341,295250
+0,7,openat,resolve,etc or usr/share,69,41500
+0,7,openat,resolve,other absolute,166,132208
+0,7,openat,lookup,library directory,83,61125
+0,7,openat,lookup,chromium,6,5667
+0,7,openat,lookup,proc,6,4083
+0,7,openat,lookup,etc or usr/share,3,3250
+0,7,openat,lookup,other absolute,6,3875
+0,7,newfstatat,resolve,library directory,1,500
+0,7,newfstatat,resolve,chromium,9,8625
+0,7,newfstatat,resolve,proc,4,3167
+0,7,newfstatat,resolve,tmp,599,487417
+0,7,newfstatat,resolve,etc or usr/share,20,16375
+0,7,newfstatat,resolve,other absolute,125,77167
+0,7,faccessat,resolve,chromium,33,25167
+0,7,faccessat,resolve,proc,20,14083
+0,7,faccessat,resolve,tmp,172,156583
+0,7,faccessat,resolve,etc or usr/share,72,64208
+0,7,faccessat,resolve,other absolute,25,21042
+0,7,other,resolve,chromium,2,1958
+0,7,other,resolve,tmp,5,4500
+0,7,other,resolve,etc or usr/share,1,625
+0,7,other,resolve,other absolute,11,5583
+0,7,other,lookup,library directory,12,12042
+0,7,other,lookup,chromium,6,10708
+0,7,other,lookup,tmp,68,64583
+0,7,other,lookup,other absolute,12,13750
+0,8,openat,resolve,library directory,269,196292
+0,8,openat,resolve,chromium,27,22125
+0,8,openat,resolve,proc,42,28792
+0,8,openat,resolve,tmp,341,287042
+0,8,openat,resolve,etc or usr/share,69,42833
+0,8,openat,resolve,other absolute,168,134625
+0,8,openat,lookup,library directory,83,72333
+0,8,openat,lookup,chromium,6,4667
+0,8,openat,lookup,proc,6,4000
+0,8,openat,lookup,etc or usr/share,3,3333
+0,8,openat,lookup,other absolute,6,4250
+0,8,newfstatat,resolve,library directory,1,500
+0,8,newfstatat,resolve,chromium,9,8542
+0,8,newfstatat,resolve,proc,4,3292
+0,8,newfstatat,resolve,tmp,599,485625
+0,8,newfstatat,resolve,etc or usr/share,20,17167
+0,8,newfstatat,resolve,other absolute,125,77042
+0,8,faccessat,resolve,chromium,33,25167
+0,8,faccessat,resolve,proc,20,13708
+0,8,faccessat,resolve,tmp,172,241708
+0,8,faccessat,resolve,etc or usr/share,72,65792
+0,8,faccessat,resolve,other absolute,25,21625
+0,8,other,resolve,chromium,2,1917
+0,8,other,resolve,tmp,5,3958
+0,8,other,resolve,etc or usr/share,1,625
+0,8,other,resolve,other absolute,11,6500
+0,8,other,lookup,library directory,12,11417
+0,8,other,lookup,chromium,6,9958
+0,8,other,lookup,tmp,68,63667
+0,8,other,lookup,other absolute,12,13750
+0,9,openat,resolve,library directory,269,314750
+0,9,openat,resolve,chromium,27,25250
+0,9,openat,resolve,proc,42,30583
+0,9,openat,resolve,tmp,341,309625
+0,9,openat,resolve,etc or usr/share,69,46250
+0,9,openat,resolve,other absolute,161,136500
+0,9,openat,lookup,library directory,83,72417
+0,9,openat,lookup,chromium,6,5958
+0,9,openat,lookup,proc,6,4792
+0,9,openat,lookup,etc or usr/share,3,4167
+0,9,openat,lookup,other absolute,6,4667
+0,9,newfstatat,resolve,library directory,1,458
+0,9,newfstatat,resolve,chromium,9,9792
+0,9,newfstatat,resolve,proc,4,4125
+0,9,newfstatat,resolve,tmp,599,519083
+0,9,newfstatat,resolve,etc or usr/share,20,24125
+0,9,newfstatat,resolve,other absolute,125,86875
+0,9,faccessat,resolve,chromium,33,25458
+0,9,faccessat,resolve,proc,20,13833
+0,9,faccessat,resolve,tmp,172,161917
+0,9,faccessat,resolve,etc or usr/share,72,70458
+0,9,faccessat,resolve,other absolute,25,22458
+0,9,other,resolve,chromium,2,2583
+0,9,other,resolve,tmp,5,5917
+0,9,other,resolve,etc or usr/share,1,667
+0,9,other,resolve,other absolute,11,6833
+0,9,other,lookup,library directory,12,21875
+0,9,other,lookup,chromium,6,19417
+0,9,other,lookup,tmp,68,63542
+0,9,other,lookup,other absolute,12,18958
+0,10,openat,resolve,library directory,269,204333
+0,10,openat,resolve,chromium,27,22583
+0,10,openat,resolve,proc,40,27375
+0,10,openat,resolve,tmp,341,285583
+0,10,openat,resolve,etc or usr/share,69,43125
+0,10,openat,resolve,other absolute,167,136333
+0,10,openat,lookup,library directory,83,61583
+0,10,openat,lookup,chromium,6,5708
+0,10,openat,lookup,proc,6,4458
+0,10,openat,lookup,etc or usr/share,3,3750
+0,10,openat,lookup,other absolute,6,4542
+0,10,newfstatat,resolve,library directory,1,500
+0,10,newfstatat,resolve,chromium,9,8458
+0,10,newfstatat,resolve,proc,4,3125
+0,10,newfstatat,resolve,tmp,599,528042
+0,10,newfstatat,resolve,etc or usr/share,20,17833
+0,10,newfstatat,resolve,other absolute,125,77708
+0,10,faccessat,resolve,chromium,33,24292
+0,10,faccessat,resolve,proc,20,15083
+0,10,faccessat,resolve,tmp,172,157625
+0,10,faccessat,resolve,etc or usr/share,72,65625
+0,10,faccessat,resolve,other absolute,25,21500
+0,10,other,resolve,chromium,2,2000
+0,10,other,resolve,tmp,5,4375
+0,10,other,resolve,etc or usr/share,1,625
+0,10,other,resolve,other absolute,11,6000
+0,10,other,lookup,library directory,12,12542
+0,10,other,lookup,chromium,6,10000
+0,10,other,lookup,tmp,68,62042
+0,10,other,lookup,other absolute,12,12208
+0,11,openat,resolve,library directory,269,195458
+0,11,openat,resolve,chromium,27,23583
+0,11,openat,resolve,proc,40,29083
+0,11,openat,resolve,tmp,341,303042
+0,11,openat,resolve,etc or usr/share,69,42792
+0,11,openat,resolve,other absolute,169,514750
+0,11,openat,lookup,library directory,83,62375
+0,11,openat,lookup,chromium,6,5292
+0,11,openat,lookup,proc,6,4208
+0,11,openat,lookup,etc or usr/share,3,3417
+0,11,openat,lookup,other absolute,6,4292
+0,11,newfstatat,resolve,library directory,1,500
+0,11,newfstatat,resolve,chromium,9,116667
+0,11,newfstatat,resolve,proc,4,2958
+0,11,newfstatat,resolve,tmp,599,543250
+0,11,newfstatat,resolve,etc or usr/share,20,16917
+0,11,newfstatat,resolve,other absolute,125,77125
+0,11,faccessat,resolve,chromium,33,24917
+0,11,faccessat,resolve,proc,20,14125
+0,11,faccessat,resolve,tmp,172,183083
+0,11,faccessat,resolve,etc or usr/share,72,64417
+0,11,faccessat,resolve,other absolute,25,21792
+0,11,other,resolve,chromium,2,1875
+0,11,other,resolve,tmp,5,4667
+0,11,other,resolve,etc or usr/share,1,542
+0,11,other,resolve,other absolute,11,6417
+0,11,other,lookup,library directory,12,11417
+0,11,other,lookup,chromium,6,9625
+0,11,other,lookup,tmp,68,64167
+0,11,other,lookup,other absolute,12,12708
+0,12,openat,resolve,library directory,269,191833
+0,12,openat,resolve,chromium,27,23042
+0,12,openat,resolve,proc,42,28792
+0,12,openat,resolve,tmp,341,300250
+0,12,openat,resolve,etc or usr/share,69,42125
+0,12,openat,resolve,other absolute,168,143833
+0,12,openat,lookup,library directory,83,64042
+0,12,openat,lookup,chromium,6,5542
+0,12,openat,lookup,proc,6,4083
+0,12,openat,lookup,etc or usr/share,3,3667
+0,12,openat,lookup,other absolute,6,4083
+0,12,newfstatat,resolve,library directory,1,458
+0,12,newfstatat,resolve,chromium,9,8417
+0,12,newfstatat,resolve,proc,4,3292
+0,12,newfstatat,resolve,tmp,599,513250
+0,12,newfstatat,resolve,etc or usr/share,20,18083
+0,12,newfstatat,resolve,other absolute,125,76167
+0,12,faccessat,resolve,chromium,33,24708
+0,12,faccessat,resolve,proc,20,14667
+0,12,faccessat,resolve,tmp,172,158250
+0,12,faccessat,resolve,etc or usr/share,72,66125
+0,12,faccessat,resolve,other absolute,25,21792
+0,12,other,resolve,chromium,2,1917
+0,12,other,resolve,tmp,5,4167
+0,12,other,resolve,etc or usr/share,1,542
+0,12,other,resolve,other absolute,11,6125
+0,12,other,lookup,library directory,12,12083
+0,12,other,lookup,chromium,6,9333
+0,12,other,lookup,tmp,68,66500
+0,12,other,lookup,other absolute,12,12583
+0,13,openat,resolve,library directory,269,199542
+0,13,openat,resolve,chromium,27,23333
+0,13,openat,resolve,proc,40,29000
+0,13,openat,resolve,tmp,341,346917
+0,13,openat,resolve,etc or usr/share,69,77583
+0,13,openat,resolve,other absolute,168,130292
+0,13,openat,lookup,library directory,83,64500
+0,13,openat,lookup,chromium,6,5375
+0,13,openat,lookup,proc,6,4292
+0,13,openat,lookup,etc or usr/share,3,3458
+0,13,openat,lookup,other absolute,6,4167
+0,13,newfstatat,resolve,library directory,1,500
+0,13,newfstatat,resolve,chromium,9,8583
+0,13,newfstatat,resolve,proc,4,2917
+0,13,newfstatat,resolve,tmp,599,486458
+0,13,newfstatat,resolve,etc or usr/share,20,17667
+0,13,newfstatat,resolve,other absolute,125,77250
+0,13,faccessat,resolve,chromium,33,24750
+0,13,faccessat,resolve,proc,20,14375
+0,13,faccessat,resolve,tmp,172,159125
+0,13,faccessat,resolve,etc or usr/share,72,66500
+0,13,faccessat,resolve,other absolute,25,22292
+0,13,other,resolve,chromium,2,2625
+0,13,other,resolve,tmp,5,4292
+0,13,other,resolve,etc or usr/share,1,583
+0,13,other,resolve,other absolute,11,6292
+0,13,other,lookup,library directory,12,12292
+0,13,other,lookup,chromium,6,10000
+0,13,other,lookup,tmp,68,118542
+0,13,other,lookup,other absolute,12,13417
+0,14,openat,resolve,library directory,269,188083
+0,14,openat,resolve,chromium,27,24250
+0,14,openat,resolve,proc,40,32958
+0,14,openat,resolve,tmp,341,332833
+0,14,openat,resolve,etc or usr/share,69,69250
+0,14,openat,resolve,other absolute,166,155417
+0,14,openat,lookup,library directory,83,95167
+0,14,openat,lookup,chromium,6,4875
+0,14,openat,lookup,proc,6,4458
+0,14,openat,lookup,etc or usr/share,3,3500
+0,14,openat,lookup,other absolute,6,4750
+0,14,newfstatat,resolve,library directory,1,667
+0,14,newfstatat,resolve,chromium,9,8667
+0,14,newfstatat,resolve,proc,4,3208
+0,14,newfstatat,resolve,tmp,599,503708
+0,14,newfstatat,resolve,etc or usr/share,20,17375
+0,14,newfstatat,resolve,other absolute,125,75875
+0,14,faccessat,resolve,chromium,33,24250
+0,14,faccessat,resolve,proc,20,16292
+0,14,faccessat,resolve,tmp,172,192375
+0,14,faccessat,resolve,etc or usr/share,72,89625
+0,14,faccessat,resolve,other absolute,25,22458
+0,14,other,resolve,chromium,2,2125
+0,14,other,resolve,tmp,5,4208
+0,14,other,resolve,etc or usr/share,1,542
+0,14,other,resolve,other absolute,11,6292
+0,14,other,lookup,library directory,12,10917
+0,14,other,lookup,chromium,6,9167
+0,14,other,lookup,tmp,68,63000
+0,14,other,lookup,other absolute,12,12125
+0,15,openat,resolve,library directory,269,197292
+0,15,openat,resolve,chromium,27,23500
+0,15,openat,resolve,proc,40,27458
+0,15,openat,resolve,tmp,341,325292
+0,15,openat,resolve,etc or usr/share,69,43208
+0,15,openat,resolve,other absolute,167,134208
+0,15,openat,lookup,library directory,83,62625
+0,15,openat,lookup,chromium,6,5458
+0,15,openat,lookup,proc,6,4042
+0,15,openat,lookup,etc or usr/share,3,3375
+0,15,openat,lookup,other absolute,6,4292
+0,15,newfstatat,resolve,library directory,1,417
+0,15,newfstatat,resolve,chromium,9,8417
+0,15,newfstatat,resolve,proc,4,3125
+0,15,newfstatat,resolve,tmp,599,632500
+0,15,newfstatat,resolve,etc or usr/share,20,18292
+0,15,newfstatat,resolve,other absolute,125,75500
+0,15,faccessat,resolve,chromium,33,24875
+0,15,faccessat,resolve,proc,20,14625
+0,15,faccessat,resolve,tmp,172,170167
+0,15,faccessat,resolve,etc or usr/share,72,64917
+0,15,faccessat,resolve,other absolute,25,21583
+0,15,other,resolve,chromium,2,1792
+0,15,other,resolve,tmp,5,4375
+0,15,other,resolve,etc or usr/share,1,542
+0,15,other,resolve,other absolute,11,6250
+0,15,other,lookup,library directory,12,11583
+0,15,other,lookup,chromium,6,9458
+0,15,other,lookup,tmp,68,63917
+0,15,other,lookup,other absolute,12,13000
+0,16,openat,resolve,library directory,269,195375
+0,16,openat,resolve,chromium,27,22375
+0,16,openat,resolve,proc,40,26417
+0,16,openat,resolve,tmp,341,295083
+0,16,openat,resolve,etc or usr/share,69,43292
+0,16,openat,resolve,other absolute,169,163708
+0,16,openat,lookup,library directory,83,64083
+0,16,openat,lookup,chromium,6,5583
+0,16,openat,lookup,proc,6,7250
+0,16,openat,lookup,etc or usr/share,3,3583
+0,16,openat,lookup,other absolute,6,4083
+0,16,newfstatat,resolve,library directory,1,458
+0,16,newfstatat,resolve,chromium,9,8958
+0,16,newfstatat,resolve,proc,4,3292
+0,16,newfstatat,resolve,tmp,599,536917
+0,16,newfstatat,resolve,etc or usr/share,20,17125
+0,16,newfstatat,resolve,other absolute,125,75750
+0,16,faccessat,resolve,chromium,33,24792
+0,16,faccessat,resolve,proc,20,13458
+0,16,faccessat,resolve,tmp,172,158083
+0,16,faccessat,resolve,etc or usr/share,72,100833
+0,16,faccessat,resolve,other absolute,25,22167
+0,16,other,resolve,chromium,2,2208
+0,16,other,resolve,tmp,5,4625
+0,16,other,resolve,etc or usr/share,1,625
+0,16,other,resolve,other absolute,11,6708
+0,16,other,lookup,library directory,12,12250
+0,16,other,lookup,chromium,6,23417
+0,16,other,lookup,tmp,68,62500
+0,16,other,lookup,other absolute,12,27417
+1,1,openat,resolve,library directory,269,262958
+1,1,openat,resolve,chromium,27,25583
+1,1,openat,resolve,proc,41,30708
+1,1,openat,resolve,tmp,341,294208
+1,1,openat,resolve,etc or usr/share,79,50792
+1,1,openat,resolve,other absolute,180,142750
+1,1,openat,lookup,library directory,83,65125
+1,1,openat,lookup,chromium,6,5333
+1,1,openat,lookup,proc,6,4125
+1,1,openat,lookup,etc or usr/share,3,2917
+1,1,openat,lookup,other absolute,6,4125
+1,1,newfstatat,resolve,library directory,1,500
+1,1,newfstatat,resolve,chromium,10,9083
+1,1,newfstatat,resolve,proc,4,3625
+1,1,newfstatat,resolve,tmp,599,538417
+1,1,newfstatat,resolve,etc or usr/share,29,25458
+1,1,newfstatat,resolve,other absolute,128,81375
+1,1,faccessat,resolve,chromium,33,24542
+1,1,faccessat,resolve,proc,20,14042
+1,1,faccessat,resolve,tmp,172,155333
+1,1,faccessat,resolve,etc or usr/share,72,74875
+1,1,faccessat,resolve,other absolute,33,23375
+1,1,other,resolve,chromium,2,1625
+1,1,other,resolve,tmp,5,4125
+1,1,other,resolve,etc or usr/share,1,667
+1,1,other,resolve,other absolute,15,9542
+1,1,other,lookup,library directory,12,48417
+1,1,other,lookup,chromium,7,17875
+1,1,other,lookup,tmp,68,319917
+1,1,other,lookup,other absolute,17,21833
+1,2,openat,resolve,library directory,269,375250
+1,2,openat,resolve,chromium,27,24667
+1,2,openat,resolve,proc,42,31917
+1,2,openat,resolve,tmp,341,532833
+1,2,openat,resolve,etc or usr/share,69,66292
+1,2,openat,resolve,other absolute,166,145875
+1,2,openat,lookup,library directory,83,90875
+1,2,openat,lookup,chromium,6,5667
+1,2,openat,lookup,proc,6,4792
+1,2,openat,lookup,etc or usr/share,3,3708
+1,2,openat,lookup,other absolute,6,4875
+1,2,newfstatat,resolve,library directory,1,417
+1,2,newfstatat,resolve,chromium,9,9167
+1,2,newfstatat,resolve,proc,4,4333
+1,2,newfstatat,resolve,tmp,599,486000
+1,2,newfstatat,resolve,etc or usr/share,20,20583
+1,2,newfstatat,resolve,other absolute,125,116917
+1,2,faccessat,resolve,chromium,33,26333
+1,2,faccessat,resolve,proc,20,13625
+1,2,faccessat,resolve,tmp,172,162167
+1,2,faccessat,resolve,etc or usr/share,72,70750
+1,2,faccessat,resolve,other absolute,25,21625
+1,2,other,resolve,chromium,2,1667
+1,2,other,resolve,tmp,5,4875
+1,2,other,resolve,etc or usr/share,1,583
+1,2,other,resolve,other absolute,11,6708
+1,2,other,lookup,library directory,12,63083
+1,2,other,lookup,chromium,6,20708
+1,2,other,lookup,tmp,68,65000
+1,2,other,lookup,other absolute,12,19708
+1,3,openat,resolve,library directory,269,257833
+1,3,openat,resolve,chromium,27,22125
+1,3,openat,resolve,proc,42,30958
+1,3,openat,resolve,tmp,341,302292
+1,3,openat,resolve,etc or usr/share,69,43375
+1,3,openat,resolve,other absolute,166,133167
+1,3,openat,lookup,library directory,83,63625
+1,3,openat,lookup,chromium,6,4958
+1,3,openat,lookup,proc,6,4292
+1,3,openat,lookup,etc or usr/share,3,4125
+1,3,openat,lookup,other absolute,6,4042
+1,3,newfstatat,resolve,library directory,1,458
+1,3,newfstatat,resolve,chromium,9,9083
+1,3,newfstatat,resolve,proc,4,3833
+1,3,newfstatat,resolve,tmp,599,488667
+1,3,newfstatat,resolve,etc or usr/share,20,20042
+1,3,newfstatat,resolve,other absolute,125,264208
+1,3,faccessat,resolve,chromium,33,24875
+1,3,faccessat,resolve,proc,20,13833
+1,3,faccessat,resolve,tmp,172,154833
+1,3,faccessat,resolve,etc or usr/share,72,71083
+1,3,faccessat,resolve,other absolute,25,20625
+1,3,other,resolve,chromium,2,2083
+1,3,other,resolve,tmp,5,4792
+1,3,other,resolve,etc or usr/share,1,542
+1,3,other,resolve,other absolute,11,6375
+1,3,other,lookup,library directory,12,27458
+1,3,other,lookup,chromium,6,22417
+1,3,other,lookup,tmp,68,63833
+1,3,other,lookup,other absolute,12,13875
+1,4,openat,resolve,library directory,269,189417
+1,4,openat,resolve,chromium,27,21875
+1,4,openat,resolve,proc,42,30375
+1,4,openat,resolve,tmp,341,292500
+1,4,openat,resolve,etc or usr/share,69,39250
+1,4,openat,resolve,other absolute,167,136542
+1,4,openat,lookup,library directory,83,61667
+1,4,openat,lookup,chromium,6,4917
+1,4,openat,lookup,proc,6,4583
+1,4,openat,lookup,etc or usr/share,3,3083
+1,4,openat,lookup,other absolute,6,4208
+1,4,newfstatat,resolve,library directory,1,500
+1,4,newfstatat,resolve,chromium,9,8708
+1,4,newfstatat,resolve,proc,4,3333
+1,4,newfstatat,resolve,tmp,599,520792
+1,4,newfstatat,resolve,etc or usr/share,20,15667
+1,4,newfstatat,resolve,other absolute,125,73458
+1,4,faccessat,resolve,chromium,33,24333
+1,4,faccessat,resolve,proc,20,13333
+1,4,faccessat,resolve,tmp,172,161167
+1,4,faccessat,resolve,etc or usr/share,72,63583
+1,4,faccessat,resolve,other absolute,25,21542
+1,4,other,resolve,chromium,2,2083
+1,4,other,resolve,tmp,5,4208
+1,4,other,resolve,etc or usr/share,1,542
+1,4,other,resolve,other absolute,11,6042
+1,4,other,lookup,library directory,12,11625
+1,4,other,lookup,chromium,6,8917
+1,4,other,lookup,tmp,68,63167
+1,4,other,lookup,other absolute,12,12083
+1,5,openat,resolve,library directory,269,338708
+1,5,openat,resolve,chromium,27,26208
+1,5,openat,resolve,proc,42,34333
+1,5,openat,resolve,tmp,341,307375
+1,5,openat,resolve,etc or usr/share,69,47958
+1,5,openat,resolve,other absolute,166,145000
+1,5,openat,lookup,library directory,83,75958
+1,5,openat,lookup,chromium,6,6000
+1,5,openat,lookup,proc,6,4958
+1,5,openat,lookup,etc or usr/share,3,3792
+1,5,openat,lookup,other absolute,6,4958
+1,5,newfstatat,resolve,library directory,1,500
+1,5,newfstatat,resolve,chromium,9,9083
+1,5,newfstatat,resolve,proc,4,4458
+1,5,newfstatat,resolve,tmp,599,490417
+1,5,newfstatat,resolve,etc or usr/share,20,23750
+1,5,newfstatat,resolve,other absolute,125,90625
+1,5,faccessat,resolve,chromium,33,25958
+1,5,faccessat,resolve,proc,20,14250
+1,5,faccessat,resolve,tmp,172,210583
+1,5,faccessat,resolve,etc or usr/share,72,70667
+1,5,faccessat,resolve,other absolute,25,33167
+1,5,other,resolve,chromium,2,2292
+1,5,other,resolve,tmp,5,5542
+1,5,other,resolve,etc or usr/share,1,667
+1,5,other,resolve,other absolute,11,6708
+1,5,other,lookup,library directory,12,30500
+1,5,other,lookup,chromium,6,22458
+1,5,other,lookup,tmp,68,65458
+1,5,other,lookup,other absolute,12,19917
+1,6,openat,resolve,library directory,269,200583
+1,6,openat,resolve,chromium,27,21333
+1,6,openat,resolve,proc,42,29250
+1,6,openat,resolve,tmp,341,301458
+1,6,openat,resolve,etc or usr/share,69,40500
+1,6,openat,resolve,other absolute,161,130375
+1,6,openat,lookup,library directory,83,62458
+1,6,openat,lookup,chromium,6,5000
+1,6,openat,lookup,proc,6,4375
+1,6,openat,lookup,etc or usr/share,3,3375
+1,6,openat,lookup,other absolute,6,4750
+1,6,newfstatat,resolve,library directory,1,417
+1,6,newfstatat,resolve,chromium,9,8500
+1,6,newfstatat,resolve,proc,4,3125
+1,6,newfstatat,resolve,tmp,599,495417
+1,6,newfstatat,resolve,etc or usr/share,20,15917
+1,6,newfstatat,resolve,other absolute,125,76500
+1,6,faccessat,resolve,chromium,33,25250
+1,6,faccessat,resolve,proc,20,15583
+1,6,faccessat,resolve,tmp,172,158000
+1,6,faccessat,resolve,etc or usr/share,72,62208
+1,6,faccessat,resolve,other absolute,25,21042
+1,6,other,resolve,chromium,2,2083
+1,6,other,resolve,tmp,5,3875
+1,6,other,resolve,etc or usr/share,1,542
+1,6,other,resolve,other absolute,11,6125
+1,6,other,lookup,library directory,12,12333
+1,6,other,lookup,chromium,6,9500
+1,6,other,lookup,tmp,68,65292
+1,6,other,lookup,other absolute,12,12667
+1,7,openat,resolve,library directory,269,184542
+1,7,openat,resolve,chromium,27,23250
+1,7,openat,resolve,proc,42,29250
+1,7,openat,resolve,tmp,341,311875
+1,7,openat,resolve,etc or usr/share,69,48042
+1,7,openat,resolve,other absolute,168,135708
+1,7,openat,lookup,library directory,83,62250
+1,7,openat,lookup,chromium,6,4792
+1,7,openat,lookup,proc,6,4125
+1,7,openat,lookup,etc or usr/share,3,3333
+1,7,openat,lookup,other absolute,6,4333
+1,7,newfstatat,resolve,library directory,1,458
+1,7,newfstatat,resolve,chromium,9,8208
+1,7,newfstatat,resolve,proc,4,3250
+1,7,newfstatat,resolve,tmp,599,1288708
+1,7,newfstatat,resolve,etc or usr/share,20,16375
+1,7,newfstatat,resolve,other absolute,125,95500
+1,7,faccessat,resolve,chromium,33,24542
+1,7,faccessat,resolve,proc,20,13083
+1,7,faccessat,resolve,tmp,172,154292
+1,7,faccessat,resolve,etc or usr/share,72,89042
+1,7,faccessat,resolve,other absolute,25,20917
+1,7,other,resolve,chromium,2,2042
+1,7,other,resolve,tmp,5,4000
+1,7,other,resolve,etc or usr/share,1,583
+1,7,other,resolve,other absolute,11,6417
+1,7,other,lookup,library directory,12,11625
+1,7,other,lookup,chromium,6,10458
+1,7,other,lookup,tmp,68,63708
+1,7,other,lookup,other absolute,12,12958
+1,8,openat,resolve,library directory,269,238625
+1,8,openat,resolve,chromium,27,22500
+1,8,openat,resolve,proc,41,28542
+1,8,openat,resolve,tmp,341,282792
+1,8,openat,resolve,etc or usr/share,69,41208
+1,8,openat,resolve,other absolute,161,133542
+1,8,openat,lookup,library directory,83,62292
+1,8,openat,lookup,chromium,6,4833
+1,8,openat,lookup,proc,6,4500
+1,8,openat,lookup,etc or usr/share,3,3417
+1,8,openat,lookup,other absolute,6,4458
+1,8,newfstatat,resolve,library directory,1,417
+1,8,newfstatat,resolve,chromium,9,8583
+1,8,newfstatat,resolve,proc,4,3208
+1,8,newfstatat,resolve,tmp,599,819250
+1,8,newfstatat,resolve,etc or usr/share,20,15833
+1,8,newfstatat,resolve,other absolute,125,85750
+1,8,faccessat,resolve,chromium,33,24042
+1,8,faccessat,resolve,proc,20,13833
+1,8,faccessat,resolve,tmp,172,180417
+1,8,faccessat,resolve,etc or usr/share,72,64125
+1,8,faccessat,resolve,other absolute,25,20958
+1,8,other,resolve,chromium,2,2083
+1,8,other,resolve,tmp,5,4208
+1,8,other,resolve,etc or usr/share,1,542
+1,8,other,resolve,other absolute,11,6208
+1,8,other,lookup,library directory,12,12083
+1,8,other,lookup,chromium,6,9667
+1,8,other,lookup,tmp,68,61833
+1,8,other,lookup,other absolute,12,12042
+1,9,openat,resolve,library directory,269,352542
+1,9,openat,resolve,chromium,27,24625
+1,9,openat,resolve,proc,42,32708
+1,9,openat,resolve,tmp,341,317458
+1,9,openat,resolve,etc or usr/share,69,47750
+1,9,openat,resolve,other absolute,167,144292
+1,9,openat,lookup,library directory,83,103875
+1,9,openat,lookup,chromium,6,6500
+1,9,openat,lookup,proc,6,5167
+1,9,openat,lookup,etc or usr/share,3,3917
+1,9,openat,lookup,other absolute,6,4750
+1,9,newfstatat,resolve,library directory,1,500
+1,9,newfstatat,resolve,chromium,9,8875
+1,9,newfstatat,resolve,proc,4,5583
+1,9,newfstatat,resolve,tmp,599,488417
+1,9,newfstatat,resolve,etc or usr/share,20,23042
+1,9,newfstatat,resolve,other absolute,125,90125
+1,9,faccessat,resolve,chromium,33,25625
+1,9,faccessat,resolve,proc,20,13667
+1,9,faccessat,resolve,tmp,172,158792
+1,9,faccessat,resolve,etc or usr/share,72,67000
+1,9,faccessat,resolve,other absolute,25,23458
+1,9,other,resolve,chromium,2,2500
+1,9,other,resolve,tmp,5,4833
+1,9,other,resolve,etc or usr/share,1,625
+1,9,other,resolve,other absolute,11,6667
+1,9,other,lookup,library directory,12,26083
+1,9,other,lookup,chromium,6,22917
+1,9,other,lookup,tmp,68,64917
+1,9,other,lookup,other absolute,12,18833
+1,10,openat,resolve,library directory,269,192125
+1,10,openat,resolve,chromium,27,21750
+1,10,openat,resolve,proc,42,35375
+1,10,openat,resolve,tmp,341,292333
+1,10,openat,resolve,etc or usr/share,69,41125
+1,10,openat,resolve,other absolute,168,148167
+1,10,openat,lookup,library directory,83,60458
+1,10,openat,lookup,chromium,6,5125
+1,10,openat,lookup,proc,6,4333
+1,10,openat,lookup,etc or usr/share,3,3417
+1,10,openat,lookup,other absolute,6,4042
+1,10,newfstatat,resolve,library directory,1,500
+1,10,newfstatat,resolve,chromium,9,8625
+1,10,newfstatat,resolve,proc,4,3292
+1,10,newfstatat,resolve,tmp,599,506792
+1,10,newfstatat,resolve,etc or usr/share,20,16375
+1,10,newfstatat,resolve,other absolute,125,74583
+1,10,faccessat,resolve,chromium,33,24833
+1,10,faccessat,resolve,proc,20,15292
+1,10,faccessat,resolve,tmp,172,159083
+1,10,faccessat,resolve,etc or usr/share,72,64708
+1,10,faccessat,resolve,other absolute,25,21125
+1,10,other,resolve,chromium,2,1917
+1,10,other,resolve,tmp,5,4542
+1,10,other,resolve,etc or usr/share,1,583
+1,10,other,resolve,other absolute,11,6375
+1,10,other,lookup,library directory,12,11667
+1,10,other,lookup,chromium,6,10375
+1,10,other,lookup,tmp,68,63875
+1,10,other,lookup,other absolute,12,12958
+1,11,openat,resolve,library directory,269,194125
+1,11,openat,resolve,chromium,27,22833
+1,11,openat,resolve,proc,40,30667
+1,11,openat,resolve,tmp,341,310167
+1,11,openat,resolve,etc or usr/share,69,41833
+1,11,openat,resolve,other absolute,163,131458
+1,11,openat,lookup,library directory,83,61500
+1,11,openat,lookup,chromium,6,5333
+1,11,openat,lookup,proc,6,4917
+1,11,openat,lookup,etc or usr/share,3,3583
+1,11,openat,lookup,other absolute,6,5000
+1,11,newfstatat,resolve,library directory,1,458
+1,11,newfstatat,resolve,chromium,9,8250
+1,11,newfstatat,resolve,proc,4,3375
+1,11,newfstatat,resolve,tmp,599,498083
+1,11,newfstatat,resolve,etc or usr/share,20,17917
+1,11,newfstatat,resolve,other absolute,125,76000
+1,11,faccessat,resolve,chromium,33,25000
+1,11,faccessat,resolve,proc,20,15042
+1,11,faccessat,resolve,tmp,172,161208
+1,11,faccessat,resolve,etc or usr/share,72,63292
+1,11,faccessat,resolve,other absolute,25,22000
+1,11,other,resolve,chromium,2,2042
+1,11,other,resolve,tmp,5,4292
+1,11,other,resolve,etc or usr/share,1,625
+1,11,other,resolve,other absolute,11,39000
+1,11,other,lookup,library directory,12,13167
+1,11,other,lookup,chromium,6,10667
+1,11,other,lookup,tmp,68,62917
+1,11,other,lookup,other absolute,12,12875
+1,12,openat,resolve,library directory,269,246333
+1,12,openat,resolve,chromium,27,23250
+1,12,openat,resolve,proc,42,64583
+1,12,openat,resolve,tmp,341,292833
+1,12,openat,resolve,etc or usr/share,69,41917
+1,12,openat,resolve,other absolute,168,137167
+1,12,openat,lookup,library directory,83,62750
+1,12,openat,lookup,chromium,6,5000
+1,12,openat,lookup,proc,6,4458
+1,12,openat,lookup,etc or usr/share,3,3500
+1,12,openat,lookup,other absolute,6,4125
+1,12,newfstatat,resolve,library directory,1,500
+1,12,newfstatat,resolve,chromium,9,8792
+1,12,newfstatat,resolve,proc,4,2958
+1,12,newfstatat,resolve,tmp,599,494000
+1,12,newfstatat,resolve,etc or usr/share,20,17542
+1,12,newfstatat,resolve,other absolute,125,76333
+1,12,faccessat,resolve,chromium,33,25917
+1,12,faccessat,resolve,proc,20,13542
+1,12,faccessat,resolve,tmp,172,157083
+1,12,faccessat,resolve,etc or usr/share,72,62625
+1,12,faccessat,resolve,other absolute,25,21500
+1,12,other,resolve,chromium,2,1958
+1,12,other,resolve,tmp,5,4625
+1,12,other,resolve,etc or usr/share,1,625
+1,12,other,resolve,other absolute,11,6208
+1,12,other,lookup,library directory,12,11667
+1,12,other,lookup,chromium,6,10000
+1,12,other,lookup,tmp,68,181625
+1,12,other,lookup,other absolute,12,12542
+1,13,openat,resolve,library directory,269,188417
+1,13,openat,resolve,chromium,27,22542
+1,13,openat,resolve,proc,40,42000
+1,13,openat,resolve,tmp,341,317875
+1,13,openat,resolve,etc or usr/share,69,75417
+1,13,openat,resolve,other absolute,161,126917
+1,13,openat,lookup,library directory,83,62500
+1,13,openat,lookup,chromium,6,5292
+1,13,openat,lookup,proc,6,4417
+1,13,openat,lookup,etc or usr/share,3,3583
+1,13,openat,lookup,other absolute,6,4542
+1,13,newfstatat,resolve,library directory,1,500
+1,13,newfstatat,resolve,chromium,9,8292
+1,13,newfstatat,resolve,proc,4,3000
+1,13,newfstatat,resolve,tmp,599,485917
+1,13,newfstatat,resolve,etc or usr/share,20,16583
+1,13,newfstatat,resolve,other absolute,125,146625
+1,13,faccessat,resolve,chromium,33,24500
+1,13,faccessat,resolve,proc,20,13625
+1,13,faccessat,resolve,tmp,172,155875
+1,13,faccessat,resolve,etc or usr/share,72,62875
+1,13,faccessat,resolve,other absolute,25,21083
+1,13,other,resolve,chromium,2,1792
+1,13,other,resolve,tmp,5,4500
+1,13,other,resolve,etc or usr/share,1,625
+1,13,other,resolve,other absolute,11,5917
+1,13,other,lookup,library directory,12,12000
+1,13,other,lookup,chromium,6,10708
+1,13,other,lookup,tmp,68,63167
+1,13,other,lookup,other absolute,12,12750
+1,14,openat,resolve,library directory,269,204042
+1,14,openat,resolve,chromium,27,22500
+1,14,openat,resolve,proc,40,26500
+1,14,openat,resolve,tmp,341,286250
+1,14,openat,resolve,etc or usr/share,69,40750
+1,14,openat,resolve,other absolute,162,135667
+1,14,openat,lookup,library directory,83,88167
+1,14,openat,lookup,chromium,6,5125
+1,14,openat,lookup,proc,6,4208
+1,14,openat,lookup,etc or usr/share,3,3375
+1,14,openat,lookup,other absolute,6,4208
+1,14,newfstatat,resolve,library directory,1,458
+1,14,newfstatat,resolve,chromium,9,8958
+1,14,newfstatat,resolve,proc,4,3125
+1,14,newfstatat,resolve,tmp,599,633958
+1,14,newfstatat,resolve,etc or usr/share,20,15417
+1,14,newfstatat,resolve,other absolute,125,77042
+1,14,faccessat,resolve,chromium,33,26042
+1,14,faccessat,resolve,proc,20,13875
+1,14,faccessat,resolve,tmp,172,161292
+1,14,faccessat,resolve,etc or usr/share,72,65500
+1,14,faccessat,resolve,other absolute,25,20875
+1,14,other,resolve,chromium,2,2042
+1,14,other,resolve,tmp,5,4292
+1,14,other,resolve,etc or usr/share,1,542
+1,14,other,resolve,other absolute,11,6000
+1,14,other,lookup,library directory,12,12708
+1,14,other,lookup,chromium,6,10375
+1,14,other,lookup,tmp,68,71375
+1,14,other,lookup,other absolute,12,12167
+1,15,openat,resolve,library directory,269,194958
+1,15,openat,resolve,chromium,27,21917
+1,15,openat,resolve,proc,40,29625
+1,15,openat,resolve,tmp,341,287125
+1,15,openat,resolve,etc or usr/share,69,40125
+1,15,openat,resolve,other absolute,162,168500
+1,15,openat,lookup,library directory,83,62292
+1,15,openat,lookup,chromium,6,4792
+1,15,openat,lookup,proc,6,4250
+1,15,openat,lookup,etc or usr/share,3,3833
+1,15,openat,lookup,other absolute,6,4042
+1,15,newfstatat,resolve,library directory,1,583
+1,15,newfstatat,resolve,chromium,9,8792
+1,15,newfstatat,resolve,proc,4,3250
+1,15,newfstatat,resolve,tmp,599,508208
+1,15,newfstatat,resolve,etc or usr/share,20,17875
+1,15,newfstatat,resolve,other absolute,125,75875
+1,15,faccessat,resolve,chromium,33,25125
+1,15,faccessat,resolve,proc,20,13583
+1,15,faccessat,resolve,tmp,172,160250
+1,15,faccessat,resolve,etc or usr/share,72,64167
+1,15,faccessat,resolve,other absolute,25,21375
+1,15,other,resolve,chromium,2,1833
+1,15,other,resolve,tmp,5,4083
+1,15,other,resolve,etc or usr/share,1,625
+1,15,other,resolve,other absolute,11,6042
+1,15,other,lookup,library directory,12,11583
+1,15,other,lookup,chromium,6,11292
+1,15,other,lookup,tmp,68,62750
+1,15,other,lookup,other absolute,12,12042
+1,16,openat,resolve,library directory,269,191583
+1,16,openat,resolve,chromium,27,21875
+1,16,openat,resolve,proc,40,29333
+1,16,openat,resolve,tmp,341,300083
+1,16,openat,resolve,etc or usr/share,69,71417
+1,16,openat,resolve,other absolute,161,130417
+1,16,openat,lookup,library directory,83,61292
+1,16,openat,lookup,chromium,6,4917
+1,16,openat,lookup,proc,6,4208
+1,16,openat,lookup,etc or usr/share,3,3500
+1,16,openat,lookup,other absolute,6,4208
+1,16,newfstatat,resolve,library directory,1,500
+1,16,newfstatat,resolve,chromium,9,8458
+1,16,newfstatat,resolve,proc,4,3083
+1,16,newfstatat,resolve,tmp,599,477458
+1,16,newfstatat,resolve,etc or usr/share,20,16583
+1,16,newfstatat,resolve,other absolute,125,73625
+1,16,faccessat,resolve,chromium,33,25000
+1,16,faccessat,resolve,proc,20,13208
+1,16,faccessat,resolve,tmp,172,152292
+1,16,faccessat,resolve,etc or usr/share,72,62875
+1,16,faccessat,resolve,other absolute,25,21417
+1,16,other,resolve,chromium,2,2125
+1,16,other,resolve,tmp,5,4292
+1,16,other,resolve,etc or usr/share,1,583
+1,16,other,resolve,other absolute,11,6208
+1,16,other,lookup,library directory,12,11792
+1,16,other,lookup,chromium,6,10958
+1,16,other,lookup,tmp,68,106125
+1,16,other,lookup,other absolute,12,12250

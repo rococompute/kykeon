@@ -1,0 +1,6 @@
+{"agent": "prime", "variant": "old", "string_table_bytes": 2174214, "strings_tables": 223, "distinct_elf_paths": 222, "resolved_libraries": 12}
+{"agent": "prime", "variant": "new", "string_table_bytes": 18073, "strings_tables": 223, "distinct_elf_paths": 222, "resolved_libraries": 12}
+{"agent": "pi", "variant": "old", "string_table_bytes": 89569, "strings_tables": 11, "distinct_elf_paths": 10, "resolved_libraries": 9}
+{"agent": "pi", "variant": "new", "string_table_bytes": 1070, "strings_tables": 11, "distinct_elf_paths": 10, "resolved_libraries": 9}
+{"agent": "opencode", "variant": "old", "string_table_bytes": 69430, "strings_tables": 7, "distinct_elf_paths": 6, "resolved_libraries": 6}
+{"agent": "opencode", "variant": "new", "string_table_bytes": 752, "strings_tables": 7, "distinct_elf_paths": 6, "resolved_libraries": 6}

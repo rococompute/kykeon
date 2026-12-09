@@ -1,0 +1,38 @@
+--- a/lx/browser_views.ml
++++ b/lx/browser_views.ml
+@@ -845,7 +845,16 @@
+     (proc -> view list option) -> proc -> Uint63.t -> Uint63.t option
+     Soma_effect.t **)
+ 
+-let resolve_page lookup p addr =
++let file_ranges = Bytes.make 32768 (Char.chr 0)
++let all_ranges = ref false
++let record_range first last =
++  if first < 0 || last <= first then all_ranges := true else
++  let lo = first lsr 16 and hi = (last - 1) lsr 16 in
++  if hi - lo >= Bytes.length file_ranges then all_ranges := true else
++  for chunk = lo to hi do Bytes.set file_ranges (chunk land 32767) (Char.chr 1) done
++let possible addr = !all_ranges || Bytes.get file_ranges ((addr lsr 16) land 32767) <> Char.chr 0
++
++let original_resolve_page lookup p addr =
+   fun () -> let base = (Obj.magic high_base) (Obj.magic ()) in
+     ((if lt addr (Obj.magic base)
+       then Soma_effect.return None
+@@ -873,6 +882,9 @@
+ 
+ (** val install_lookup :
+     (proc -> view list option) -> unit Soma_effect.entry **)
++
++let resolve_page lookup p addr =
++  if possible addr then original_resolve_page lookup p addr else Soma_effect.return None
+ 
+ let install_lookup lookup =
+   let provider = ((Soma_effect.new_callback2 (fun _ ->
+@@ -935,6 +947,7 @@
+ let file_view current_vm read_views publish ensure p physical length write =
+   let first = ((Obj.magic reserve_program ensure p length) ()) in
+     let last = ((Obj.magic require_end first length) ()) in
++    record_range (Obj.magic first) (Obj.magic last);
+     ((Soma_effect.invoke ((fun _ -> Obj.magic current_vm p), (fun vm ->
+       Soma_effect.invoke ((fun _ -> Obj.magic read_views vm), (fun old ->
+       Soma_effect.invoke ((fun _ ->

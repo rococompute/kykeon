@@ -1,0 +1,55 @@
+--- a/soma/browser_guest_access.soma
++++ b/soma/browser_guest_access.soma
+@@ -10,6 +10,8 @@
+ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+   (at level 100,p at next level,right associativity).
+ Definition checked address size := Native.Export (
++  valid <- Native.Call_callback valid_virtual (address,size) ;;
++  if valid then Native.Return address else
+   _ <- Native.Call_callback check_virtual (address,size) ;; Native.Return address).
+ Definition one := 1. Definition four := 4. Definition eight := 8.
+ Definition in_page address := PrimInt63.land address 4095.
+--- a/soma/browser_guest_access_native.definition
++++ b/soma/browser_guest_access_native.definition
+@@ -2,3 +2,4 @@
+ From Corelib Require Import PrimInt63.
+ Local Abbreviation word := PrimInt63.int.
+ OCaml Native Primitive check_virtual : word -> word -> unit := "browser_check_virtual".
++OCaml Native Primitive valid_virtual : word -> word -> bool := "browser_valid_virtual" Noalloc.
+--- a/runtime/private-frames.patch
++++ b/runtime/private-frames.patch
+@@ -45,7 +45,7 @@
+ +        caml_raise_constant(*caml_named_value("lx_fault"));
+  }
+  
+-@@ -515,6 +533,18 @@
++@@ -515,6 +533,28 @@
+  {
+      uintptr_t a = (uintptr_t)Long_val(addr);
+ -    if (len < 0 || a < lx_lo || (lx_hi && (a > lx_hi || (uintptr_t)len > lx_hi - a)))
+@@ -55,12 +55,22 @@
+ +}
+ +/* Check the original virtual span before software address translation.
+ + * Internal frame copies use the raw physical primitives below. */
+-+value browser_check_virtual(value address, value length)
+++static inline int browser_virtual_is_valid(value address, value length)
+ +{
+ +    uintptr_t a = Long_val(address);
+ +    long n = Long_val(length);
+-+    if (n < 0 || (n && a < frame_end &&
+-+        (a >= frame_begin || (uintptr_t)n > frame_begin - a)))
+++    return !(n < 0 || (n && a < frame_end &&
+++        (a >= frame_begin || (uintptr_t)n > frame_begin - a)));
+++}
+++
+++value browser_valid_virtual(value address, value length)
+++{
+++    return Val_bool(browser_virtual_is_valid(address, length));
+++}
+++
+++value browser_check_virtual(value address, value length)
+++{
+++    if (!browser_virtual_is_valid(address, length))
+ +        caml_raise_constant(*caml_named_value("lx_fault"));
+ +    return Val_unit;
+  }

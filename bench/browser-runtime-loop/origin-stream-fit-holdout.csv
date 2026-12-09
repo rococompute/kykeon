@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,295.038,294.691,3.117,691.799
+0,stream-fit,293.144,292.771,3.102,692.049
+1,stream-fit,293.662,293.267,3.109,686.111
+1,control,293.79,293.494,3.119,691.486
+2,stream-fit,293.09,292.771,3.107,691.564
+2,control,292.943,292.675,3.109,701.158
+3,control,293.283,293.033,3.106,706.799
+3,stream-fit,293.013,292.74,3.108,691.533

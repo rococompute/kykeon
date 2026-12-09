@@ -1,0 +1,45 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -392,8 +392,22 @@
+                          ::"r"(t) : "memory");
+ }
+ 
++/* The single vCPU only adds intermediate tables during a root's lifetime.
++ * Keep the last two level-three tables; individual leaf entries remain mutable. */
++struct recent_leaf {
++    uint64_t *root;
++    uint64_t region;
++    uint64_t *table;
++};
++static struct recent_leaf recent_leaves[2];
++static unsigned next_leaf;
++
+ static void pgt_free_level(uint64_t *t, int level)
+ {
++    if (level == 0) {
++        for (unsigned i = 0; i < 2; i++)
++            if (recent_leaves[i].root == t) recent_leaves[i].root = NULL;
++    }
+     if (level < 3)
+         for (int i = 0; i < 512; i++)
+             if ((t[i] & 3) == PG_TABLE)
+@@ -491,6 +505,10 @@
+ /* The PTE slot for [va] (VA_BITS = 40: levels 0-3), allocating tables. */
+ static uint64_t *pgt_walk(uint64_t *pgd, uint64_t va, int alloc)
+ {
++    uint64_t region = va >> 21;
++    for (unsigned i = 0; i < 2; i++)
++        if (pgd && pgd == recent_leaves[i].root && region == recent_leaves[i].region)
++            return &recent_leaves[i].table[(va >> 12) & 511];
+     uint64_t *t = pgd;
+     for (int level = 0; level < 3; level++) {
+         int idx = (va >> (39 - 9 * level)) & 511;
+@@ -512,6 +530,8 @@
+         }
+         t = (uint64_t *)(t[idx] & PG_ADDR_MASK);
+     }
++    recent_leaves[next_leaf] = (struct recent_leaf){pgd, region, t};
++    next_leaf ^= 1;
+     return &t[(va >> 12) & 511];
+ }
+ 

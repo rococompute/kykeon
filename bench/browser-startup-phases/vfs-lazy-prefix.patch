@@ -1,0 +1,69 @@
+--- a/soma/vfs_path.soma
++++ b/soma/vfs_path.soma
+@@ -56,20 +56,24 @@
+ Arguments Set_mtime {N H C R} _ _ _. Arguments Split {N H C R} _ _. Arguments Normalize {N H C R} _ _ _.
+ Arguments Resolve {N H C R} _ _ _ _ _. Arguments Mkdir {N H C R} _ _. Arguments Catch {N H C R} _ _.
+ Definition canonical path:=if String.eqb path ""then "/"else path.
+-Fixpoint walk {N H C R:Type}follow depth(dir:N)dpath(parts:list string)(k:N*string->action N H C R):action N H C R:=
+- match parts with []=>k(dir,dpath)|p::rest=>
++Definition walk_prefix (base:string) (visited:list string) :=
++  match visited with [] => base | _ => String.concat "/" (base :: reverse visited) end.
++Fixpoint walk_from {N H C R:Type}follow depth(dir:N)(base:string)(visited parts:list string)(k:N*string->action N H C R):action N H C R:=
++ match parts with []=>k(dir,walk_prefix base visited)|p::rest=>
+  if negb follow && match rest with []=>true|_=>false end then
+  Kind dir(fun kind=>match kind with Directory table=>Find table p(fun found=>match found with
+-  Some node=>k(node,dpath++"/"++p)|None=>Error 2%uint63 end)|_=>Error 20%uint63 end)
++  Some node=>k(node,walk_prefix base (p::visited))|None=>Error 2%uint63 end)|_=>Error 20%uint63 end)
+  else Kind dir(fun kind=>match kind with Directory table=>Find table p(fun found=>match found with
+  |None=>Error 2%uint63|Some node=>Kind node(fun kind=>match kind with
+- |Link target=>let base:=if String.eqb dpath ""then "/"else dpath in
++ |Link target=>let dpath:=walk_prefix base visited in let base:=if String.eqb dpath ""then "/"else dpath in
+   Normalize base target(fun target=>let suffix:=String.concat "/"rest in
+   let full:=match rest with []=>target|_=>target++"/"++suffix end in
+   if match rest with []=>true|_=>false end && negb follow then Error 22%uint63
+   else Resolve follow(PrimInt63.add depth 1%uint63)"/"full k)
+- |_=>walk follow depth node(dpath++"/"++p)rest k end)end)|_=>Error 20%uint63 end)
++ |_=>walk_from follow depth node base (p::visited) rest k end)end)|_=>Error 20%uint63 end)
+  end.
++Definition walk {N H C R:Type} follow depth (dir:N) dpath parts (k:N*string->action N H C R) :=
++  walk_from follow depth dir dpath [] parts k.
+ Definition resolve_start {N H C R:Type}(root:N)follow depth cwd path(k:N*string->action N H C R):action N H C R:=
+  if PrimInt63.ltsb 40%uint63 depth then Error 40%uint63
+  else Normalize cwd path(fun normalized=>Split normalized(fun parts=>
+@@ -204,6 +208,6 @@
+   default_depth, @interpret, @resolve, @lookup, @parent, @entries, @add_entry, @mkdir_p, @install, @directory_view, @link_view, @other_view, build_operations).
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "normalize_matches_filtered_parts; add_reads_directory_before_replace; depth_forty_is_still_allowed; dot_components_are_dropped; empty_canonical_path_is_root; empty_components_are_dropped; empty_install_fails_before_mkdir; empty_mkdir_returns_current_node; empty_parts_normalize_to_root; empty_walk_returns_current_node; entries_reject_non_directories; exceeded_depth_precedes_normalization; filtering_preserves_component_values; install_splits_before_creating_parent; lookup_catches_only_at_resolve_boundary; mkdir_does_not_normalize_dotdot; native_catch_boundary_keeps_body_and_handler; native_replace_advances_after_provider; native_split_passes_slash_and_original_text; nonempty_canonical_path_is_unchanged; parent_step_removes_previous_component; parent_steps_clamp_at_root; reverse_acc_preserves_list_order; reverse_matches_original; split_matches_original_filter; unfollowed_final_component_is_not_inspected"
++Verification Properties "walk_prefix_extends_path; normalize_matches_filtered_parts; add_reads_directory_before_replace; depth_forty_is_still_allowed; dot_components_are_dropped; empty_canonical_path_is_root; empty_components_are_dropped; empty_install_fails_before_mkdir; empty_mkdir_returns_current_node; empty_parts_normalize_to_root; empty_walk_returns_current_node; entries_reject_non_directories; exceeded_depth_precedes_normalization; filtering_preserves_component_values; install_splits_before_creating_parent; lookup_catches_only_at_resolve_boundary; mkdir_does_not_normalize_dotdot; native_catch_boundary_keeps_body_and_handler; native_replace_advances_after_provider; native_split_passes_slash_and_original_text; nonempty_canonical_path_is_unchanged; parent_step_removes_previous_component; parent_steps_clamp_at_root; reverse_acc_preserves_list_order; reverse_matches_original; split_matches_original_filter; unfollowed_final_component_is_not_inspected"
+   Invariants "component_normalization_is_idempotent; component_normalization_never_grows; normalization_preserves_clean_components; normalized_components_are_clean"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/vfs_path.exp
++++ b/soma/vfs_path.exp
+@@ -203,3 +203,26 @@
+     (normalized_components (split_on lexical slash
+       (absolute (strings_for_path lexical) cwd path))).
+ Proof. intros. rewrite normalize_matches_filtered_parts. reflexivity. Qed.
++
++Lemma walk_string_append_assoc : forall a b c : string,
++  (a ++ b) ++ c = a ++ (b ++ c).
++Proof. induction a; intros; simpl; congruence. Qed.
++
++Lemma walk_concat_snoc : forall parts base p,
++  String.concat "/" (base :: List.app parts [p]) =
++  String.concat "/" (base :: parts) ++ "/" ++ p.
++Proof.
++  induction parts as [|x tail IH]; intros base p.
++  - reflexivity.
++  - change (base ++ "/" ++ String.concat "/" (x :: List.app tail [p]) =
++       (base ++ "/" ++ String.concat "/" (x::tail)) ++ "/" ++ p).
++    rewrite IH. repeat rewrite walk_string_append_assoc. reflexivity.
++Qed.
++
++Theorem walk_prefix_extends_path : forall base visited p,
++  walk_prefix base (p::visited) = walk_prefix base visited ++ "/" ++ p.
++Proof.
++ intros base [|v rest] p.
++ - reflexivity.
++ - unfold walk_prefix. rewrite !reverse_matches_original. apply walk_concat_snoc.
++Qed.

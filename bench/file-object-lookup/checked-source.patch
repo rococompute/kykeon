@@ -1,0 +1,67 @@
+--- a/kykeon/soma/kernel_objects_native.definition
++++ b/kykeon/soma/kernel_objects_native.definition
+@@ -12,7 +12,7 @@
+   pipe := { pbuf : Native.text_buffer; mutable readers : word;
+             mutable writers : word; mutable pgen : word };
+   obj := { mutable k : okind; mutable fl : word; mutable pos : word;
+-           mutable refs : word; mutable opath : string };
++           mutable refs : word; mutable opath : string; object_hash : word };
+   okind := ["Reg" Of [file_node];
+             "Dirh" Of [file_node; Handles.reference (option (Native.vector (string * file_node)))];
+             "Tty" Of [terminal]; "PipeR" Of [pipe]; "PipeW" Of [pipe];
+--- a/kykeon/soma/kernel_public_object_primitives.definition
++++ b/kykeon/soma/kernel_public_object_primitives.definition
+@@ -5,8 +5,11 @@
+ Local Notation word := PrimInt63.int.
+ 
+ OCaml Native External Value open_read_write : word := "Kernel_objects.open_read_write".
+-OCaml Native Record Factory make_record : okind -> word -> word -> word -> string -> obj :=
+-  "k" "fl" "pos" "refs" "opath".
++OCaml Native External Type serial (A : Type) := "Atomic.t".
++OCaml Native External Value new_serial : word -> serial word := "Atomic.make".
++OCaml Native External Value take_serial : serial word -> word -> word := "Atomic.fetch_and_add".
++OCaml Native Record Factory make_record : okind -> word -> word -> word -> string -> word -> obj :=
++  "k" "fl" "pos" "refs" "opath" "object_hash".
+ OCaml Native Callable object_factory Optional fl path :=
+   forall (fl : option word) (path : option string), okind -> obj.
+ OCaml Native Wrap AtFullApplication label_object :
+--- a/kykeon/soma/kernel_public_object.soma
++++ b/kykeon/soma/kernel_public_object.soma
+@@ -60,8 +60,11 @@
+ Definition mkobj := Native.Export (
+   default <- Native.Call_callback open_read_write tt ;;
+   make <- Native.Call_callback make_record tt ;;
++  create <- Native.Call_callback new_serial tt ;;
++  counter <- Native.Invoke (fun _ => create 0%uint63) Native.Return ;;
++  next <- Native.Call_callback take_serial tt ;;
+   Native.Call_callback label_object (fun flags path kind =>
+-    make kind (flag_default default flags) 0 1 (path_default path))).
++    make kind (flag_default default flags) 0 1 (path_default path) (next counter 1%uint63))).
+ 
+ Definition main := (
+   eperm, enoent, esrch, eintr, eio, ebadf, echild, eagain,
+--- a/unikernel-browser/soma/browser_key_native.definition
++++ b/unikernel-browser/soma/browser_key_native.definition
+@@ -8,3 +8,5 @@
+ OCaml Native External Value physical : forall (A : Type), A -> A -> bool := "Stdlib.(==)".
+ OCaml Native Get process_id : state -> word := "proc_pid".
+ OCaml Native Get thread_id : thread -> word := "tid".
++
++OCaml Native Get file_hash : obj -> word := "object_hash".
+--- a/unikernel-browser/soma/browser_object_key.soma
++++ b/unikernel-browser/soma/browser_object_key.soma
+@@ -3,7 +3,7 @@
+ Import browser_frames_native browser_key_native.
+ Definition t := obj.
+ Definition equal := Native.Export (Native.Call_callback (physical t) tt).
+-Definition hash (key : t) := 0%uint63.
++Definition hash (key : t) := Native.Export (Native.Call_callback file_hash key).
+ Definition main := (equal,hash).
+ OCaml Native Static Assembly main As "Checked" With [Type "t" := t; Value "equal" := equal; Value "hash" := hash].
+ Verification Properties "" Invariants "hash_uses_object_key"
+--- a/unikernel-browser/soma/browser_object_key.exp
++++ b/unikernel-browser/soma/browser_object_key.exp
+@@ -1,2 +1,2 @@
+-Theorem hash_uses_object_key : forall key, hash key = 0%uint63.
++Theorem hash_uses_object_key : forall key, hash key = Native.Export (Native.Call_callback file_hash key).
+ Proof. reflexivity. Qed.

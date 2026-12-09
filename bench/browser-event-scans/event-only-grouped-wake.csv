@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,297.94,297.77,3.145,767.27
+0,event-only-grouped-wake,312.7,313.2,3.206,787.28
+0,apple,210.48,205.95,1.772,781.67
+1,control,298.25,298.07,3.145,775.72
+1,event-only-grouped-wake,304.09,304.53,3.199,763.75
+1,apple,218.35,215.13,1.778,781.78

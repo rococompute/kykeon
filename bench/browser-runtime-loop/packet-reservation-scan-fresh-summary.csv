@@ -1,0 +1,7 @@
+task,platform,guest_ms,peak_mib
+headless,control,349.5,532.42
+headless,two-module reservation scan,345.35,531.35
+headless,apple,293.08,961.6
+headful,control,323.38,545.7
+headful,two-module reservation scan,335.31,547.54
+headful,apple,330.15,989.65

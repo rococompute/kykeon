@@ -1,0 +1,44 @@
+{
+  "upstream": {
+    "size": 30432168,
+    "sha256": "2101c66ee20fdca505fa2c400af29f9d634e7ea656448c2c684c076261c129c6",
+    "entry": 4625864,
+    "program_headers_sha256": "5acc34b773a76c76bbd500f6be1a62abf3200a7f0951536f6bd135c7d9b3eb09",
+    "load_ranges": [
+      {
+        "start": 64,
+        "end": 21326392,
+        "sha256": "7b90fae46e04eccc6c79965bdc18bff2a6c731cdee17bb1d2751d2cf4a99b633"
+      },
+      {
+        "start": 21339648,
+        "end": 22042032,
+        "sha256": "f02b368069e6e55f539f261dc0aa0b9ea107c8b497c0d2e9bbe06ad7bf080f3b"
+      }
+    ]
+  },
+  "stripped": {
+    "size": 22043352,
+    "sha256": "ce2c183c9b4f5b45307857a7efaa0bd71aba9f4105ac19b25f002dbc3d2db1f8",
+    "entry": 4625864,
+    "program_headers_sha256": "5acc34b773a76c76bbd500f6be1a62abf3200a7f0951536f6bd135c7d9b3eb09",
+    "load_ranges": [
+      {
+        "start": 64,
+        "end": 21326392,
+        "sha256": "7b90fae46e04eccc6c79965bdc18bff2a6c731cdee17bb1d2751d2cf4a99b633"
+      },
+      {
+        "start": 21339648,
+        "end": 22042032,
+        "sha256": "f02b368069e6e55f539f261dc0aa0b9ea107c8b497c0d2e9bbe06ad7bf080f3b"
+      }
+    ]
+  },
+  "elf_header_changed_offsets": [
+    40,
+    42,
+    60,
+    62
+  ]
+}

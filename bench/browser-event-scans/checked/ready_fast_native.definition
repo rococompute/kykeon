@@ -1,0 +1,14 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native.
+Local Notation word := PrimInt63.int.
+OCaml Native Get AsFunction object_kind : obj -> okind := "k".
+OCaml Native Get AsFunction pipe_buffer : pipe -> Native.text_buffer := "pbuf".
+OCaml Native Get AsFunction pipe_writers : pipe -> word := "writers".
+OCaml Native External Value length : Native.text_buffer -> word := "Buffer.length".
+OCaml Native Variant Dispatch dispatch : forall R : Type,
+ (unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(pipe->pipe->R)->
+ (word->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->(unit->R)->okind->R :=
+ ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty" DiscardPayload; "PipeR" DiscardPayload; "PipeW" DiscardPayload;
+ "Sockpair" ReadFields ["rx";"tx"]; "Event" ReadFields ["cnt"]; "Epoll" DiscardPayload; "Timer" DiscardPayload;
+ "Null"; "Zero"; "Rand"; "Sock" DiscardPayload].

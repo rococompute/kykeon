@@ -1,0 +1,276 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,27 @@
+     return Val_unit;
+ }
+ 
++
++#include <stdio.h>
++static uint64_t split_ticks(void) {
++    uint64_t ticks;
++    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(ticks) :: "memory");
++    return ticks;
++}
++static uint64_t split_kernel[660], split_count[660], split_user, split_previous;
++static unsigned split_event, split_phase;
++static int split_report;
++static uint64_t visits[8], events[8], ticks[8], overhead[8];
++static void emit_split(void) {
++    unsigned long hz;
++    __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
++    printf("EXECLEVEL %u %lu %lu\n", split_phase, hz, (unsigned long)split_user);
++    for(unsigned i=0;i<660;i++) if(split_count[i])
++        printf("AFTERTRAP %u %u %lu %lu\n",split_phase,i,(unsigned long)split_count[i],(unsigned long)split_kernel[i]);
++    for(unsigned i=0;i<8;i++)
++        printf("FORKROUTINE %u %u %lu %lu %lu %lu\n",split_phase,i,visits[i],events[i],ticks[i],overhead[i]);
++    fflush(stdout);
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +606,31 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t start = split_ticks();
++        if (split_phase) split_kernel[split_event] += start - split_previous;
+         lx_enter_asm(context);
++        uint64_t end = split_ticks();
++        unsigned ec = (context->esr >> 26) & 63;
++        unsigned event = ec == 0x15 ? (context->x[8] < 512 ? context->x[8] : 576) : 512 + ec;
++        if (ec == 0x15 && event == 220) event = (context->x[0] & 0x10000) ? 578 : (context->x[0] & 0x100) ? 579 : 577;
++        if (ec == 0x15 && event == 222) {
++            uint64_t length=context->x[1], prot=context->x[2], flags=context->x[3];
++            unsigned size=length<=4096 ? 0 : length<=65536 ? 1 : length<=1048576 ? 2 : 3;
++            event=580+size+4*((flags&0x20)!=0)+8*((flags&0x10)!=0)+16*(prot==0)+32*((flags&1)!=0);
++        }
++        if (split_phase) {
++            split_user += end - start;
++            split_previous = end;
++            split_event = event;
++            split_count[event]++;
++        }
++        if (ec == 0x15 && context->x[8] == 172 && context->x[0] == 0x451fcab) {
++            if (context->x[2] == 1) {
++                memset(visits,0,sizeof visits);memset(events,0,sizeof events);memset(ticks,0,sizeof ticks);memset(overhead,0,sizeof overhead);memset(split_kernel,0,sizeof(split_kernel)); memset(split_count,0,sizeof(split_count));
++                split_phase=context->x[1]; split_previous=end; split_event=event; split_user=0;
++                split_count[event]++;
++            } else if (split_phase) split_report=1;
++        }
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -593,6 +638,7 @@
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
+     ttbr0_switch(lx_default_ttbr);
++    if (split_report) { emit_split(); split_report=0; split_phase=0; }
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
+     return Val_unit;
+@@ -1052,7 +1098,7 @@
+ 
+ /* Both inputs are aligned to a 64-bit word. Compare a cache line at a time so equal pages
+  * do not pay a branch for every byte in the freestanding libc memcmp. */
+-static int snap_equal(const uint64_t *a, const uint64_t *b)
++static int original_snap_equal(const uint64_t *a, const uint64_t *b)
+ {
+     for (size_t i = 0; i < 512; i += 8) {
+         uint64_t different = 0;
+@@ -1062,10 +1108,21 @@
+     }
+     return 1;
+ }
++static int snap_equal(const uint64_t *a, const uint64_t *b)
++{
++    if (!split_phase || split_event != 577 || (++visits[0] % 31) != 1)
++        return original_snap_equal(a, b);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    int result=original_snap_equal(a, b);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[0]+=c-start; overhead[0]+=start-calibration; events[0]++;
++    return result;
++}
+ 
+ static uint64_t snap_hash(const uint64_t *data);
+ 
+-static int snapshot_is_zero(const uint64_t *data)
++static int original_snapshot_is_zero(const uint64_t *data)
+ {
+     unsigned count = 4096 / 64, bits;
+     __asm__ volatile (
+@@ -1081,14 +1138,36 @@
+         : : "v0","v1","v2","v3","v4","v5","v6","v7","cc","memory");
+     return bits == 0;
+ }
+-
+-static uint64_t snap_sample(const uint64_t *data)
++static int snapshot_is_zero(const uint64_t *data)
++{
++    if (!split_phase || split_event != 577 || (++visits[1] % 31) != 1)
++        return original_snapshot_is_zero(data);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    int result=original_snapshot_is_zero(data);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[1]+=c-start; overhead[1]+=start-calibration; events[1]++;
++    return result;
++}
++
++static uint64_t original_snap_sample(const uint64_t *data)
+ {
+     uint64_t hash = 0;
+     /* Eight words, evenly spaced from the first to the last. */
+     for (size_t i = 0; i < 512; i += 73)
+         hash = (hash ^ data[i]) * UINT64_C(1099511628211);
+     return hash ^ (hash >> 32);
++}
++static uint64_t snap_sample(const uint64_t *data)
++{
++    if (!split_phase || split_event != 577 || (++visits[2] % 31) != 1)
++        return original_snap_sample(data);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    uint64_t result=original_snap_sample(data);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[2]+=c-start; overhead[2]+=start-calibration; events[2]++;
++    return result;
+ }
+ 
+ /* Only EL0 executes snapshot frames. Consecutive copies can share the
+@@ -1133,7 +1212,7 @@
+     pending_code_end = frame + 4096;
+ }
+ 
+-static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
++static struct snap_page *original_snap_intern(const uint64_t *data, uint64_t sample)
+ {
+     unsigned bucket = sample % SNAP_BUCKETS;
+     uint64_t hash = sample;
+@@ -1191,6 +1270,17 @@
+     *head = p;
+     return p;
+ }
++static struct snap_page *snap_intern(const uint64_t *data, uint64_t sample)
++{
++    if (!split_phase || split_event != 577 || (++visits[4] % 31) != 1)
++        return original_snap_intern(data, sample);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    struct snap_page *result=original_snap_intern(data, sample);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[4]+=c-start; overhead[4]+=start-calibration; events[4]++;
++    return result;
++}
+ 
+ static struct snap_root *snap_root_for(uintptr_t root, int create)
+ {
+@@ -1214,7 +1304,7 @@
+     return (lx_hi - lx_lo + FRAME_CHUNK - 1) / FRAME_CHUNK;
+ }
+ 
+-static uintptr_t *low_slot(uintptr_t root, uintptr_t page, int create)
++static uintptr_t *original_low_slot(uintptr_t root, uintptr_t page, int create)
+ {
+     if (page < lx_lo || page >= lx_hi) return NULL;
+     struct snap_root *r = snap_root_for(root, create);
+@@ -1225,6 +1315,17 @@
+     uintptr_t **band = &r->low[n / 512];
+     if (!*band && create) *band = calloc(512, sizeof(**band));
+     return *band ? &(*band)[n % 512] : NULL;
++}
++static uintptr_t *low_slot(uintptr_t root, uintptr_t page, int create)
++{
++    if (!split_phase || split_event != 577 || (++visits[6] % 31) != 1)
++        return original_low_slot(root, page, create);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    uintptr_t *result=original_low_slot(root, page, create);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[6]+=c-start; overhead[6]+=start-calibration; events[6]++;
++    return result;
+ }
+ 
+ static uintptr_t materialize_disk_page(uintptr_t root, uintptr_t page, uintptr_t *record);
+@@ -1284,7 +1385,7 @@
+     return Val_int(0);
+ }
+ 
+-static struct snap_batch *snap_hold_space(uintptr_t root)
++static struct snap_batch *original_snap_hold_space(uintptr_t root)
+ {
+     struct snap_root *r = snap_root_for(root, 1);
+     if (!r) return NULL;
+@@ -1295,6 +1396,17 @@
+         r->holds = b;
+     }
+     return r->holds;
++}
++static struct snap_batch *snap_hold_space(uintptr_t root)
++{
++    if (!split_phase || split_event != 577 || (++visits[5] % 31) != 1)
++        return original_snap_hold_space(root);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    struct snap_batch *result=original_snap_hold_space(root);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[5]+=c-start; overhead[5]+=start-calibration; events[5]++;
++    return result;
+ }
+ 
+ static void browser_drop_snapshot(uintptr_t root)
+@@ -1340,7 +1452,7 @@
+     }
+ }
+ 
+-static uint64_t snap_hash(const uint64_t *data)
++static uint64_t original_snap_hash(const uint64_t *data)
+ {
+     /* Independent lanes let the CPU overlap the four multiply chains.
+      * The hash selects candidates only; snap_equal verifies the contents. */
+@@ -1354,6 +1466,17 @@
+     for (size_t j = 1; j < 4; ++j)
+         hash = (hash ^ lanes[j]) * UINT64_C(1099511628211);
+     return hash ^ (hash >> 32);
++}
++static uint64_t snap_hash(const uint64_t *data)
++{
++    if (!split_phase || split_event != 577 || (++visits[3] % 31) != 1)
++        return original_snap_hash(data);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    uint64_t result=original_snap_hash(data);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[3]+=c-start; overhead[3]+=start-calibration; events[3]++;
++    return result;
+ }
+ 
+ #include "hvt_abi.h"
+@@ -1448,7 +1571,7 @@
+ #define ORIGIN_BAND_PAGES 512
+ static uintptr_t **origin_bands;
+ 
+-static uintptr_t *origin_slot(uintptr_t page, int create)
++static uintptr_t *original_origin_slot(uintptr_t page, int create)
+ {
+     size_t index = (page - lx_lo) / 4096;
+     if (!origin_bands && create) {
+@@ -1461,6 +1584,17 @@
+     if (!*band && create)
+         *band = calloc(ORIGIN_BAND_PAGES, sizeof(**band));
+     return *band ? &(*band)[index % ORIGIN_BAND_PAGES] : NULL;
++}
++static uintptr_t *origin_slot(uintptr_t page, int create)
++{
++    if (!split_phase || split_event != 577 || (++visits[7] % 31) != 1)
++        return original_origin_slot(page, create);
++    uint64_t calibration=split_ticks(), start=split_ticks();
++    uintptr_t *result=original_origin_slot(page, create);
++    __asm__ volatile("" : : "r"(result) : "memory");
++    uint64_t c=split_ticks();
++    ticks[7]+=c-start; overhead[7]+=start-calibration; events[7]++;
++    return result;
+ }
+ 
+ value browser_remember_read(value address, value file_offset, value length)

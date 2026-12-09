@@ -1,0 +1,28 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1288,12 +1288,13 @@
+ 
+ (** val deadline : instant Soma_effect.t **)
+ 
+-let deadline =
+-  fun () -> let now = (Obj.magic clock) (Obj.magic ()) in
++let deadline_after interval () = let now = (Obj.magic clock) (Obj.magic ()) in
+     let widen = (Obj.magic ticks) (Obj.magic ()) in
+     let plus = (Obj.magic after) (Obj.magic ()) in
+     (Obj.magic plus (Obj.magic now ())
+-      (Obj.magic widen (Uint63.of_int (250000))))
++      (Obj.magic widen interval))
++
++let deadline () = deadline_after (Uint63.of_int 250000) ()
+ 
+ (** val browser_step :
+     ('a1, 'a2) effects -> instant Soma_handles.reference -> (('a1, 'a2)
+@@ -1383,7 +1384,7 @@
+   else run current
+ 
+ let browser_program e initial =
+-  let native_before = Obj.magic deadline in fun () -> let first = native_before () in let expires = 
++  let native_before = Obj.magic (deadline_after (Uint63.of_int 1500000)) in fun () -> let first = native_before () in let expires = 
+     ((Soma_effect.new_reference first) ()) in
+     let self = ((Soma_effect.new_callback (fun self current ->
+                  browser_loop e expires self current))

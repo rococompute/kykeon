@@ -1,0 +1,11 @@
+--- a/soma/kernel_shared_maps.soma
++++ b/soma/kernel_shared_maps.soma
+@@ -78,7 +78,7 @@
+     high <- project read_hvm ;;
+     page <- raw page ;;
+     perform <- raw perform_page ;;
+-    Native.Return (fun p address => perform effects (page (high (state p)) (space (state p)) address))).
++    Native.Return (fun p address => let view := state p in perform effects (page (high view) (space view) address))).
+ 
+ Definition main := (@ranges_for, shared, process_maps, page_for).
+ 

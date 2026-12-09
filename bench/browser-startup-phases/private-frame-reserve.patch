@@ -1,0 +1,17 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -910,12 +910,14 @@
+     (void)unit;
+     if (!released_chunks) return Val_long(0);
+     size_t count = (frame_end - frame_begin) / FRAME_CHUNK;
++    size_t reserve = 8;
+     size_t returned = 0;
+     for (size_t i = 0; i < count;) {
+         if (frame_used[i] || !released_chunks[i]) {
+             ++i;
+             continue;
+         }
++        if (reserve) { --reserve; ++i; continue; }
+         size_t first = i;
+         do {
+             ++i;

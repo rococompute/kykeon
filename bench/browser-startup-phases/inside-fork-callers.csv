@@ -1,0 +1,14 @@
+vm,mode,symbol,link_register_symbol,return_pc,samples
+0,5,browser_snapshot_run,browser_snapshot_run,0xc136e4d8,74
+0,5,lx_memset,lx_memset,0xc136b250,54
+0,5,__wrap_memcpy,snap_intern,0xc136ed7c,53
+0,5,__wrap_memcpy,lx_poke_ba,0xc136b580,35
+0,5,browser_snapshot_run,browser_snapshot_run,0xc136e634,4
+0,5,__wrap_memcpy,lx_memmove,0xc136b2f4,1
+1,5,browser_snapshot_run,browser_snapshot_run,0xc136e4d8,73
+1,5,__wrap_memcpy,snap_intern,0xc136ed7c,63
+1,5,__wrap_memcpy,lx_poke_ba,0xc136b580,49
+1,5,lx_memset,lx_memset,0xc136b250,39
+1,5,browser_snapshot_run,browser_snapshot_run,0xc136e634,2
+1,5,__wrap_memcpy,browser_inherit_text,0xc136e07c,1
+1,5,browser_snapshot_run,browser_snapshot_run,0xc136e6b8,1

@@ -1,0 +1,17 @@
+policy,platform,launch,profile_entries_excluding_root,extension_rules_entries,extension_scripts_entries,extension_state_entries
+base,kykeon,1,186,6,6,6
+base,kykeon,2,186,6,6,6
+base,kykeon,3,186,6,6,6
+base,kykeon,4,186,6,6,6
+apple-off,apple,1,198,6,6,6
+apple-off,apple,2,198,6,6,6
+apple-off,apple,3,198,6,6,6
+apple-off,apple,4,198,6,6,6
+off,kykeon,1,186,6,6,6
+off,kykeon,2,186,6,6,6
+off,kykeon,3,186,6,6,6
+off,kykeon,4,186,6,6,6
+apple,apple,1,198,6,6,6
+apple,apple,2,198,6,6,6
+apple,apple,3,199,6,6,6
+apple,apple,4,198,6,6,6

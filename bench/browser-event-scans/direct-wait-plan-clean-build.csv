@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_host_cpu_ms,warm_host_instructions_billions,peak_8_mib
+0,ownership,296.79,296.25,3.247,813.52
+0,direct plan,295.88,295.74,3.232,814.61
+0,apple,222.26,217.68,1.777,690.56
+1,ownership,297.48,297.26,3.251,814.14
+1,direct plan,295.33,295.07,3.237,815.03
+1,apple,219.07,213.78,1.758,689.92

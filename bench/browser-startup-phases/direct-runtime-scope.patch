@@ -1,0 +1,20 @@
+--- a/runner.ml
++++ b/runner.ml
+@@ -1,5 +1,6 @@
+ let browser_loop e expires self current () =
+   let finish = dispatch e self in
++  let scoped thread body = e.scope thread (fun () -> self body) in
+   let rec run current =
+     match Gradual_rt.check current with
+     | Runtime_alive (thread, next) -> run (next (e.alive thread))
+@@ -40,8 +41,8 @@
+     | Runtime_loop (config, thread, remaining) when not (sample_clock remaining) ->
+       if not (e.alive thread) then run Runtime_done
+       else if eq remaining zero then run (Runtime_pause (Runtime_start (config, thread)))
+-      else finish (Ready_scope (thread, Runtime_step (config, thread, remaining))) ()
+-    | Runtime_scope (thread, body) -> finish (Ready_scope (thread, body)) ()
++      else scoped thread (Runtime_step (config, thread, remaining))
++    | Runtime_scope (thread, body) -> scoped thread body
+     | other ->
+       match browser_step e expires self other () with
+       | Soma_effect.Continue next -> run next

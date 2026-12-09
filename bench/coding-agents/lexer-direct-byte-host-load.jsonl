@@ -1,0 +1,4 @@
+{"stage": "source_build", "utc": "2026-12-06T02:54:35.234205+00:00", "logical_cpus": 14, "load_average": [7.47607421875, 7.16650390625, 7.30517578125], "apple_vm_cpu_percent": [201.7, 199.5, 0.1], "docker_desktop_cpu_percent": [41.1]}
+{"stage": "before_short", "utc": "2026-12-06T02:56:04.797599+00:00", "logical_cpus": 14, "load_average": [6.6201171875, 7.03369140625, 7.23974609375], "apple_vm_cpu_percent": [201.8, 198.8, 12.7], "docker_desktop_cpu_percent": [35.9]}
+{"stage": "between_series", "utc": "2026-12-06T03:02:15.709267+00:00", "logical_cpus": 14, "load_average": [7.41796875, 7.4609375, 7.3837890625], "apple_vm_cpu_percent": [201.8, 199.2, 78.9], "docker_desktop_cpu_percent": [45.1]}
+{"stage": "after_long", "utc": "2026-12-06T03:08:18.662211+00:00", "logical_cpus": 14, "load_average": [5.93212890625, 7.28564453125, 7.41650390625], "apple_vm_cpu_percent": [199.9, 197.5, 0.1], "docker_desktop_cpu_percent": [38.7]}

@@ -1,0 +1,19 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -34978,14 +34978,14 @@
+                  ((if Obj.magic delegated route
+                    then tail_invoke (fun _ -> Obj.magic fallback th nr)
+                    else let base = fun _ -> Obj.magic fallback th nr in
+-                        let stat_fd =
++                        let stat_fd canonical name =
+                           Obj.magic stat0 (Obj.magic descriptors p) (fun fd ->
+                             Obj.magic override th (Uint63.of_int (0)) fd
+                               (fun _ ->
+                               Obj.magic override th (Uint63.of_int (1))
+                                 (a (Uint63.of_int (2))) (fun _ ->
+                                 Obj.magic fallback th (Uint63.of_int (80)))))
+-                            base
++                            base canonical name
+                         in
+                         let fork0 = fun _ ->
+                           Obj.magic clone th (a (Uint63.of_int (0)))

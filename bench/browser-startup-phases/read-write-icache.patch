@@ -1,0 +1,43 @@
+--- a/soma/kernel_syscall_dispatch.soma
++++ b/soma/kernel_syscall_dispatch.soma
+@@ -184,7 +184,9 @@
+   | Sys_dontneed => map_run routes p (map_dontneed routes (map_state routes p) (a 0) (a 1))
+   | Sys_close_range => result routes (descriptor_run routes p a (plan_close_range routes))
+   | Sys_flock => result routes (flock routes a p)
+-  | Sys_sync_cache => flush_cache routes (fun _ => result routes 0%uint63)
++  | Sys_sync_cache =>
++      if PrimInt63.eqb (a 2) 3%uint63 then result routes 0%uint63
++      else flush_cache routes (fun _ => result routes 0%uint63)
+   | Sys_clone => clone routes th (a 0) (a 1) (a 2) (a 3) (a 4)
+   | Sys_execve => process_run routes a path th p (plan_execve routes)
+   | Sys_exit => process_run routes a path th p (plan_exit routes)
+@@ -242,6 +244,6 @@
+ OCaml Native Type Equation main Reuse kernel_syscall.syscall_kind As "Kernel_syscall.syscall_kind".
+ 
+ (** Compiler-enforced proof obligations; trace requirements remain separate. *)
+-Verification Properties "dispatch_clone_uses_current_registers; dispatch_compatibility_return_does_not_read_an_argument"
++Verification Properties "dispatch_clone_uses_current_registers; dispatch_compatibility_return_does_not_read_an_argument; readwrite_protection_returns_zero; other_protection_synchronizes_cache"
+   Invariants "unlisted_dispatch_has_no_argument_or_handler_effect"
+   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/kernel_syscall_dispatch.exp
++++ b/soma/kernel_syscall_dispatch.exp
+@@ -25,3 +25,19 @@
+   intros. unfold dispatch_with.
+   rewrite unlisted_syscall_is_unknown by assumption. reflexivity.
+ Qed.
++
++Theorem readwrite_protection_returns_zero :
++  forall (P T R F I D E W C S Y N M MS : Type)
++    (operations : routes P T R F I D E W C S Y N M MS) high_base high_top th,
++  PrimInt63.eqb (read_register operations th 2) 3%uint63 = true ->
++  dispatch_with operations classify high_base high_top th 226%uint63 =
++    result operations 0%uint63.
++Proof. intros * H. change ((if PrimInt63.eqb (read_register operations th 2) 3%uint63 then result operations 0%uint63 else flush_cache operations (fun _ => result operations 0%uint63)) = result operations 0%uint63). rewrite H. reflexivity. Qed.
++
++Theorem other_protection_synchronizes_cache :
++  forall (P T R F I D E W C S Y N M MS : Type)
++    (operations : routes P T R F I D E W C S Y N M MS) high_base high_top th,
++  PrimInt63.eqb (read_register operations th 2) 3%uint63 = false ->
++  dispatch_with operations classify high_base high_top th 226%uint63 =
++    flush_cache operations (fun _ => result operations 0%uint63).
++Proof. intros * H. change ((if PrimInt63.eqb (read_register operations th 2) 3%uint63 then result operations 0%uint63 else flush_cache operations (fun _ => result operations 0%uint63)) = flush_cache operations (fun _ => result operations 0%uint63)). rewrite H. reflexivity. Qed.

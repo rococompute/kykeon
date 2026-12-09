@@ -1,0 +1,9 @@
+launch,x_verified,x_teal_before,capture_status,width,height,compositor_teal,compositor_white,compositor_digits_verified,compositor_rgb_sha256,x_teal_after,queries_completed,last_query_started,page_state,capture_deadline
+1,1,402968,0,799,512,402968,6120,1,c5d0a1219405495df03598e497728f79e18eef11c2d079d025fb4ff4e7bf1077,402968,Target.getTargets;Target.attachToTarget;Runtime.evaluate;Page.captureScreenshot,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",0
+2,1,402968,0,799,512,402968,6120,1,c5d0a1219405495df03598e497728f79e18eef11c2d079d025fb4ff4e7bf1077,402968,Target.getTargets;Target.attachToTarget;Runtime.evaluate;Page.captureScreenshot,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",0
+3,0,0,9,,,,,,,0,Target.getTargets;Target.attachToTarget;Runtime.evaluate,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",1
+4,0,0,9,,,,,,,0,Target.getTargets;Target.attachToTarget;Runtime.evaluate,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",1
+5,0,0,9,,,,,,,0,Target.getTargets;Target.attachToTarget;Runtime.evaluate,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",1
+6,0,0,9,,,,,,,0,Target.getTargets;Target.attachToTarget;Runtime.evaluate,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",1
+7,0,0,9,,,,,,,0,Target.getTargets;Target.attachToTarget;Runtime.evaluate,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",1
+8,1,402968,0,799,512,402968,6120,1,c5d0a1219405495df03598e497728f79e18eef11c2d079d025fb4ff4e7bf1077,402968,Target.getTargets;Target.attachToTarget;Runtime.evaluate;Page.captureScreenshot,Page.captureScreenshot,"Solo5 calculator|visible|255,255,255,255",0

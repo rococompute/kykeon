@@ -1,0 +1,27 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -1023,6 +1023,8 @@
+ static struct snap_page *snap_full_table[SNAP_BUCKETS];
+ static unsigned char snap_full_bucket[SNAP_BUCKETS];
+ static struct snap_slab *snap_slabs;
++static struct snap_page *recent_snapshots[2048];
++static unsigned recent_snapshot_position;
+ static struct snap_slab **snap_by_chunk;
+ static struct snap_root *snap_roots, *snap_cache, *snap_previous;
+ static uintptr_t snap_zero;
+@@ -1310,6 +1312,15 @@
+         for (unsigned i = 0; i < b->count; ++i) {
+             struct snap_page *p = b->pages[i];
+             if (--p->refs) continue;
++            /* Transfer the final hold to a bounded FIFO. The immutable page
++             * remains in the interning table for ordinary content comparison. */
++            forget_disk_page(p);
++            unsigned slot = recent_snapshot_position++ % 2048;
++            struct snap_page *old = recent_snapshots[slot];
++            p->refs = 1;
++            recent_snapshots[slot] = p;
++            if (!old || --old->refs) continue;
++            p = old;
+             struct snap_page **link = snap_full_bucket[p->bucket] ?
+                 &snap_full_table[p->hash % SNAP_BUCKETS] : &snap_table[p->bucket];
+             while (*link != p) link = &(*link)->next;

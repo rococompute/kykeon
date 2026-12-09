@@ -1,0 +1,29 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -846,6 +846,17 @@
+     return Val_true;
+ }
+ 
++/* Archive runs predominantly contain equal pages. Reduce the differences
++ * across the full page so the compiler can compare several vectors at once. */
++static int archive_page_equal(const uint64_t *a, const uint64_t *b)
++{
++    if (a[0] != b[0]) return 0;
++    uint64_t different = 0;
++    for (size_t i = 0; i < 512; ++i)
++        different |= a[i] ^ b[i];
++    return different == 0;
++}
++
+ /* A low identity-mapped run can share equal immutable archive pages without
+  * repeating page-table and origin-band lookups for every leaf. */
+ static size_t snapshot_archive_band(uintptr_t parent, uintptr_t child,
+@@ -871,7 +882,7 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+             (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
+-        if (!snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
++        if (!archive_page_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
+             origin[i] = 0;
+             break;
+         }

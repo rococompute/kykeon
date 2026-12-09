@@ -1,0 +1,99 @@
+--- a/soma/browser_spans.soma
++++ b/soma/browser_spans.soma
+@@ -10,9 +10,24 @@
+ Definition le := PrimInt63.lesb.
+ Definition add := PrimInt63.add.
+ Definition sub := PrimInt63.sub.
+-Record span := Span { lo : word; hi : word; charged : bool; readonly : bool; stack_guard : bool }.
+-Definition bounds s l h := Span l h (charged s) (readonly s) (stack_guard s).
+-Definition contribution s := if charged s then sub (hi s) (lo s) else 0%uint63.
++Inductive span_flags :=
++| Plain | Charged | Readonly | ChargedReadonly
++| Guard | ChargedGuard | ReadonlyGuard | ChargedReadonlyGuard.
++Record span := MakeSpan { lo : word; hi : word; flags_of_span : span_flags }.
++Definition Span l h (charge immutable guard : bool) :=
++  MakeSpan l h (match charge,immutable,guard with
++    | false,false,false => Plain | true,false,false => Charged
++    | false,true,false => Readonly | true,true,false => ChargedReadonly
++    | false,false,true => Guard | true,false,true => ChargedGuard
++    | false,true,true => ReadonlyGuard | true,true,true => ChargedReadonlyGuard end).
++Definition span_charged s := match flags_of_span s with
++  | Charged | ChargedReadonly | ChargedGuard | ChargedReadonlyGuard => true | _ => false end.
++Definition span_readonly s := match flags_of_span s with
++  | Readonly | ChargedReadonly | ReadonlyGuard | ChargedReadonlyGuard => true | _ => false end.
++Definition span_guard s := match flags_of_span s with
++  | Guard | ChargedGuard | ReadonlyGuard | ChargedReadonlyGuard => true | _ => false end.
++Definition bounds s l h := MakeSpan l h (flags_of_span s).
++Definition contribution s := if span_charged s then sub (hi s) (lo s) else 0%uint63.
+ Definition intersects l h s := lt (lo s) h && lt l (hi s).
+ Definition contains address s := le (lo s) address && lt address (hi s).
+ Definition replace_span l h middle s :=
+@@ -140,7 +155,7 @@
+   let a := register ops in if PrimInt63.eqb (a 1) 0 then base ops else
+   let updated := cut_range ops old (a 0) (checked_stop ops (a 0) (a 1)) (fun s =>
+     [Span (lo s) (hi s) (charge_prot (a 2)) (PrimInt63.eqb (a 2) 1)
+-      (stack_guard s && PrimInt63.eqb (a 2) 0)]) in
++      (span_guard s && PrimInt63.eqb (a 2) 0)]) in
+   commit ops (charge_delta ops updated) (fun _ => Native.Return updated).
+ Definition map_remap ops old :=
+   let a := register ops in let addr := a 0 in
+@@ -149,7 +164,7 @@
+   | [] => base ops
+   | [s] => if le (lo s) addr && le old_end (hi s) then
+       let rest := remove_range ops old addr old_end in
+-      commit ops (if charged s then sub len (sub old_end addr) else 0)
++      commit ops (if span_charged s then sub len (sub old_end addr) else 0)
+         (fun result => Native.Return (insert_range ops (bounds s result (add result len)) rest))
+     else Native.Promise_return (sub 0 14)
+   | _ => Native.Promise_return (sub 0 14) end.
+@@ -242,6 +257,6 @@
+     then Some (Segment first stop (add (add off (offset ops h)) (sub first base))) else None
+   else None.
+ End Elf.
+-Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @transaction, forget, @segment_spans, @large_segment, @candidates, @disk_plan).
+-Verification Properties "uncharged_contributes_zero; cutting_middle_preserves_edges"
++Definition main := (@of_list, @overlaps, @add_span, @matches, @cut, @transaction, forget, @segment_spans, @large_segment, @candidates, @disk_plan,span_charged,span_readonly,span_guard).
++Verification Properties "span_flags_roundtrip; uncharged_contributes_zero; cutting_middle_preserves_edges"
+   Invariants "equal_starts_preserve_order; failed_mapping_preserves_spans; non_pie_has_no_deferred_candidates" Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int".
+--- a/soma/browser_spans.exp
++++ b/soma/browser_spans.exp
+@@ -1,6 +1,10 @@
++Theorem span_flags_roundtrip : forall l h c r g,
++  let s := Span l h c r g in (span_charged s,span_readonly s,span_guard s) = (c,r,g).
++Proof. intros l h [] [] []; reflexivity. Qed.
++
+ Theorem uncharged_contributes_zero : forall l h r g,
+   contribution (Span l h false r g) = 0%uint63.
+-Proof. reflexivity. Qed.
++Proof. intros. destruct r,g; reflexivity. Qed.
+ 
+ Theorem cutting_middle_preserves_edges :
+   replace_span 20%uint63 30%uint63 (fun _ => []) (Span 10%uint63 40%uint63 true false false) =
+--- a/soma/browser_data_views_native.definition
++++ b/soma/browser_data_views_native.definition
+@@ -5,9 +5,9 @@
+ Local Abbreviation ranges := (index (addresses span)).
+ OCaml Native External Value state : proc -> limits := "browser_memory_state".
+ OCaml Native Get spans_of : vm -> ranges := "spans".
+-OCaml Native Get charged : span -> bool := "charged".
+-OCaml Native Get immutable : span -> bool := "readonly".
+-OCaml Native Get guard : span -> bool := "stack_guard".
++OCaml Native External Value charged : span -> bool := "Browser_spans.span_charged".
++OCaml Native External Value immutable : span -> bool := "Browser_spans.span_readonly".
++OCaml Native External Value guard : span -> bool := "Browser_spans.span_guard".
+ OCaml Native Set publish : vm -> list view -> unit := "views".
+ OCaml Native External Value matches : ranges -> word -> (span -> bool) -> bool := "Browser_range_index.matches".
+ OCaml Native External Type high := "Kernel_proc_layout.Layout.hvm".
+--- a/soma/browser_data_views.soma
++++ b/soma/browser_data_views.soma
+@@ -5,8 +5,8 @@
+   (at level 100,p at next level,right associativity).
+ Definition services := Native.Export (
+   state <- get state tt ;; vm <- get (borrow limits vm) tt ;; let vm_for := fun p => vm space (state p) in
+-  member <- get matches tt ;; ranges <- get (borrow _ _) tt ;; predicate <- get (borrow span bool) tt ;;
+-  let test := fun field p addr => member (ranges spans_of (vm_for p)) addr (predicate field) in
++  member <- get matches tt ;; ranges <- get (borrow _ _) tt ;; charged <- get charged tt ;; immutable <- get immutable tt ;; guard <- get guard tt ;;
++  let test := fun field p addr => member (ranges spans_of (vm_for p)) addr field in
+   read <- get (borrow _ _) tt ;; write <- get (borrow _ _) tt ;;
+   let set_views := fun space values => write publish (space,values) in
+   ensure <- get ensure tt ;; reserve <- get reserve tt ;; map <- get map_file tt ;; unmap <- get unmap tt ;;

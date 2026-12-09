@@ -1,0 +1,9 @@
+platform,vm,reduced,traced_window_ms,browser_tasks_in_window,chip_tasks_in_window,chip_tasks_whole_trace,timer_tick_tasks_in_window,release_tasks_in_window
+kykeon,0,0,215.62,2311,81,103,21,204
+kykeon,0,1,217.17,2340,77,100,18,203
+kykeon,1,0,212.44,2307,71,96,21,198
+kykeon,1,1,213.52,2298,72,95,21,203
+apple,0,0,126.26,1819,22,31,6,103
+apple,0,1,128.37,1832,21,30,6,84
+apple,1,0,127.09,1821,30,38,6,85
+apple,1,1,128.42,1793,21,29,6,88

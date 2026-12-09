@@ -1,0 +1,17 @@
+{
+  "docker_pi_only_disk": {
+    "logical": 17179869184,
+    "allocated": 3657601024,
+    "private": 1227554816
+  },
+  "pi_cache_prefix": {
+    "logical": 164390400,
+    "allocated": 161849344,
+    "private": 161849344
+  },
+  "deployed_kernel": {
+    "logical": 28738640,
+    "allocated": 28741632,
+    "private": 28741632
+  }
+}

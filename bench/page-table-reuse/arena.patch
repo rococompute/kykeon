@@ -1,0 +1,90 @@
+--- a/unikernel/lx/lx_stubs.c
++++ b/unikernel/lx/lx_stubs.c
+@@ -321,9 +321,35 @@
+ 
+-static uint64_t *pgt_page(void)
+-{
+-    void *p = NULL;
+-    if (posix_memalign(&p, 4096, 4096) != 0)
+-        return NULL;
+-    memset(p, 0, 4096);
+-    return p;
++/* All page-table pages in an address space live until its root is freed. */
++struct pgt_group {
++    uint64_t pages[16][512];
++    struct pgt_group *next;
++    unsigned used;
++};
++
++static uint64_t *pgt_page(uint64_t *root)
++{
++    struct pgt_group *first = (struct pgt_group *)root;
++    struct pgt_group *group = first && first->next ? first->next : first;
++    if (!group || group->used == 16) {
++        void *storage;
++        if (posix_memalign(&storage, 4096, sizeof(*group)) != 0)
++            return NULL;
++        group = storage;
++        group->used = 0;
++        group->next = first ? first->next : NULL;
++        if (first) first->next = group;
++    }
++    uint64_t *page = group->pages[group->used++];
++    memset(page, 0, 4096);
++    return page;
++}
++
++static void pgt_free_root(uint64_t *root)
++{
++    struct pgt_group *group = (struct pgt_group *)root;
++    while (group) {
++        struct pgt_group *next = group->next;
++        free(group);
++        group = next;
++    }
+ }
+@@ -364,10 +390,3 @@
+ 
+-static void pgt_free_level(uint64_t *t, int level)
+-{
+-    if (level < 3)
+-        for (int i = 0; i < 512; i++)
+-            if ((t[i] & 3) == PG_TABLE)
+-                pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
+-    free(t);
+-}
++
+ 
+@@ -385,5 +404,5 @@
+-    uint64_t *pgd = pgt_page();
++    uint64_t *pgd = pgt_page(NULL);
+     if (!pgd)
+         return Val_long(0);
+-    uint64_t *pud = pgt_page();
++    uint64_t *pud = pgt_page(pgd);
+     if (!pud)
+@@ -392,3 +411,3 @@
+     for (uint64_t gb = 0; gb < 4; gb++) {
+-        uint64_t *pmd = pgt_page();
++        uint64_t *pmd = pgt_page(pgd);
+         if (!pmd)
+@@ -404,3 +423,3 @@
+             }
+-            uint64_t *pte = pgt_page();
++            uint64_t *pte = pgt_page(pgd);
+             if (!pte)
+@@ -430,3 +449,3 @@
+ allocation_failed:
+-    pgt_free_level(pgd, 0);
++    pgt_free_root(pgd);
+     return Val_long(0);
+@@ -445,3 +464,3 @@
+     if (pgd)
+-        pgt_free_level(pgd, 0);
++        pgt_free_root(pgd);
+     return Val_unit;
+@@ -458,3 +477,3 @@
+                 return NULL;
+-            uint64_t *n = pgt_page();
++            uint64_t *n = pgt_page(pgd);
+             if (!n)

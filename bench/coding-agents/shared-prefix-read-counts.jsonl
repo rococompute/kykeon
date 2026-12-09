@@ -1,0 +1,3 @@
+{"agent": "prime", "large_reads": 3440, "bytes": 826324607}
+{"agent": "opencode", "large_reads": 1079, "bytes": 281003136}
+{"agent": "claude", "large_reads": 1620, "bytes": 423404956}

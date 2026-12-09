@@ -1,0 +1,13 @@
+--- a/toplevel/somaNative.ml
++++ b/toplevel/somaNative.ml
+@@ -145,8 +145,8 @@
+ (* Fully enter a worker before the provider call. A partially applied thunk
+    otherwise shares its closure environment with the still-live continuation,
+    retaining the provider through callbacks it tailcalls. *)
+-let[@inline never] run_invoke primitive next = let value = primitive () in next value ()
+-let invoke (primitive, next) () = run_invoke primitive next
++let[@inline always] run_invoke primitive next = let value = primitive () in next value ()
++let[@inline always] invoke (primitive, next) () = run_invoke primitive next
+ let tail_invoke primitive () = primitive ()
+ let bind (before, next) () = let value = before () in next value ()
+ let[@inline never] run_borrowed_scope _owner before next =

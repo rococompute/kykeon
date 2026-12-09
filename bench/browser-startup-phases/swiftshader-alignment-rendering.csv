@@ -1,0 +1,4 @@
+alignment_bytes,renderer,pixel_rgba,gl_error
+65536,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)","0,255,0,255",0
+4096,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)","0,255,0,255",0
+16384,"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)","0,255,0,255",0

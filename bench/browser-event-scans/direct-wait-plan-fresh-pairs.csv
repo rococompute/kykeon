@@ -1,0 +1,49 @@
+round,task,first,control_ms,direct_plan_ms,paired_change_ms
+0,headless,direct plan,330.2,332.9,2.7
+1,headless,control,338.1,335.0,-3.1
+2,headless,control,330.6,333.8,3.2
+3,headless,direct plan,333.4,335.3,1.9
+4,headless,direct plan,330.4,332.3,1.9
+5,headless,control,333.4,336.3,2.9
+6,headless,control,334.8,332.2,-2.6
+7,headless,direct plan,335.6,335.8,0.2
+8,headless,direct plan,357.9,344.4,-13.5
+9,headless,control,338.2,337.4,-0.8
+10,headless,control,334.0,336.1,2.1
+11,headless,direct plan,333.9,337.7,3.8
+12,headless,control,338.5,331.6,-6.9
+13,headless,direct plan,330.4,338.4,8.0
+14,headless,direct plan,342.9,363.4,20.5
+15,headless,control,333.1,336.1,3.0
+16,headless,direct plan,344.9,343.5,-1.4
+17,headless,control,346.3,338.4,-7.9
+18,headless,direct plan,337.3,338.8,1.5
+19,headless,control,332.6,336.0,3.4
+20,headless,control,339.2,336.6,-2.6
+21,headless,direct plan,340.8,335.4,-5.4
+22,headless,control,344.4,337.1,-7.3
+23,headless,direct plan,339.9,336.4,-3.5
+0,headful,direct plan,490.921959,310.730041,-180.192
+1,headful,control,312.163958,301.329542,-10.834
+2,headful,control,308.816958,313.231291,4.414
+3,headful,direct plan,379.70575,417.25325,37.547
+4,headful,direct plan,319.368541,325.336583,5.968
+5,headful,control,325.378917,355.014417,29.635
+6,headful,control,308.032708,341.512875,33.48
+7,headful,direct plan,313.704917,309.574375,-4.131
+8,headful,direct plan,310.088375,317.83025,7.742
+9,headful,control,325.823583,418.679291,92.856
+10,headful,control,470.479042,315.061917,-155.417
+11,headful,direct plan,376.887083,333.637,-43.25
+12,headful,control,308.350666,316.574042,8.223
+13,headful,direct plan,328.856042,402.392583,73.537
+14,headful,direct plan,315.180333,309.451958,-5.728
+15,headful,control,327.349208,363.651208,36.302
+16,headful,direct plan,325.867541,320.934708,-4.933
+17,headful,control,315.194584,317.969959,2.775
+18,headful,direct plan,319.157458,384.691542,65.534
+19,headful,control,322.249833,328.527958,6.278
+20,headful,control,464.081625,334.590375,-129.491
+21,headful,direct plan,309.536125,407.025167,97.489
+22,headful,control,315.952,328.994084,13.042
+23,headful,direct plan,325.85875,312.930916,-12.928

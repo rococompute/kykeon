@@ -1,0 +1,9 @@
+vm,platform,force_reduced_motion,warm_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,kykeon,False,281.58,281.25,3.146,771.41
+0,kykeon,True,284.91,284.63,3.151,762.5
+0,apple,False,205.49,201.05,1.762,781.81
+0,apple,True,205.57,201.21,1.766,781.72
+1,kykeon,False,287.64,287.42,3.144,760.61
+1,kykeon,True,285.75,285.49,3.142,760.17
+1,apple,False,206.45,201.94,1.774,781.66
+1,apple,True,204.96,200.49,1.767,781.85

@@ -1,0 +1,5 @@
+vm,platform,same_thread_intervals_ge_5ms,thread_delta_within_5pct_of_wall_delta,median_thread_to_wall_delta_ratio,window_ms
+0,control,177,174,1.0,257.07
+0,apple,134,0,0.001,127.34
+1,control,192,188,1.0,249.13
+1,apple,138,0,0.001,124.44

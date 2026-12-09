@@ -1,0 +1,14 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -871,6 +871,11 @@
+         const uint8_t *bytes = file + i * 4096;
+         if (origin[i] != offset + i * 4096 + 1 || record[i] ||
+             (src[i] & mask) != (va | PG_EL0 | PG_PAGE)) break;
++        /* Consecutive identity-mapped leaves use consecutive archive bytes. */
++        if (i + 1 < count) {
++            __builtin_prefetch(file + (i + 1) * 4096, 0, 0);
++            __builtin_prefetch((const void *)(va + 4096), 0, 0);
++        }
+         if (!snap_equal((const uint64_t *)bytes, (const uint64_t *)va)) {
+             origin[i] = 0;
+             break;

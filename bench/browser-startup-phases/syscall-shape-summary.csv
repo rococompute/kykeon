@@ -1,0 +1,141 @@
+vm,phase,preceding_trap,same_context_ms,other_context_ms
+0,before_first_fork,futex wait,0.0,0.0
+0,before_first_fork,futex wait bitset,0.0,0.0
+0,before_first_fork,futex wake,0.00633,0.0
+0,before_first_fork,futex wake bitset,0.0,0.0
+0,before_first_fork,other futex,0.0,0.0
+0,before_first_fork,file mmap without R/W,0.0,0.0
+0,before_first_fork,file mmap with R/W,2.54858,0.0
+0,before_first_fork,anonymous mmap without R/W,0.03195,0.0
+0,before_first_fork,anonymous mmap with R/W,0.18369,0.0
+0,before_first_fork,mprotect none,0.18797,0.0
+0,before_first_fork,mprotect read,0.19664,0.00696
+0,before_first_fork,mprotect read/write,0.06455,0.0
+0,before_first_fork,mprotect read/execute,0.0,0.0
+0,before_first_fork,other mprotect,0.0,0.0
+0,first_to_last_fork,futex wait,0.0,0.08217
+0,first_to_last_fork,futex wait bitset,0.0,0.17742
+0,first_to_last_fork,futex wake,0.13073,0.0
+0,first_to_last_fork,futex wake bitset,0.0,0.0
+0,first_to_last_fork,other futex,0.0,0.0
+0,first_to_last_fork,file mmap without R/W,0.0,0.0
+0,first_to_last_fork,file mmap with R/W,7.29671,0.01216
+0,first_to_last_fork,anonymous mmap without R/W,0.24436,0.0
+0,first_to_last_fork,anonymous mmap with R/W,0.58979,0.00097
+0,first_to_last_fork,mprotect none,0.53782,0.0
+0,first_to_last_fork,mprotect read,0.53095,0.0
+0,first_to_last_fork,mprotect read/write,0.64904,0.0
+0,first_to_last_fork,mprotect read/execute,0.0,0.0
+0,first_to_last_fork,other mprotect,0.0,0.0
+0,last_fork_to_navigation,futex wait,0.0,0.618
+0,last_fork_to_navigation,futex wait bitset,0.0,5.10843
+0,last_fork_to_navigation,futex wake,2.19506,0.01143
+0,last_fork_to_navigation,futex wake bitset,0.0,0.0
+0,last_fork_to_navigation,other futex,0.0,0.0
+0,last_fork_to_navigation,file mmap without R/W,0.0,0.0
+0,last_fork_to_navigation,file mmap with R/W,3.81043,0.00634
+0,last_fork_to_navigation,anonymous mmap without R/W,3.97281,0.01075
+0,last_fork_to_navigation,anonymous mmap with R/W,0.09597,0.0
+0,last_fork_to_navigation,mprotect none,0.06682,0.0
+0,last_fork_to_navigation,mprotect read,0.72214,0.00041
+0,last_fork_to_navigation,mprotect read/write,6.08214,0.13579
+0,last_fork_to_navigation,mprotect read/execute,0.01168,0.0
+0,last_fork_to_navigation,other mprotect,0.00864,0.0
+0,navigation_to_dom,futex wait,0.0,0.00561
+0,navigation_to_dom,futex wait bitset,0.0,0.57753
+0,navigation_to_dom,futex wake,0.31598,0.00061
+0,navigation_to_dom,futex wake bitset,0.0,0.0
+0,navigation_to_dom,other futex,0.0,0.0
+0,navigation_to_dom,file mmap without R/W,0.0,0.0
+0,navigation_to_dom,file mmap with R/W,0.32092,0.0
+0,navigation_to_dom,anonymous mmap without R/W,0.02425,0.0
+0,navigation_to_dom,anonymous mmap with R/W,0.00096,0.0
+0,navigation_to_dom,mprotect none,0.00084,0.0
+0,navigation_to_dom,mprotect read,0.01212,0.0
+0,navigation_to_dom,mprotect read/write,0.3064,0.0
+0,navigation_to_dom,mprotect read/execute,0.00021,0.0
+0,navigation_to_dom,other mprotect,0.00014,0.0
+0,dom_to_exit,futex wait,0.0,0.0
+0,dom_to_exit,futex wait bitset,0.0,0.94524
+0,dom_to_exit,futex wake,0.25207,0.0
+0,dom_to_exit,futex wake bitset,0.0,0.0
+0,dom_to_exit,other futex,0.0,0.0
+0,dom_to_exit,file mmap without R/W,0.0,0.0
+0,dom_to_exit,file mmap with R/W,0.03132,0.0
+0,dom_to_exit,anonymous mmap without R/W,0.08569,0.0
+0,dom_to_exit,anonymous mmap with R/W,0.0,0.0
+0,dom_to_exit,mprotect none,0.0,0.0
+0,dom_to_exit,mprotect read,0.0,0.0
+0,dom_to_exit,mprotect read/write,0.00975,0.0
+0,dom_to_exit,mprotect read/execute,0.0,0.0
+0,dom_to_exit,other mprotect,0.0,0.0
+1,before_first_fork,futex wait,0.0,0.0
+1,before_first_fork,futex wait bitset,0.0,0.0
+1,before_first_fork,futex wake,0.00646,0.0
+1,before_first_fork,futex wake bitset,0.0,0.0
+1,before_first_fork,other futex,0.0,0.0
+1,before_first_fork,file mmap without R/W,0.0,0.0
+1,before_first_fork,file mmap with R/W,2.70853,0.0
+1,before_first_fork,anonymous mmap without R/W,0.03243,0.0
+1,before_first_fork,anonymous mmap with R/W,0.18116,0.0
+1,before_first_fork,mprotect none,0.18015,0.0
+1,before_first_fork,mprotect read,0.19333,0.00792
+1,before_first_fork,mprotect read/write,0.0592,0.0
+1,before_first_fork,mprotect read/execute,0.0,0.0
+1,before_first_fork,other mprotect,0.0,0.0
+1,first_to_last_fork,futex wait,0.0,0.08029
+1,first_to_last_fork,futex wait bitset,0.0,0.14706
+1,first_to_last_fork,futex wake,0.13217,0.0
+1,first_to_last_fork,futex wake bitset,0.0,0.0
+1,first_to_last_fork,other futex,0.0,0.0
+1,first_to_last_fork,file mmap without R/W,0.0,0.0
+1,first_to_last_fork,file mmap with R/W,7.55549,0.00918
+1,first_to_last_fork,anonymous mmap without R/W,0.22439,0.0
+1,first_to_last_fork,anonymous mmap with R/W,0.60948,0.0
+1,first_to_last_fork,mprotect none,0.55087,0.0
+1,first_to_last_fork,mprotect read,0.52662,0.0
+1,first_to_last_fork,mprotect read/write,0.60021,0.0
+1,first_to_last_fork,mprotect read/execute,0.0,0.0
+1,first_to_last_fork,other mprotect,0.0,0.0
+1,last_fork_to_navigation,futex wait,0.0,0.57799
+1,last_fork_to_navigation,futex wait bitset,0.0,5.02457
+1,last_fork_to_navigation,futex wake,2.17806,0.01084
+1,last_fork_to_navigation,futex wake bitset,0.0,0.0
+1,last_fork_to_navigation,other futex,0.0,0.0
+1,last_fork_to_navigation,file mmap without R/W,0.0,0.0
+1,last_fork_to_navigation,file mmap with R/W,3.97556,0.0
+1,last_fork_to_navigation,anonymous mmap without R/W,4.08454,0.00627
+1,last_fork_to_navigation,anonymous mmap with R/W,0.10151,0.0
+1,last_fork_to_navigation,mprotect none,0.075,0.0
+1,last_fork_to_navigation,mprotect read,0.80261,0.00188
+1,last_fork_to_navigation,mprotect read/write,5.87607,0.11912
+1,last_fork_to_navigation,mprotect read/execute,0.01707,0.0
+1,last_fork_to_navigation,other mprotect,0.00832,0.0
+1,navigation_to_dom,futex wait,0.0,0.00247
+1,navigation_to_dom,futex wait bitset,0.0,0.71445
+1,navigation_to_dom,futex wake,0.30335,0.00052
+1,navigation_to_dom,futex wake bitset,0.0,0.0
+1,navigation_to_dom,other futex,0.0,0.0
+1,navigation_to_dom,file mmap without R/W,0.0,0.0
+1,navigation_to_dom,file mmap with R/W,0.33307,0.0
+1,navigation_to_dom,anonymous mmap without R/W,0.01504,0.0
+1,navigation_to_dom,anonymous mmap with R/W,0.0,0.0
+1,navigation_to_dom,mprotect none,0.00091,0.0
+1,navigation_to_dom,mprotect read,0.00801,0.0
+1,navigation_to_dom,mprotect read/write,0.35852,0.0
+1,navigation_to_dom,mprotect read/execute,0.00029,0.0
+1,navigation_to_dom,other mprotect,0.00014,0.0
+1,dom_to_exit,futex wait,0.0,0.0
+1,dom_to_exit,futex wait bitset,0.0,0.80533
+1,dom_to_exit,futex wake,0.30266,0.0
+1,dom_to_exit,futex wake bitset,0.0,0.0
+1,dom_to_exit,other futex,0.0,0.0
+1,dom_to_exit,file mmap without R/W,0.0,0.0
+1,dom_to_exit,file mmap with R/W,0.03861,0.0
+1,dom_to_exit,anonymous mmap without R/W,0.09097,0.0
+1,dom_to_exit,anonymous mmap with R/W,0.0,0.0
+1,dom_to_exit,mprotect none,0.0,0.0
+1,dom_to_exit,mprotect read,0.00021,0.0
+1,dom_to_exit,mprotect read/write,0.02289,0.0
+1,dom_to_exit,mprotect read/execute,0.0,0.0
+1,dom_to_exit,other mprotect,0.0,0.0

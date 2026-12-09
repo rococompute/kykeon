@@ -1,0 +1,73 @@
+--- a/lx/vfs_path.ml
++++ b/lx/vfs_path.ml
+@@ -877,6 +877,42 @@
+     ('a1, 'a2, 'a3) operations -> ('a1, 'a2, 'a3, 'a4) action -> ('a1, 'a2,
+     'a3, 'a4) action **)
+ 
++(* The native normalizer has already removed empty, dot and parent components.
++   Keep the canonical string and its component list for the whole walk. *)
++let resolve_with_components ops follow depth cwd path k =
++  if Gradual_rt.is_exc_value ops || ops.lexical != native_lexical ||
++     Gradual_rt.is_exc_value cwd || Gradual_rt.is_exc_value path then
++    resolve_start (Gradual_rt.check ops).root_node follow depth cwd path k
++  else if ltsb (Uint63.of_int 40) depth then Error (Uint63.of_int 40)
++  else
++    let input = absolute native_lexical.strings_for_path cwd path in
++    let parts = reverse (collect_components (native_lexical.split_on '/' input) []) in
++    let full = "/" ^ String.concat "/" parts in
++    let rec walk_at node offset = function
++      | [] -> k (node, full)
++      | part :: rest ->
++        Kind (node, fun kind ->
++          match Gradual_rt.check kind with
++          | Directory table ->
++            Find (table, part, fun found ->
++              match found with
++              | None -> Error (Uint63.of_int 2)
++              | Some child when rest = [] && not follow -> k (child, full)
++              | Some child ->
++                Kind (child, fun kind ->
++                  match Gradual_rt.check kind with
++                  | Link target ->
++                    let base = if offset = 0 then "/" else String.sub full 0 offset in
++                    Normalize (base, target, fun normalized ->
++                      let after = offset + 1 + String.length part in
++                      let target_path = if rest = [] then normalized
++                        else normalized ^ String.sub full after (String.length full - after) in
++                      Resolve (follow, add depth (Uint63.of_int 1), "/", target_path, k))
++                  | _ -> walk_at child (offset + 1 + String.length part) rest))
++          | _ -> Error (Uint63.of_int 20))
++    in
++    walk_at ops.root_node 0 parts
++
+ let advance ops current =
+   match Gradual_rt.check current with
+   | Kind (node, next) -> next ((Gradual_rt.check ops).kind node)
+@@ -918,7 +954,7 @@
+          else ops.lexical)
+         cwd path)
+   | Resolve (follow, depth, cwd, path, next) ->
+-    resolve_start (Gradual_rt.check ops).root_node follow depth cwd path next
++    resolve_with_components ops follow depth cwd path next
+   | Mkdir (path, next) ->
+     mkdir_start (Gradual_rt.check ops).root_node path next
+   | _ -> current
+@@ -1010,8 +1046,7 @@
+ 
+ let resolve ops follow depth cwd path =
+   interpret ops
+-    (resolve_start (Gradual_rt.check ops).root_node follow depth cwd path
+-      (fun pair -> Return pair))
++    (resolve_with_components ops follow depth cwd path (fun pair -> Return pair))
+ 
+ (** val lookup :
+     ('a1, 'a2, 'a3) operations -> bool -> string -> string -> 'a1 option
+@@ -1019,7 +1054,7 @@
+ 
+ let lookup ops follow cwd path =
+   interpret ops
+-    (lookup_start (Gradual_rt.check ops).root_node follow cwd path)
++    (Catch ((fun _ -> resolve_with_components ops follow (Uint63.of_int 0) cwd path (fun pair -> Return (Some (fst pair)))), (fun _ -> Return None)))
+ 
+ (** val parent :
+     ('a1, 'a2, 'a3) operations -> string -> string -> ('a1 * string)

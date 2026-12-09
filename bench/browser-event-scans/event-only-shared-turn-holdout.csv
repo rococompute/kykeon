@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,297.312,297.032,3.091,686.611
+0,event-only-shared-turn,300.377,300.71,3.136,710.58
+1,event-only-shared-turn,301.488,301.837,3.128,696.018
+1,control,295.918,295.647,3.09,686.424
+2,event-only-shared-turn,297.159,297.573,3.115,695.002
+2,control,295.473,295.095,3.092,689.283
+3,control,293.862,293.495,3.094,701.314
+3,event-only-shared-turn,298.436,298.693,3.13,697.658

@@ -1,0 +1,17 @@
+vm,platform,syscall,syscall_returns,syscall_positive,syscall_bytes,wrapped_calls,wrapped_positive,wrapped_bytes
+0,kykeon,sendto,1895,1893,543661,1220,1218,425832
+0,kykeon,sendmsg,136,136,44101,119,119,42883
+0,kykeon,recvfrom,0,0,0,0,0,0
+0,kykeon,recvmsg,886,863,587345,540,518,367037
+0,apple,sendto,1719,1718,487315,1717,1716,487275
+0,apple,sendmsg,151,151,43381,151,151,43381
+0,apple,recvfrom,5,3,1472,5,3,1472
+0,apple,recvmsg,1312,1289,527997,1308,1284,526333
+1,kykeon,sendto,1909,1904,565837,1228,1223,452448
+1,kykeon,sendmsg,143,143,45445,126,126,44227
+1,kykeon,recvfrom,0,0,0,0,0,0
+1,kykeon,recvmsg,927,904,610929,571,549,386501
+1,apple,sendto,1719,1718,500491,1717,1716,500451
+1,apple,sendmsg,143,143,43817,143,143,43817
+1,apple,recvfrom,5,3,1472,5,3,1472
+1,apple,recvmsg,1300,1278,541337,1297,1275,539865

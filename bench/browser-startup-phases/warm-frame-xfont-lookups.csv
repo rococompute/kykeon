@@ -1,0 +1,11 @@
+path,default_openat,builtin_openat
+/usr/share/fonts/X11/100dpi/fonts.alias,2,0
+/usr/share/fonts/X11/100dpi/fonts.dir,2,0
+/usr/share/fonts/X11/75dpi/fonts.alias,2,0
+/usr/share/fonts/X11/75dpi/fonts.dir,2,0
+/usr/share/fonts/X11/Type1/fonts.alias,1,0
+/usr/share/fonts/X11/Type1/fonts.dir,1,0
+/usr/share/fonts/X11/cyrillic/fonts.alias,1,0
+/usr/share/fonts/X11/cyrillic/fonts.dir,1,0
+/usr/share/fonts/X11/misc/fonts.alias,1,0
+/usr/share/fonts/X11/misc/fonts.dir,1,0

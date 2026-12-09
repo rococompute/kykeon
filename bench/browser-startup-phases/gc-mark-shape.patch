@@ -1,0 +1,36 @@
+--- a/runtime/major_gc.c
++++ b/runtime/major_gc.c
+@@ -1420,6 +1420,7 @@
+   }
+ }
+ 
++uint64_t browser_mark_shape[28];
+ Caml_noinline static intnat do_some_marking(struct mark_stack* stk,
+                                             intnat budget) {
+   prefetch_buffer_t pb = { .enqueued = 0, .dequeued = 0,
+@@ -1456,6 +1457,13 @@
+         continue;
+       }
+       blocks_marked++;
++      unsigned tag = Tag_hd(hd);
++      unsigned category = tag == 0 ? 0 : tag == Closure_tag ? 1 : tag < No_scan_tag ? 2 : 3;
++      uintnat size = Wosize_hd(hd);
++      unsigned bin = category*3 + (size <= 8 ? 0 : size < 128 ? 1 : 2);
++      browser_mark_shape[bin]++;
++      browser_mark_shape[12+bin] += size;
++
+ 
+       if (Tag_hd(hd) == Cont_tag) {
+         caml_darken_cont(block);
+@@ -1519,6 +1527,11 @@
+       CAMLassert(budget >= 0);
+ 
+       value child = volatile_load_uninstrumented(me.start);
++      browser_mark_shape[24]++;
++      if (Is_long(child)) browser_mark_shape[25]++;
++      else if (Is_markable(child)) browser_mark_shape[26]++;
++      else browser_mark_shape[27]++;
++
+ 
+       budget--;
+       if (Is_markable(child)) {

@@ -1,0 +1,46 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -392,8 +392,24 @@
+                          ::"r"(t) : "memory");
+ }
+ 
++static uint64_t *released_archive_leaves[256];
++
++static size_t archive_leaf_bucket(uint64_t descriptor)
++{
++    uint64_t page = (descriptor & PG_ADDR_MASK) >> 12;
++    return (page ^ (page >> 8) ^ (page >> 16)) & 255;
++}
++
+ static void pgt_free_level(uint64_t *t, int level)
+ {
++    /* The destructor owns this table exclusively. The first descriptor
++     * selects a cache slot; reuse checks all descriptors before publication. */
++    if (level == 3 && (t[0] & (UINT64_C(1) << 56))) {
++        size_t slot = archive_leaf_bucket(t[0]);
++        free(released_archive_leaves[slot]);
++        released_archive_leaves[slot] = t;
++        return;
++    }
+     if (level < 3)
+         for (int i = 0; i < 512; i++)
+             if ((t[i] & 3) == PG_TABLE)
+@@ -1784,9 +1800,15 @@
+     }
+     uint64_t *block = &table[(page >> 21) & 511];
+     if ((*block & 3) != PG_BLOCK) return 0;
+-    void *leaf;
+-    if (posix_memalign(&leaf, 4096, 4096) != 0) return 0;
+-    memcpy(leaf, src, 4096);
++    size_t slot = archive_leaf_bucket(src[0]);
++    void *leaf = released_archive_leaves[slot];
++    if (leaf) {
++        released_archive_leaves[slot] = NULL;
++        if (!snap_equal(leaf, src)) memcpy(leaf, src, 4096);
++    } else {
++        if (posix_memalign(&leaf, 4096, 4096) != 0) return 0;
++        memcpy(leaf, src, 4096);
++    }
+     *block = (uintptr_t)leaf | PG_TABLE;
+     return 1;
+ }

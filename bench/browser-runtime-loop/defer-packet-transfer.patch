@@ -1,0 +1,14 @@
+--- a/soma/browser_packet_runtime.soma
++++ b/soma/browser_packet_runtime.soma
+@@ -22,9 +22,9 @@
+     p <- get owner th ;; push <- Native.New_callback2 (fun _ o cloexec =>
+       _ <- Native.Invoke (fun _ => hold o) Native.Return ;; Native.Return (install install_fd (cloexec,(p,o)))) ;;
+     as_fn <- get (borrow obj _) tt ;; flag_fn <- get (borrow bool word) tt ;;
+-    let send := transfer watched (find table) hold close changed (descriptors p) (fun _ => identify p)
++    let send number file endpoint rx tx := transfer watched (find table) hold close changed (descriptors p) (fun _ => identify p)
+       (translate p) (fun _ => credentials show fields (lookup_ns p))
+-      (fun o flag => flag_fn (as_fn push o) flag) (fun attempt => poll wait (th,attempt)) (arg th) in
++      (fun o flag => flag_fn (as_fn push o) flag) (fun attempt => poll wait (th,attempt)) (arg th) number file endpoint rx tx in
+     Native.tail_invoke (fun _ => dispatch recent (find table) (put table) (descriptors p) send
+       (fun _ => fallback th nr) (arg th) nr)) ;;
+   Native.Return (cleanup,serve)).

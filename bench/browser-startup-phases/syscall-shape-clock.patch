@@ -1,0 +1,35 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -556,6 +556,7 @@
+ #include <stdio.h>
+ #define PHASE_BINS 1024
+ #define USER_TIME 700
++static unsigned call_shape;
+ static unsigned phase_disk_fast,phase_shape;
+ static uintptr_t phase_context;
+ static uint32_t phase_bins[PHASE_BINS][USER_TIME+1];
+@@ -588,6 +589,8 @@
+     } else if (phase_launch) {
+         unsigned bucket=phase_event;
+         unsigned switched=phase_context!=(uintptr_t)ctx;
++        if(bucket==98 || bucket==222 || bucket==226)
++            bucket = 632 + 2*call_shape + switched;
+         if(bucket==22) bucket=580+2*phase_shape+switched;
+         if(bucket==548) bucket=600+phase_shape+2*phase_disk_fast+switched;
+         record_span(bucket,phase_last,enter);
+@@ -595,6 +598,15 @@
+         if(marker && !ctx->x[2]) phase_ready=1;
+     }
+     phase_last=exit_time;phase_event=event;phase_context=(uintptr_t)ctx;phase_disk_fast=0;
++    if(event==98) {
++        unsigned op=ctx->x[1]&127;
++        call_shape=op==0?0:op==9?1:op==1?2:op==10?3:4;
++    } else if(event==222) {
++        call_shape=5+((ctx->x[3]&32)!=0)*2+((ctx->x[2]&3)!=0);
++    } else if(event==226) {
++        unsigned prot=ctx->x[2]&7;
++        call_shape=prot==0?9:prot==1?10:prot==3?11:prot==5?12:13;
++    }
+     if(event==22) {
+         int32_t timeout=(int32_t)ctx->x[3];
+         phase_shape=timeout==0?0:(timeout<0?1:2);

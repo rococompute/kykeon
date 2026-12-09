@@ -1,0 +1,9 @@
+{
+  "scanner_bytes": 34192,
+  "scanner_allocated_bytes": 36864,
+  "scanner_sha256": "73ee37b4b0c8a575272a6342d669acddfc3a5a0e770f7fcbd7522aa6711537e1",
+  "source_sha256": "55f0fef3f0978c696eb9e98390f3bd9573121dd16d11420841885207d2cf85b5",
+  "ordered_inventory_files": 8481,
+  "metadata_sha256": "7bd81455e2d346d788bd41b9ecbd72946c84b646b8b1ea52ac481a0cde2f5d2e",
+  "release_sha256": "f52c367d96efa3904425cc4badb6044e1f11f59d33c7c628be35d8a0a9198e64"
+}

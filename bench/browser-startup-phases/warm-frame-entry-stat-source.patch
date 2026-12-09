@@ -1,0 +1,11 @@
+--- a/soma/browser_entry.soma
++++ b/soma/browser_entry.soma
+@@ -40,7 +40,7 @@
+     (fun _ => held (descriptors p) (sign (a 0))) cow_ok (fun _ => String.eqb (cstring guest_path (a 0)) "/proc/self/exe"%string) clone_flags in
+   if delegated route then Native.tail_invoke (fun _ => fallback th nr) else
+   let base := fun _ : unit => fallback th nr in
+-  let stat_fd := stat (descriptors p) (fun fd => override th 0 fd (fun _ => override th 1 (a 2) (fun _ => fallback th 80))) base in
++  let stat_fd := fun canonical name => stat (descriptors p) (fun fd => override th 0 fd (fun _ => override th 1 (a 2) (fun _ => fallback th 80))) base canonical name in
+   let fork := fun _ : unit => clone th (a 0) (a 1) (a 2) (a 3) (a 4) in
+   context <- get ctx th ;;
+   let entries := fun _ : unit => make (descriptors p) sign (install th) (fun _ => force dir) (fun _ => force groups)

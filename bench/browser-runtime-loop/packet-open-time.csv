@@ -1,0 +1,257 @@
+vm,launch,path,calls,elapsed_ns
+0,1,Vulkan search,66,200458
+0,1,library directory,352,1783250
+0,1,proc,142,1533208
+0,1,tmp,341,3828750
+0,1,chromium,32,687708
+0,1,etc,18,85583
+0,1,other absolute,182,1829667
+0,1,relative,11,78875
+0,2,Vulkan search,66,196708
+0,2,library directory,352,1884958
+0,2,proc,142,1167667
+0,2,tmp,341,3558958
+0,2,chromium,32,162250
+0,2,etc,18,137625
+0,2,other absolute,160,2040625
+0,2,relative,11,80125
+0,3,Vulkan search,66,202667
+0,3,library directory,352,2760042
+0,3,proc,141,1324542
+0,3,tmp,341,3168333
+0,3,chromium,32,173792
+0,3,etc,18,117667
+0,3,other absolute,160,1844333
+0,3,relative,11,76333
+0,4,Vulkan search,66,197250
+0,4,library directory,352,1771875
+0,4,proc,142,1328125
+0,4,tmp,341,3822792
+0,4,chromium,32,162667
+0,4,etc,18,67042
+0,4,other absolute,161,1464333
+0,4,relative,11,74375
+0,5,Vulkan search,66,243458
+0,5,library directory,352,2112708
+0,5,proc,142,1356167
+0,5,tmp,341,3657458
+0,5,chromium,32,173917
+0,5,etc,18,91667
+0,5,other absolute,161,2044375
+0,5,relative,11,81083
+0,6,Vulkan search,66,199333
+0,6,library directory,352,1330500
+0,6,proc,142,1091167
+0,6,tmp,341,3091667
+0,6,chromium,32,144333
+0,6,etc,18,91167
+0,6,other absolute,161,1546708
+0,6,relative,11,88167
+0,7,Vulkan search,66,314375
+0,7,library directory,352,1403667
+0,7,proc,140,1386083
+0,7,tmp,341,3274083
+0,7,chromium,32,155625
+0,7,etc,18,70583
+0,7,other absolute,161,1552292
+0,7,relative,11,79250
+0,8,Vulkan search,66,221167
+0,8,library directory,352,1307208
+0,8,proc,142,1278417
+0,8,tmp,341,3101875
+0,8,chromium,32,185417
+0,8,etc,18,67875
+0,8,other absolute,159,1419208
+0,8,relative,11,78250
+0,9,Vulkan search,66,203125
+0,9,library directory,352,2216042
+0,9,proc,142,1168250
+0,9,tmp,341,3337667
+0,9,chromium,32,178708
+0,9,etc,18,109083
+0,9,other absolute,159,1585000
+0,9,relative,11,77458
+0,10,Vulkan search,66,211500
+0,10,library directory,352,1442750
+0,10,proc,140,1160208
+0,10,tmp,341,2973875
+0,10,chromium,32,160792
+0,10,etc,18,66083
+0,10,other absolute,160,1981625
+0,10,relative,11,76917
+0,11,Vulkan search,66,216042
+0,11,library directory,352,1369167
+0,11,proc,140,1204625
+0,11,tmp,341,4622625
+0,11,chromium,32,151458
+0,11,etc,18,64958
+0,11,other absolute,154,1419958
+0,11,relative,11,75667
+0,12,Vulkan search,66,236083
+0,12,library directory,352,1415250
+0,12,proc,142,1097208
+0,12,tmp,341,3421958
+0,12,chromium,32,149875
+0,12,etc,18,65792
+0,12,other absolute,161,1678958
+0,12,relative,11,91333
+0,13,Vulkan search,66,233958
+0,13,library directory,352,1402125
+0,13,proc,140,1028500
+0,13,tmp,341,3333417
+0,13,chromium,32,146458
+0,13,etc,18,66917
+0,13,other absolute,156,1432500
+0,13,relative,11,76458
+0,14,Vulkan search,66,232542
+0,14,library directory,352,1369167
+0,14,proc,140,1082792
+0,14,tmp,341,3154542
+0,14,chromium,32,151917
+0,14,etc,18,69375
+0,14,other absolute,156,1492167
+0,14,relative,11,78125
+0,15,Vulkan search,66,242750
+0,15,library directory,352,1398792
+0,15,proc,137,1096875
+0,15,tmp,339,3162958
+0,15,chromium,32,148458
+0,15,etc,18,65792
+0,15,other absolute,161,1875333
+0,15,relative,11,75042
+0,16,Vulkan search,66,230833
+0,16,library directory,352,1372375
+0,16,proc,142,1192625
+0,16,tmp,341,4175333
+0,16,chromium,32,190500
+0,16,etc,18,130042
+0,16,other absolute,154,1445958
+0,16,relative,11,81708
+1,1,Vulkan search,66,302750
+1,1,library directory,352,1827000
+1,1,proc,146,1113417
+1,1,tmp,341,4208167
+1,1,chromium,32,158083
+1,1,etc,18,79417
+1,1,other absolute,160,1479875
+1,1,relative,11,77917
+1,2,Vulkan search,66,208000
+1,2,library directory,352,2785667
+1,2,proc,142,1164292
+1,2,tmp,341,3107500
+1,2,chromium,32,175208
+1,2,etc,18,184542
+1,2,other absolute,160,1622208
+1,2,relative,11,77875
+1,3,Vulkan search,66,570542
+1,3,library directory,352,2065917
+1,3,proc,142,1288458
+1,3,tmp,341,3180958
+1,3,chromium,32,168083
+1,3,etc,18,89458
+1,3,other absolute,161,1969083
+1,3,relative,11,74250
+1,4,Vulkan search,66,201167
+1,4,library directory,352,1353042
+1,4,proc,142,1110042
+1,4,tmp,341,3383292
+1,4,chromium,32,151625
+1,4,etc,18,67750
+1,4,other absolute,159,1411500
+1,4,relative,11,77417
+1,5,Vulkan search,66,358417
+1,5,library directory,352,2398750
+1,5,proc,142,1123667
+1,5,tmp,341,3239042
+1,5,chromium,32,162583
+1,5,etc,18,87500
+1,5,other absolute,161,1557000
+1,5,relative,11,99000
+1,6,Vulkan search,66,258458
+1,6,library directory,352,1372875
+1,6,proc,141,1083542
+1,6,tmp,341,4344708
+1,6,chromium,32,160500
+1,6,etc,18,68042
+1,6,other absolute,161,2010042
+1,6,relative,11,75708
+1,7,Vulkan search,66,293958
+1,7,library directory,352,1417625
+1,7,proc,142,1084917
+1,7,tmp,341,3229333
+1,7,chromium,32,182125
+1,7,etc,18,68500
+1,7,other absolute,160,2962583
+1,7,relative,11,75417
+1,8,Vulkan search,66,389000
+1,8,library directory,352,1653542
+1,8,proc,142,1677167
+1,8,tmp,341,3175250
+1,8,chromium,32,157708
+1,8,etc,18,77708
+1,8,other absolute,159,1433125
+1,8,relative,11,77542
+1,9,Vulkan search,66,231417
+1,9,library directory,352,1912167
+1,9,proc,142,1130292
+1,9,tmp,341,3643000
+1,9,chromium,32,172417
+1,9,etc,18,90625
+1,9,other absolute,154,2130375
+1,9,relative,11,77833
+1,10,Vulkan search,66,566667
+1,10,library directory,352,1332542
+1,10,proc,140,1053250
+1,10,tmp,341,3174083
+1,10,chromium,32,147667
+1,10,etc,18,219958
+1,10,other absolute,154,1482458
+1,10,relative,11,79875
+1,11,Vulkan search,66,206042
+1,11,library directory,352,1297875
+1,11,proc,140,1150625
+1,11,tmp,341,3401667
+1,11,chromium,32,153917
+1,11,etc,18,66875
+1,11,other absolute,156,1781333
+1,11,relative,11,79125
+1,12,Vulkan search,66,202000
+1,12,library directory,352,1570500
+1,12,proc,140,1143292
+1,12,tmp,341,4331125
+1,12,chromium,32,152083
+1,12,etc,18,67708
+1,12,other absolute,156,1765833
+1,12,relative,11,79625
+1,13,Vulkan search,66,233500
+1,13,library directory,352,1418542
+1,13,proc,135,1180000
+1,13,tmp,339,3157708
+1,13,chromium,32,145708
+1,13,etc,18,65583
+1,13,other absolute,154,1699208
+1,13,relative,11,834583
+1,14,Vulkan search,66,193708
+1,14,library directory,352,1381000
+1,14,proc,140,1177167
+1,14,tmp,341,2988333
+1,14,chromium,32,149833
+1,14,etc,18,66833
+1,14,other absolute,156,1769167
+1,14,relative,11,81375
+1,15,Vulkan search,66,211167
+1,15,library directory,352,1366208
+1,15,proc,140,1499833
+1,15,tmp,341,3443625
+1,15,chromium,32,212000
+1,15,etc,18,68875
+1,15,other absolute,155,1509750
+1,15,relative,11,78917
+1,16,Vulkan search,66,365625
+1,16,library directory,352,1333125
+1,16,proc,140,1098958
+1,16,tmp,341,3614042
+1,16,chromium,32,150292
+1,16,etc,18,68625
+1,16,other absolute,157,1530542
+1,16,relative,11,74125

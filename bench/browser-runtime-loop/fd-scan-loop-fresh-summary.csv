@@ -1,0 +1,7 @@
+task,platform,guest_ms,peak_mib
+headless,control,339.35,531.13
+headless,direct scan,335.7,531.06
+headless,apple,330.78,961.55
+headful,control,317.15,545.2
+headful,direct scan,317.25,573.02
+headful,apple,325.79,989.81

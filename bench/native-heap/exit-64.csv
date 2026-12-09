@@ -1,0 +1,3 @@
+vm,before_heap_words,before_native_allocated_bytes,after_native_allocated_bytes,after_heap_words,live_words,free_words,vfs_reachable_words,word_bits
+0,31520208,295931216,214356720,21056679,15038464,5998304,10215433,64
+1,31133206,292843520,213871808,21007531,14968593,6019055,10215377,64

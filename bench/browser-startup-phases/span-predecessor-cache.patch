@@ -1,0 +1,26 @@
+--- a/lx/browser_tables.ml
++++ b/lx/browser_tables.ml
+@@ -366,3 +366,23 @@
+ 
+   end in
+   Checked.preceding, Checked.ordered, Checked.sort, Checked.starting_between
++
++(* Cache one inclusive predecessor interval for the immutable address map. *)
++let preceding =
++  let checked = preceding in
++  let root = Weak.create 1 in
++  let low = ref 0 and high = ref 0 and previous = ref None in
++  fun inclusive key tree ->
++    if not inclusive then checked inclusive key tree
++    else if !low <= key && key <= !high &&
++            (match Weak.get root 0 with Some t -> t == tree | None -> false)
++    then !previous
++    else
++      let found = Address.find_last_opt (fun k -> k <= key) tree in
++      let next = Address.find_first_opt (fun k -> k > key) tree in
++      let value = Option.map snd found in
++      low := (match found with None -> min_int | Some (k, _) -> k);
++      high := (match next with None -> max_int | Some (k, _) -> k - 1);
++      previous := value;
++      Weak.set root 0 (Some tree);
++      value

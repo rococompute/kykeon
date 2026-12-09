@@ -1,0 +1,30 @@
+--- a/soma/browser_packet.soma
++++ b/soma/browser_packet.soma
+@@ -64,7 +64,7 @@
+         each <- get obj_iter tt ;; Native.tail_invoke (fun _ => each hold rights)
+       else Native.Return tt) ;;
+       push <- get enqueue tt ;; _ <-! push pkt q ;; _ <- get set_bytes (ch,add used total) ;;
+-      buf <- get buffer_of tx ;; append <- get append_byte tt ;; _ <-! append buf "p" ;;
++      buf <- get buffer_of tx ;; append <- get append_byte tt ;; _ <-! append buf "p"%char ;;
+       _ <- signal tx notify ;; Native.Return (Some total).
+ Fixpoint copy_out (put : word -> bytes -> word -> word -> unit) data offset size pos ranges :=
+   match ranges with [] => Native.Return pos | (addr,n)::rest =>
+--- a/soma/browser_packet_native.definition
++++ b/soma/browser_packet_native.definition
+@@ -1,6 +1,6 @@
+ From Soma Require Import Native Handles.
+ From Corelib Require Import PrimInt63.
+-From Stdlib Require Import Strings.String List.
++From Stdlib Require Import Strings.String Strings.Ascii List.
+ Local Abbreviation word := PrimInt63.int.
+ OCaml Native External Type obj := "Kernel_objects.Layout.obj".
+ OCaml Native External Type pid := "Browser_identity.Layout.pid".
+@@ -41,7 +41,7 @@
+ OCaml Native External Value enqueue : packet -> queue packet -> unit := "Queue.push".
+ OCaml Native External Value front : queue packet -> option packet := "Queue.peek_opt".
+ OCaml Native External Value pop : queue packet -> packet := "Queue.pop".
+-OCaml Native External Value append_byte : Native.text_buffer -> string -> unit := "Buffer.add_string".
++OCaml Native External Value append_byte : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+ OCaml Native External Value truncate : Native.text_buffer -> word -> unit := "Buffer.truncate".
+ OCaml Native External Value string_size : string -> word := "String.length".
+ OCaml Native External Type bytes := "Bytes.t".

@@ -1,0 +1,33 @@
+--- a/unikernel/lx/lx_stubs.c
++++ b/unikernel/lx/lx_stubs.c
+@@ -322,8 +322,16 @@
++/* One guest vCPU owns the page-table allocator. */
++static uint64_t *spare_table_pages[32];
++static unsigned spare_table_count;
++static size_t live_table_pages;
++
+ static uint64_t *pgt_page(void)
+ {
+     void *p = NULL;
+-    if (posix_memalign(&p, 4096, 4096) != 0)
++    if (spare_table_count)
++        p = spare_table_pages[--spare_table_count];
++    else if (posix_memalign(&p, 4096, 4096) != 0)
+         return NULL;
+     memset(p, 0, 4096);
++    ++live_table_pages;
+     return p;
+ }
+@@ -369,5 +377,11 @@
+             if ((t[i] & 3) == PG_TABLE)
+                 pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
+-    free(t);
++    if (--live_table_pages && spare_table_count < sizeof(spare_table_pages) / sizeof(spare_table_pages[0]))
++        spare_table_pages[spare_table_count++] = t;
++    else
++        free(t);
++    if (!live_table_pages)
++        while (spare_table_count)
++            free(spare_table_pages[--spare_table_count]);
+ }
+ 

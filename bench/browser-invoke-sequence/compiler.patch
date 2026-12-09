@@ -1,0 +1,25 @@
+--- a/plugins/extraction/ocaml.ml
++++ b/plugins/extraction/ocaml.ml
+@@ -439,6 +439,9 @@
+            is_custom export && String.equal (find_custom export) "Soma_effect.export" &&
+            is_custom (get_ind export) && String.equal (find_custom (get_ind export)) "Soma_effect.entry" ->
+         apply2 (pp_callback_sequence table env body)
++    | MLcons (_, invoke, [MLlam _; MLlam _]) as term
++      when native_effect_constructor invoke "Soma_effect.invoke" ->
++        apply2 (str "fun () -> " ++ pp_callback_sequence table env term)
+     | MLcons _ as term when Option.has_some (native_callback_bind term) ->
+         (* Fuse adjacent callback binds into ordinary ordered local bindings.
+            The resulting program remains a thunk until its caller runs it. *)
+@@ -549,6 +552,12 @@
+ 
+ and pp_callback_sequence table env term =
+   match term with
++  | MLcons (_, invoke, [(MLlam _ as primitive); MLlam (name, next)])
++    when native_effect_constructor invoke "Soma_effect.invoke" ->
++    let names, body_env = push_vars [id_of_mlid name] env in
++    str "let " ++ Id.print (List.hd names) ++ str " = " ++
++    pp_apply2 (pp_expr table false env [] primitive) true [str "()"] ++
++    str " in" ++ spc () ++ pp_callback_sequence table body_env next
+   | MLletin (name, value, next) ->
+     let names, body_env = push_vars [id_of_mlid name] env in
+     str "let " ++ Id.print (List.hd names) ++ str " = " ++

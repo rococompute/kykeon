@@ -1,0 +1,73 @@
+--- a/unikernel/lx/lx_stubs.c
++++ b/unikernel/lx/lx_stubs.c
+@@ -322,8 +322,57 @@
+-static uint64_t *pgt_page(void)
+-{
+-    void *p = NULL;
+-    if (posix_memalign(&p, 4096, 4096) != 0)
+-        return NULL;
+-    memset(p, 0, 4096);
+-    return p;
+-}
++#define PGT_SLAB_BYTES (16u * 4096)
++#define PGT_FREE_SLOTS 0xfffeu
++
++/* Slot zero holds metadata. Only non-full slabs are linked. */
++struct pgt_slab {
++    struct pgt_slab *next;
++    struct pgt_slab **link;
++    unsigned available;
++};
++
++static struct pgt_slab *pgt_available;
++
++static void pgt_link(struct pgt_slab *s)
++{
++    s->next = pgt_available;
++    s->link = &pgt_available;
++    if (s->next) s->next->link = &s->next;
++    pgt_available = s;
++}
++
++static void pgt_unlink(struct pgt_slab *s)
++{
++    *s->link = s->next;
++    if (s->next) s->next->link = s->link;
++}
++
++static uint64_t *pgt_page(void)
++{
++    struct pgt_slab *s = pgt_available;
++    if (!s) {
++        void *storage;
++        if (posix_memalign(&storage, PGT_SLAB_BYTES, PGT_SLAB_BYTES))
++            return NULL;
++        s = storage;
++        s->available = PGT_FREE_SLOTS;
++        pgt_link(s);
++    }
++    unsigned slot = __builtin_ctz(s->available);
++    s->available &= ~(1u << slot);
++    if (!s->available) pgt_unlink(s);
++    void *page = (char *)s + slot * 4096;
++    memset(page, 0, 4096);
++    return page;
++}
++
++static void pgt_release_page(uint64_t *page)
++{
++    uintptr_t address = (uintptr_t)page;
++    struct pgt_slab *s = (void *)(address & ~(uintptr_t)(PGT_SLAB_BYTES - 1));
++    unsigned slot = (address - (uintptr_t)s) / 4096;
++    if (!s->available) pgt_link(s);
++    s->available |= 1u << slot;
++    if (s->available == PGT_FREE_SLOTS) {
++        pgt_unlink(s);
++        free(s);
++    }
++}
+@@ -370,3 +419,3 @@
+                 pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
+-    free(t);
++    pgt_release_page(t);
+ }

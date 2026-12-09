@@ -1,0 +1,20 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -76,9 +76,15 @@
+  * do not pay a branch for every byte in the freestanding libc memcmp. */
+ static int snap_equal(const uint64_t *a, const uint64_t *b)
+ {
+-    for (size_t i = 0; i < 512; i += 8) {
++    /* Most unequal pages differ near the start. After the first cache
++     * line, amortize the equality test across a larger block. */
++    uint64_t first = 0;
++    for (size_t i = 0; i < 8; ++i)
++        first |= a[i] ^ b[i];
++    if (first) return 0;
++    for (size_t i = 0; i < 512; i += 32) {
+         uint64_t different = 0;
+-        for (size_t j = 0; j < 8; ++j)
++        for (size_t j = 0; j < 32; ++j)
+             different |= a[i + j] ^ b[i + j];
+         if (different) return 0;
+     }

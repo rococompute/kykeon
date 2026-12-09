@@ -1,0 +1,111 @@
+{
+  "cpu": "Apple M4 Pro",
+  "host_bytes": 25769803776,
+  "macos": "26.6.1",
+  "tools": {
+    "container": "container CLI version 0.1.0 (build: release, commit: 0fd8692)",
+    "limactl": "limactl version 2.3.0",
+    "qemu-system-aarch64": "QEMU emulator version 10.0.2",
+    "docker_engine": "29.10.1"
+  },
+  "kykeon_head": "22cf2241a3ca89519e0133315862c5646b4ca008",
+  "files_sha256": {
+    "unikernel/dist/agent.hvt": "5d272befcc7b6e8a7a1c24a4019771b8f775186e32de0e8858dcc4521b7446c7",
+    "build/local-solo5/tenders/hvt/solo5-hvt": "76479d806a6315c0c8f172ad232d15613c81aad2431bfb43fd4d8043e83ba927",
+    "scripts/agent.sh": "3f5544fd665c0b0a11f1031439ca1626244c4db7c57e86e870b607e067661d38",
+    "scripts/pack-agent-root.py": "1a8dbd07c69aacc4d4048b685564654eb580554efa0140b6db566f4b6b82016f",
+    "bench/coding-agents/compare_launch.py": "7f20ec23722308b1e8209c1db2563da6f7d7c8c7d806fc8a746a670c6b2985e8",
+    "bench/coding-agents/compare_runtimes.py": "2d17626ca0a4ad9fdd5a889deddf746cb967f8a6a0f75d3867bf8dcf443830aa",
+    "bench/coding-agents/vm_usage.py": "272b8be7b8fea85a8ad4c240bd7dd51a8ba6a1556c8aec0f31288bd7c22ab3e3"
+  },
+  "images": {
+    "codex": {
+      "oci_index": "sha256:53d1856769029983a1a8b3b1eff17d83b063e3cd54c4d96106e8fb0e7617bfaf",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:6cf91ae6f2b6fb91191feedca6d1422db0f8514db8c6b1406deafaddf12ef1c1",
+        "sha256:fe74d05662d04b7adb874cf97906f34833565f4bf0ea04f895f055ecf41c1561",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:27842d87386f8f45a50b41db873870703943cbe7b978282a4ace131168865bc0"
+    },
+    "claude": {
+      "oci_index": "sha256:1a322514a91cb264d802d414f7aa6374f50551762e9e97656e90d94a78cf840b",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:2c466a9811303bbbdad3f601746f2d3af1902c55fa9cadc04452df7540736df8",
+        "sha256:2f138ac807fff45742789b3798565b2488eb7c23bfec3d4c7d478282589cddc9",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:3aaabd7efd6a5fab8bfa5740dd067338cc651db633fcab7daac60ed5b11c91d5"
+    },
+    "grok": {
+      "oci_index": "sha256:076dc763d027545d796688e216a31e1b588a95a245cb3b96ae975a555940a23f",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:c96fc3b4b7f92c3daaf9a40f59966c77501d44457de8d11afbb3315964592c24",
+        "sha256:e9beb18ce7f97b2c62027352f90c7a42b6a5abe086180731e4721f74936b8dc0",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:2b0d1118461a22d411d53e94938805bde30597906cf946ec4fe2c9d24657f620"
+    },
+    "muse": {
+      "oci_index": "sha256:1fe7e0d0972254212db83ea8385f82e6d20b126bc061c7d1ecd0ad65a61ebd8f",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:6ae54a615e0653236b637804111c9ea1a38ba5ca75af5c82090b429f31b17c68",
+        "sha256:32285a58b75bde68b8d29d8d7e708f82f575bf1c987c5f2ad340a9e58c37180a",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:c0c61a149e8eb604a84d2b9de0c96ab54f766e5617c31f14892bb809c23bff38"
+    },
+    "pi": {
+      "oci_index": "sha256:6b272ec5b26410a5a31007880c331da2b69d27c197559c91ea384fba77cdb0ea",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:e6526d8919a20a57a0e287ac0c3553854f62ab739eb53895df3486de6fde19cd",
+        "sha256:ce69b2b03f3cfe6467caff0ba092685748de0265d80fdbd8b48ec2e86559f10e",
+        "sha256:0afe926bd51a4f45a58a04f75bcd0c75da8eae943a830843bbf655c5c09fb810",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:49d4bc4ebc412ca7a9384aaf6b830e9213db13e98d3b9eefab9fe772f43c43e5"
+    },
+    "opencode": {
+      "oci_index": "sha256:f3c57807b73dffbc342baca71539e0ab74460ce4f3b78dc37fa8e64e6e369bbf",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:06860ef7bf385e82666c4ee67419f8264449ed9e04989be9518993405340ae2b",
+        "sha256:85ad6d4e83d1f805be97a1c5f297be10b6a61c7973e5ae3a736d92655dc01cc0",
+        "sha256:c85037b5749753ff48e69b6654697bd38b2b85f19e135834c004cba16a15235b",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:4fe7ce745216632c9663d66d818ee6660277d8afa77d2a424c8844b75a32071c"
+    },
+    "prime": {
+      "oci_index": "sha256:ab913b2a6653648f2f461bd2a88ff06aeec93a3c4ae9e6e28e57e15aa937d453",
+      "linux_layers": [
+        "sha256:1f75ccad0a0d377a87a5f8c58b8a254a5dcfb680fe54cc9cce526208b85968ea",
+        "sha256:0c32e8e90d6ce238056264ffdde3a4ed2f474d71417e289c8e6f30bd3bd0d9a2",
+        "sha256:06860ef7bf385e82666c4ee67419f8264449ed9e04989be9518993405340ae2b",
+        "sha256:6368e86a4740e9dbdb6dd12d5128d2dac00fe0d4c7bcd627ab2cf247b61ba87f",
+        "sha256:4dc1a4d212cef089f1e194feb2752725635dc1e40e64b23083df7b7e0160aa5e",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "qemu_snapshot_manifest": "sha256:ef55142da41b6e67fc4c84e7064167dbdb186ace8bf16d1234bb13c057dd19a1"
+    }
+  },
+  "tender_text_sha256": "653af2f0ddaa55eca5b0f6580fb79cdb70b937815d287facc494f8d34454d9f2"
+}

@@ -1,0 +1,10 @@
+{"case": "matching", "first_page": "P", "private_tail": "D"}
+{"case": "unaligned", "first_page": "P", "private_tail": "D"}
+{"case": "short", "first_page": "D", "private_tail": "D"}
+{"case": "malformed", "first_page": "D", "private_tail": "D"}
+{"case": "replaced-prefix", "first_page": "D", "private_tail": "D"}
+{"case": "modified-prefix", "first_page": "D", "private_tail": "D"}
+{"case": "replaced-run", "first_page": "D", "private_tail": "D"}
+{"case": "modified-run", "first_page": "D", "private_tail": "D"}
+{"case": "missing", "first_page": "D", "private_tail": "D"}
+{"case": "symlink", "first_page": "D", "private_tail": "D"}

@@ -1,0 +1,73 @@
+round,task,case,ms,peak_mib
+0,headful,existing release image,1135.53275,0.0
+0,headful,regenerated guest,335.382417,0.0
+0,headful,Apple,334.384958,0.0
+0,headless,existing release image,1148.3,0.0
+0,headless,regenerated guest,366.8,0.0
+0,headless,Apple,336.582375,0.0
+1,headless,Apple,329.8335,0.0
+1,headless,existing release image,374.9,0.0
+1,headless,regenerated guest,371.1,0.0
+1,headful,Apple,249.03575,0.0
+1,headful,existing release image,462.048042,0.0
+1,headful,regenerated guest,394.682166,0.0
+2,headful,regenerated guest,346.292958,0.0
+2,headful,Apple,346.507833,0.0
+2,headful,existing release image,459.886875,0.0
+2,headless,regenerated guest,372.4,0.0
+2,headless,Apple,326.758708,0.0
+2,headless,existing release image,369.9,0.0
+3,headless,Apple,328.080917,0.0
+3,headless,regenerated guest,371.5,0.0
+3,headless,existing release image,373.1,0.0
+3,headful,Apple,327.09425,0.0
+3,headful,regenerated guest,339.706458,0.0
+3,headful,existing release image,373.199625,0.0
+4,headful,regenerated guest,348.979833,0.0
+4,headful,existing release image,413.0365,0.0
+4,headful,Apple,325.588959,0.0
+4,headless,regenerated guest,366.2,0.0
+4,headless,existing release image,375.7,0.0
+4,headless,Apple,340.051334,0.0
+5,headless,existing release image,367.5,0.0
+5,headless,Apple,342.082625,0.0
+5,headless,regenerated guest,370.8,0.0
+5,headful,existing release image,393.972375,0.0
+5,headful,Apple,257.398084,0.0
+5,headful,regenerated guest,409.083084,0.0
+6,headful,regenerated guest,551.503417,684.2207412719727
+6,headful,Apple,325.688708,993.0644912719727
+6,headful,existing release image,476.699334,660.1738662719727
+6,headless,regenerated guest,372.5,586.9236831665039
+6,headless,Apple,254.3335,961.6426162719727
+6,headless,existing release image,374.4,570.2205352783203
+7,headless,Apple,344.617292,961.2362976074219
+7,headless,existing release image,370.6,568.4861602783203
+7,headless,regenerated guest,379.2,586.3611831665039
+7,headful,Apple,329.739833,990.0488433837891
+7,headful,existing release image,563.45625,659.4238662719727
+7,headful,regenerated guest,345.330916,630.3769454956055
+8,headful,Apple,330.929541,991.1894912719727
+8,headful,regenerated guest,519.774416,686.4707641601562
+8,headful,existing release image,456.338125,651.9394912719727
+8,headless,Apple,345.826875,961.7832183837891
+8,headless,regenerated guest,365.6,588.2986831665039
+8,headless,existing release image,371.9,567.3142852783203
+9,headless,regenerated guest,368.5,588.7361831665039
+9,headless,existing release image,385.2,567.6268081665039
+9,headless,Apple,331.498459,961.3456726074219
+9,headful,regenerated guest,362.912666,645.3769454956055
+9,headful,existing release image,456.948125,648.5644683837891
+9,headful,Apple,335.958833,989.2051391601562
+10,headful,existing release image,340.64975,612.2675704956055
+10,headful,regenerated guest,339.691,627.0956954956055
+10,headful,Apple,329.737083,992.3457412719727
+10,headless,existing release image,372.7,567.4861602783203
+10,headless,regenerated guest,371.8,588.7518310546875
+10,headless,Apple,336.555792,961.2362976074219
+11,headless,existing release image,373.3,561.7517852783203
+11,headless,Apple,337.984709,961.5488662719727
+11,headless,regenerated guest,365.7,588.7049560546875
+11,headful,existing release image,355.016917,624.7050476074219
+11,headful,Apple,326.595208,989.2519912719727
+11,headful,regenerated guest,348.210125,639.8925933837891

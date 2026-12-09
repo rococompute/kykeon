@@ -1,0 +1,59 @@
+--- a/soma/kernel_events.soma
++++ b/soma/kernel_events.soma
+@@ -287,6 +287,13 @@
+   Native.Invoke (fun _ =>
+     let '(_, value) := Native.opaque (owner, primitive tt) in
+     Native.Continue (next value)) Native.Return.
++Definition completed_action {Owner State Result : Type} (owner : Owner)
++    (primitive : unit -> unit) (next : State)
++    : Native.program (Native.progress State Result) :=
++  Native.Invoke (fun _ =>
++    let '(keep, _) := Native.opaque (next, primitive tt) in
++    let '(_, following) := Native.opaque (owner, keep) in
++    Native.Continue following) Native.Return.
+ Definition native_apply {A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+  Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
+ Section NativeExecution.
+@@ -306,32 +313,32 @@
+  |Events_install p o cloexec next=>following_action action(fun _=>NativeBindings.install ops p o cloexec) next
+  |Events_timespec address next=>following_action action(fun _=>NativeBindings.timespec ops address) next
+  |Events_clock next=>following_action action(fun _=>NativeBindings.clock ops tt) next
+- |Events_zero address size next=>native_invoke action(fun _=>NativeBindings.zero ops address size)(fun _=>Native.Return(Native.Continue next))
+- |Events_notify next=>native_invoke action(fun _=>NativeBindings.notify ops tt)(fun _=>Native.Return(Native.Continue next))
++ |Events_zero address size next=>completed_action action(fun _=>NativeBindings.zero ops address size) next
++ |Events_notify next=>completed_action action(fun _=>NativeBindings.notify ops tt) next
+  |Events_timer_get timer field next=>following_action action(fun _=>NativeBindings.timer_get ops timer field) next
+- |Events_timer_set timer field value next=>native_invoke action(fun _=>NativeBindings.timer_set ops timer field value)(fun _=>Native.Return(Native.Continue next))
++ |Events_timer_set timer field value next=>completed_action action(fun _=>NativeBindings.timer_set ops timer field value) next
+  |Events_member table number next=>following_action action(fun _=>NativeBindings.member ops table number) next
+  |Events_find table number next=>following_action action(fun _=>NativeBindings.find ops table number) next
+- |Events_remove table number next=>native_invoke action(fun _=>NativeBindings.remove ops table number)(fun _=>Native.Return(Native.Continue next))
+- |Events_insert table number entry next=>native_invoke action(fun _=>NativeBindings.insert ops table number entry)(fun _=>Native.Return(Native.Continue next))
++ |Events_remove table number next=>completed_action action(fun _=>NativeBindings.remove ops table number) next
++ |Events_insert table number entry next=>completed_action action(fun _=>NativeBindings.insert ops table number entry) next
+  |Events_entry mask data object_ last generation next=>following_action action(fun _=>NativeBindings.entry ops mask data object_ last generation) next
+  |Events_entry_object entry next=>following_action action(fun _=>NativeBindings.entry_object ops entry) next
+  |Events_entry_get entry field next=>following_action action(fun _=>NativeBindings.entry_get ops entry field) next
+- |Events_entry_set entry field value next=>native_invoke action(fun _=>NativeBindings.entry_set ops entry field value)(fun _=>Native.Return(Native.Continue next))
++ |Events_entry_set entry field value next=>completed_action action(fun _=>NativeBindings.entry_set ops entry field value) next
+  |Events_generation object_ next=>following_action action(fun _=>NativeBindings.generation ops object_) next
+  |Events_ready object_ mask next=>following_action action(fun _=>NativeBindings.ready ops object_ mask) next
+  |Events_report entry next=>following_action action(fun _=>NativeBindings.report ops entry) next
+  |Events_read32 address next=>following_action action(fun _=>NativeBindings.read32 ops address) next
+  |Events_read64 address next=>following_action action(fun _=>NativeBindings.read64 ops address) next
+- |Events_write32 address value next=>native_invoke action(fun _=>NativeBindings.write32 ops address value)(fun _=>Native.Return(Native.Continue next))
+- |Events_write64 address value next=>native_invoke action(fun _=>NativeBindings.write64 ops address value)(fun _=>Native.Return(Native.Continue next))
++ |Events_write32 address value next=>completed_action action(fun _=>NativeBindings.write32 ops address value) next
++ |Events_write64 address value next=>completed_action action(fun _=>NativeBindings.write64 ops address value) next
+  |Events_counter value next=>native_invoke action(fun _=>NativeBindings.counter ops value)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+  |Events_counter_get counter next=>following_action action(fun _=>NativeBindings.counter_get ops counter) next
+- |Events_counter_set counter value next=>native_invoke action(fun _=>NativeBindings.counter_set ops counter value)(fun _=>Native.Return(Native.Continue next))
++ |Events_counter_set counter value next=>completed_action action(fun _=>NativeBindings.counter_set ops counter value) next
+  |Events_objects table next=>following_action action(fun _=>NativeBindings.objects ops table) next
+  |Events_refs object_ next=>following_action action(fun _=>NativeBindings.refs ops object_) next
+  |Events_read_i32 address next=>following_action action(fun _=>NativeBindings.read_i32 ops address) next
+- |Events_write16 address value next=>native_invoke action(fun _=>NativeBindings.write16 ops address value)(fun _=>Native.Return(Native.Continue next))
++ |Events_write16 address value next=>completed_action action(fun _=>NativeBindings.write16 ops address value) next
+  |Events_indices count next=>following_action action(fun _=>NativeBindings.indices ops count) next
+  |Events_iter table body next=>Native.Bind
+    (Native.New_callback(fun _ entry=>native_apply body entry(fun selected=>Native.Call_callback unit_run selected)))

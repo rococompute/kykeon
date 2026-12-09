@@ -1,0 +1,64 @@
+--- a/duniverse/lwt/src/core/lwt.ml
++++ b/duniverse/lwt/src/core/lwt.ml
+@@ -362,7 +362,13 @@
+       type t = int
+       let compare = compare
+     end)
+-type storage = (unit -> unit) Storage_map.t
++type storage = {
++  bindings : (unit -> unit) Storage_map.t;
++  mutable even_lookup : int * (unit -> unit) option;
++  mutable odd_lookup : int * (unit -> unit) option;
++}
++let storage_of bindings = {bindings; even_lookup = (-1, None); odd_lookup = (-1, None)}
++let no_bindings = storage_of Storage_map.empty
+ 
+ 
+ 
+@@ -775,10 +781,18 @@
+     {id = id; value = None}
+ 
+   (* generic storage *)
+-  let empty_storage = Storage_map.empty
++  let empty_storage = no_bindings
+ 
+   let get_from_storage key storage =
+-    match Storage_map.find_opt key.id storage with
++    let even = key.id land 1 = 0 in
++    let id, previous = if even then storage.even_lookup else storage.odd_lookup in
++    let found = if id = key.id then previous else begin
++      let found = Storage_map.find_opt key.id storage.bindings in
++      let entry = key.id, found in
++      if even then storage.even_lookup <- entry else storage.odd_lookup <- entry;
++      found
++    end in
++    match found with
+     | Some refresh ->
+       refresh ();
+       let value = key.value in
+@@ -790,12 +804,13 @@
+     match value with
+     | Some _ ->
+       let refresh = fun () -> key.value <- value in
+-      Storage_map.add key.id refresh storage
++      storage_of (Storage_map.add key.id refresh storage.bindings)
+     | None ->
+-      Storage_map.remove key.id storage
++      let remaining = Storage_map.remove key.id storage.bindings in
++      if remaining == storage.bindings then storage else storage_of remaining
+ 
+   (* built-in storage: propagated by bind and such *)
+-  let current_storage = ref Storage_map.empty
++  let current_storage = ref no_bindings
+ 
+   let get key = get_from_storage key !current_storage
+ 
+@@ -1276,7 +1291,7 @@
+      The name should probably be [abaondon_resolution_loop]. *)
+   let abandon_wakeups () =
+     if !current_callback_nesting_depth <> 0 then
+-      leave_resolution_loop Storage_map.empty
++      leave_resolution_loop no_bindings
+ 
+ 
+ 

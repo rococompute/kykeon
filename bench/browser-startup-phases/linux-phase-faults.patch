@@ -1,0 +1,59 @@
+--- a/driver.c
++++ b/driver.c
+@@ -16,6 +16,32 @@
+     return (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+ }
+ 
++#include <pthread.h>
++#include <fcntl.h>
++#include <stdatomic.h>
++struct reading {uint64_t begin,end,user,system,minor_major,major;};
++static struct reading data[2048];
++static atomic_int stop_reading;
++static unsigned used_samples;
++static void *sample(void *unused) {
++    int vm=open("/proc/vmstat",O_RDONLY),cpu=open("/proc/stat",O_RDONLY);
++    if(vm<0 || cpu<0)abort();
++    struct timespec delay={.tv_nsec=4000000};
++    do {
++        if(used_samples>=2048)abort();
++        struct reading *r=&data[used_samples++];
++        char buf[32768];uint64_t user,nice,sys,irq,soft;
++        r->begin=now();
++        ssize_t n=pread(vm,buf,sizeof(buf)-1,0);if(n<1)abort();buf[n]=0;
++        char *p=strstr(buf,"\npgfault "), *m=strstr(buf,"\npgmajfault ");
++        if(!p||!m||sscanf(p," pgfault %" SCNu64,&r->minor_major)!=1||sscanf(m," pgmajfault %" SCNu64,&r->major)!=1)abort();
++        n=pread(cpu,buf,sizeof(buf)-1,0);if(n<1)abort();buf[n]=0;
++        if(sscanf(buf,"cpu %" SCNu64 " %" SCNu64 " %" SCNu64 " %*u %*u %" SCNu64 " %" SCNu64,&user,&nice,&sys,&irq,&soft)!=5)abort();
++        r->user=user+nice;r->system=sys+irq+soft;r->end=now();
++        nanosleep(&delay,NULL);
++    } while (!atomic_load(&stop_reading));
++    close(vm);close(cpu);return NULL;
++}
+ static int launch(int iteration, int reuse)
+ {
+     char profile[80], output[16384];
+@@ -36,6 +62,9 @@
+         _exit(127);
+     }
+     close(channel[1]);
++    int monitor=getenv("SAMPLE_VM")!=NULL;
++    pthread_t monitor_thread;
++    if(monitor){used_samples=0;atomic_store(&stop_reading,0);if(pthread_create(&monitor_thread,NULL,sample,NULL))abort();}
+     size_t used = 0;
+     while (used < sizeof(output) - 1) {
+         ssize_t n = read(channel[0], output + used, sizeof(output) - 1 - used);
+@@ -60,6 +89,13 @@
+     uint64_t m1 = now();
+     if (clock_gettime(CLOCK_REALTIME, &rt)) return 7;
+     uint64_t m2 = now();
++    if(monitor){
++        atomic_store(&stop_reading,1);pthread_join(monitor_thread,NULL);
++        for(unsigned i=0;i<used_samples;i++){
++            struct reading *r=data+i;
++            printf("LINUX %d %llu %llu %llu %llu %llu %llu %ld\n",iteration,(unsigned long long)r->begin,(unsigned long long)r->end,(unsigned long long)r->user,(unsigned long long)r->system,(unsigned long long)r->minor_major,(unsigned long long)r->major,sysconf(_SC_CLK_TCK));
++        }
++    }
+     printf("NAV %d %llu %llu %llu %llu %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", iteration, origin, response, entered, done_js, m1, (uint64_t)rt.tv_sec*1000000000 + (uint64_t)rt.tv_nsec,m2);
+     printf("PHASE %d %" PRIu64 " %" PRIu64 " %" PRIu64 "\n", iteration, start, arrival, end);
+     fflush(stdout);

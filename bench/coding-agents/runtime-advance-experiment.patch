@@ -1,0 +1,11 @@
+--- a/soma/kernel_runtime.soma
++++ b/soma/kernel_runtime.soma
+@@ -157,7 +157,7 @@
+   Native.Return (Native.Finish result).
+ Definition advance {S R A} (primitive : unit -> A) (next : A -> S) :
+     Native.program (Native.progress S R) :=
+-  Native.Invoke primitive (fun value => continue (next value)).
++  Native.tail_invoke (fun _ => Native.Continue (next (primitive tt))).
+ 
+ Definition handler_step (current : handler_action T Soma.Handles.exception_value) :=
+   match current with

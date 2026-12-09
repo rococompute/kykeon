@@ -1,0 +1,15 @@
+--- a/browser_frames.soma
++++ b/browser_frames.soma
+@@ -62,9 +62,9 @@
+   if PrimInt63.ltsb count (size table) then
+     Native.Loop (fun i => if PrimInt63.ltsb i count then
+       let page := page_at start i in
+-      _ <- (if eligible page then exists_ <- Native.Table_mem table page ;;
+-        if exists_ then Native.Table_replace selected page tt else Native.Return tt
+-        else Native.Return tt) ;;
++      exists_ <- Native.Table_mem table page ;;
++      _ <- (if exists_ && eligible page then Native.Table_replace selected page tt
++            else Native.Return tt) ;;
+       Native.Return (Native.Continue (PrimInt63.add i 1))
+     else Native.Return (Native.Finish tt)) 0
+   else

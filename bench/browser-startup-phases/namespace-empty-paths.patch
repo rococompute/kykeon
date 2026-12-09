@@ -1,0 +1,12 @@
+--- a/lx/kernel.ml
++++ b/lx/kernel.ml
+@@ -34159,6 +34159,9 @@
+                           ()))
+                    ())
+                in
++               if not (Browser_namespace.path_syscall (Obj.magic nr)) then
++                 fun () -> dispatch (fun _ -> "") (fun _ -> "") (fun _ -> None) ()
++               else
+                let native_before = Obj.magic
+                                      (fun body () -> fun a b c -> body a b c ())
+                                      dispatch in fun () -> let route = native_before () in 

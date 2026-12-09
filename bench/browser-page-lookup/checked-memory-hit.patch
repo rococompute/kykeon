@@ -1,0 +1,19 @@
+--- a/kernel_memory.soma
++++ b/kernel_memory.soma
+@@ -202,7 +202,15 @@
+   end.
+ 
+ Definition perform {A} (ops : effects) (plan : memory_action H A) := Native.Export (
+-  Native.Loop (perform_step ops) plan).
++  match plan with
++  | Memory_lookup owner key next =>
++      Native.Invoke (fun _ => lookup ops owner key) (fun found =>
++        match next found with
++        | Memory_done value => Native.Return value
++        | more => Native.Loop (perform_step ops) more
++        end)
++  | other => Native.Loop (perform_step ops) other
++  end).
+ End Execution.
+ Definition build_effects := @Build_effects.
+ Definition live_pages {P : Type} (state : space_state P) := space_pages state.

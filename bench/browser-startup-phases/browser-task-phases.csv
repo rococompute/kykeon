@@ -1,0 +1,41 @@
+vm,platform,source_function,source_file,phase,task_starts
+0,control,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,after navigation,27
+0,control,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,pre-navigation,84
+0,control,Notify,mojo/public/cpp/system/simple_watcher.cc,after navigation,260
+0,control,Notify,mojo/public/cpp/system/simple_watcher.cc,before fork,4
+0,control,Notify,mojo/public/cpp/system/simple_watcher.cc,pre-navigation,416
+0,control,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,after navigation,304
+0,control,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,pre-navigation,206
+0,control,OnTimerTick,ui/gfx/animation/animation_runner.cc,after navigation,6
+0,control,OnTimerTick,ui/gfx/animation/animation_runner.cc,pre-navigation,18
+0,control,UpdateEntries,components/leveldb_proto/internal/proto_leveldb_wrapper.cc,pre-navigation,94
+0,apple,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,after navigation,10
+0,apple,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,pre-navigation,20
+0,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,after navigation,174
+0,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,before fork,4
+0,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,pre-navigation,241
+0,apple,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,after navigation,106
+0,apple,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,pre-navigation,88
+0,apple,OnTimerTick,ui/gfx/animation/animation_runner.cc,after navigation,3
+0,apple,OnTimerTick,ui/gfx/animation/animation_runner.cc,pre-navigation,6
+0,apple,UpdateEntries,components/leveldb_proto/internal/proto_leveldb_wrapper.cc,pre-navigation,76
+1,control,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,after navigation,27
+1,control,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,pre-navigation,84
+1,control,Notify,mojo/public/cpp/system/simple_watcher.cc,after navigation,246
+1,control,Notify,mojo/public/cpp/system/simple_watcher.cc,before fork,4
+1,control,Notify,mojo/public/cpp/system/simple_watcher.cc,pre-navigation,420
+1,control,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,after navigation,304
+1,control,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,pre-navigation,204
+1,control,OnTimerTick,ui/gfx/animation/animation_runner.cc,after navigation,6
+1,control,OnTimerTick,ui/gfx/animation/animation_runner.cc,pre-navigation,21
+1,control,UpdateEntries,components/leveldb_proto/internal/proto_leveldb_wrapper.cc,pre-navigation,94
+1,apple,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,after navigation,8
+1,apple,NotifyIsChipShowingChange,chrome/browser/ui/views/page_action/page_action_view.cc,pre-navigation,21
+1,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,after navigation,227
+1,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,before fork,4
+1,apple,Notify,mojo/public/cpp/system/simple_watcher.cc,pre-navigation,236
+1,apple,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,after navigation,121
+1,apple,Release,mojo/public/cpp/bindings/lib/associated_group_controller.cc,pre-navigation,71
+1,apple,OnTimerTick,ui/gfx/animation/animation_runner.cc,after navigation,3
+1,apple,OnTimerTick,ui/gfx/animation/animation_runner.cc,pre-navigation,6
+1,apple,UpdateEntries,components/leveldb_proto/internal/proto_leveldb_wrapper.cc,pre-navigation,72

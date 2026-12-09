@@ -1,0 +1,40 @@
+--- a/tenders/hvt/hvt_hvf_aarch64.c
++++ b/tenders/hvt/hvt_hvf_aarch64.c
+@@ -282,16 +282,37 @@
+         errx(1, "HVF: hv_vcpu_set_vtimer_mask() failed: 0x%x", ret);
+ }
+ 
++#include <mach/mach_time.h>
++#include <pthread.h>
++#include <unistd.h>
++#include <stdio.h>
++static void *sample_clock(void *ptr) {
++    hv_vcpu_t cpu = *(hv_vcpu_t *)ptr;
++    while (1) {
++        usleep(500);
++        hv_vcpus_exit(&cpu,1);
++    }
++    return NULL;
++}
+ int hvt_vcpu_loop(struct hvt *hvt)
+ {
+     struct hvt_b *hvb = hvt->b;
+     hv_return_t ret;
+ 
++    pthread_t sampler;
++    if (pthread_create(&sampler,NULL,sample_clock,&hvb->vcpu)) errx(1,"sampler");
+     while (1) {
+         ret = hv_vcpu_run(hvb->vcpu);
+         if (ret != HV_SUCCESS)
+             errx(1, "HVF: hv_vcpu_run() failed: 0x%x", ret);
+ 
++        if (hvb->vcpu_exit->reason == HV_EXIT_REASON_CANCELED) {
++            mach_timebase_info_data_t tb; mach_timebase_info(&tb);
++            unsigned long ns=(unsigned long)((__uint128_t)mach_absolute_time()*tb.numer/tb.denom);
++            fprintf(stderr,"PC_SAMPLE %lu %lx %lx %lx\n",ns,(unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_CPSR),(unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_PC),
++                    (unsigned long)aarch64_get_reg(hvb->vcpu,HV_REG_LR));
++            continue;
++        }
+         int handled = 0;
+         for (hvt_vmexit_fn_t *fn = hvt_core_vmexits; *fn && !handled; fn++)
+             handled = ((*fn)(hvt) == 0);

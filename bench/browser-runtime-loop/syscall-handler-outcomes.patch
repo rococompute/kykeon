@@ -1,0 +1,109 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -553,6 +553,46 @@
+     return Val_unit;
+ }
+ 
++
++#include <stdio.h>
++static uint64_t split_ticks(void) {
++    uint64_t ticks;
++    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(ticks) :: "memory");
++    return ticks;
++}
++static uint64_t split_kernel[580], split_count[580], split_user, split_previous;
++static unsigned split_event, split_phase;
++static int split_report;
++static uint64_t portions[580][3], states[580][3], cursor, epoch, stack_epoch[1024];
++static unsigned depth, outcome = 3;
++static uint64_t segment[3], completed[580][4][3], samples[580][4];
++static void account_until(uint64_t now) {
++ if(split_phase) {
++  unsigned category=depth==0 ? 0 : depth<=1024 && stack_epoch[depth-1]==epoch ? 1 : 2;
++  portions[split_event][category]+=now-cursor; segment[category]+=now-cursor;
++ }
++ cursor=now;
++}
++value handler_enter(value u) { (void)u; account_until(split_ticks()); if(depth<1024)stack_epoch[depth]=epoch;depth++;return Val_unit; }
++value handler_exit(value number,value state) {
++ account_until(split_ticks());if(depth==0)__builtin_trap();
++ if(depth<=1024 && stack_epoch[depth-1]==epoch)outcome=Long_val(state);
++ depth--;
++ if(split_phase && Long_val(number)>=0 && Long_val(number)<580)states[Long_val(number)][Long_val(state)]++;
++ return Val_unit;
++}
++static void emit_split(void) {
++    unsigned long hz;
++    __asm__ volatile("mrs %0,cntfrq_el0":"=r"(hz));
++    printf("EXECLEVEL %u %lu %lu\n", split_phase, hz, (unsigned long)split_user);
++    for(unsigned i=0;i<580;i++) if(split_count[i])
++        printf("AFTERTRAP %u %u %lu %lu\n",split_phase,i,(unsigned long)split_count[i],(unsigned long)split_kernel[i]);
++    for(unsigned i=0;i<580;i++) if(split_count[i] || states[i][0] || states[i][1] || states[i][2])
++      printf("HANDLER %u %u %lu %lu %lu %lu %lu %lu\n",split_phase,i,portions[i][0],portions[i][1],portions[i][2],states[i][0],states[i][1],states[i][2]);
++    for(unsigned i=0;i<580;i++) for(unsigned j=0;j<4;j++) if(samples[i][j])
++      printf("OUTCOME %u %u %u %lu %lu %lu %lu\n",split_phase,i,j,samples[i][j],completed[i][j][0],completed[i][j][1],completed[i][j][2]);
++    fflush(stdout);
++}
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
+ value lx_enter_space(value c, value vttbr)
+ {
+@@ -585,7 +625,32 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t start = split_ticks();
++        account_until(start);
++        if (split_phase) split_kernel[split_event] += start - split_previous;
++        if(split_phase) {
++           samples[split_event][outcome]++;
++           for(unsigned k=0;k<3;k++) completed[split_event][outcome][k]+=segment[k];
++        }
+         lx_enter_asm(context);
++        uint64_t end = split_ticks();
++        cursor=end;epoch++; outcome=3; memset(segment,0,sizeof segment);
++        unsigned ec = (context->esr >> 26) & 63;
++        unsigned event = ec == 0x15 ? (context->x[8] < 512 ? context->x[8] : 576) : 512 + ec;
++        if (ec == 0x15 && event == 220) event = (context->x[0] & 0x10000) ? 578 : (context->x[0] & 0x100) ? 579 : 577;
++        if (split_phase) {
++            split_user += end - start;
++            split_previous = end;
++            split_event = event;
++            split_count[event]++;
++        }
++        if (ec == 0x15 && context->x[8] == 172 && context->x[0] == 0x451fcab) {
++            if (context->x[2] == 1) {
++                memset(completed,0,sizeof completed);memset(samples,0,sizeof samples);memset(portions,0,sizeof portions);memset(states,0,sizeof states);memset(split_kernel,0,sizeof(split_kernel)); memset(split_count,0,sizeof(split_count));
++                split_phase=context->x[1]; split_previous=end; split_event=event; split_user=0;
++                split_count[event]++;
++            } else if (split_phase) split_report=1;
++        }
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -593,6 +658,7 @@
+         __asm__ volatile("dsb ishst\n isb" ::: "memory");
+     }
+     ttbr0_switch(lx_default_ttbr);
++    if (split_report) { emit_split(); split_report=0; split_phase=0; }
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
+     return Val_unit;
+--- a/runner.ml
++++ b/runner.ml
+@@ -1,3 +1,5 @@
++external handler_enter : unit -> unit = "handler_enter" [@@noalloc]
++external handler_exit : Uint63.t -> int -> unit = "handler_exit" [@@noalloc]
+ let browser_loop e expires self current () =
+   let finish = dispatch e self in
+   let rec run current =
+@@ -19,8 +21,10 @@
+         e.increment ();
+         let number = e.get thread (Uint63.of_int 8) in
+         let pc = e.get thread config.runtime_pc in
++        handler_enter ();
+         let promise = syscall_catch e thread number (syscall_error thread number) () in
+         let state = e.state promise in
++        handler_exit number (match state with Runtime_return _ -> 0 | Runtime_pending -> 1 | Runtime_failed _ -> 2);
+         match Gradual_rt.check state with
+         | Runtime_return result ->
+           if e.trace () then e.log_result thread number result;

@@ -1,0 +1,21 @@
+--- a/runtime/vdso/install.c
++++ b/runtime/vdso/install.c
+@@ -18,7 +18,17 @@
+  * Converting the absolute count also avoids rounding once per EL1 call. */
+ uint64_t __wrap_solo5_clock_monotonic(void)
+ {
+-    return browser_nanoseconds(browser_ticks(), browser_frequency());
++    /* The virtual counter frequency is fixed for the lifetime of this guest. */
++    static unsigned long counter_hz;
++    unsigned long ticks = browser_ticks();
++    unsigned long hz = counter_hz;
++    if (!hz)
++        counter_hz = hz = browser_frequency();
++    if (hz == 24000000UL) {
++        /* 1 GHz / 24 MHz = 125 / 3. Divide first for long uptimes. */
++        return (ticks / 3) * 125 + (ticks % 3) * 125 / 3;
++    }
++    return browser_nanoseconds(ticks, hz);
+ }
+ 
+ static int browser_install_vdso(uint64_t *root)

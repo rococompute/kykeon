@@ -1,0 +1,2 @@
+vm,launch,phase,pid,tid,process_role,length_bytes,protection,flags,fd,file_offset,full_gap_ms,overlap_ms
+0,2,main_to_first_script,190,190,tracing.mojom.TracingService,4202496,3,34,-1,0,1.0148333333333333,1.0148333333333333

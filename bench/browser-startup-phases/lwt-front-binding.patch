@@ -1,0 +1,77 @@
+--- a/duniverse/lwt/src/core/lwt.ml
++++ b/duniverse/lwt/src/core/lwt.ml
+@@ -362,7 +362,14 @@
+       type t = int
+       let compare = compare
+     end)
+-type storage = (unit -> unit) Storage_map.t
++type storage = {
++  front_id : int;
++  front_refresh : unit -> unit;
++  other_bindings : (unit -> unit) Storage_map.t;
++}
++
++let no_front_refresh () = ()
++let no_bindings = {front_id = -1; front_refresh = no_front_refresh; other_bindings = Storage_map.empty}
+ 
+ 
+ 
+@@ -775,27 +782,41 @@
+     {id = id; value = None}
+ 
+   (* generic storage *)
+-  let empty_storage = Storage_map.empty
++  let empty_storage = no_bindings
+ 
+   let get_from_storage key storage =
+-    match Storage_map.find_opt key.id storage with
+-    | Some refresh ->
++    let read refresh =
+       refresh ();
+       let value = key.value in
+       key.value <- None;
+       value
+-    | None -> None
++    in
++    if key.id = storage.front_id then read storage.front_refresh
++    else match Storage_map.find_opt key.id storage.other_bindings with
++      | Some refresh -> read refresh
++      | None -> None
+ 
+   let modify_storage key value storage =
+     match value with
+     | Some _ ->
+-      let refresh = fun () -> key.value <- value in
+-      Storage_map.add key.id refresh storage
++      let front_refresh () = key.value <- value in
++      let other_bindings =
++        if storage.front_id = key.id then storage.other_bindings
++        else begin
++          let rest = Storage_map.remove key.id storage.other_bindings in
++          if storage.front_id < 0 then rest
++          else Storage_map.add storage.front_id storage.front_refresh rest
++        end
++      in
++      {front_id = key.id; front_refresh; other_bindings}
++    | None when key.id = storage.front_id ->
++      {front_id = -1; front_refresh = no_front_refresh; other_bindings = storage.other_bindings}
+     | None ->
+-      Storage_map.remove key.id storage
++      let rest = Storage_map.remove key.id storage.other_bindings in
++      if rest == storage.other_bindings then storage else {storage with other_bindings = rest}
+ 
+   (* built-in storage: propagated by bind and such *)
+-  let current_storage = ref Storage_map.empty
++  let current_storage = ref no_bindings
+ 
+   let get key = get_from_storage key !current_storage
+ 
+@@ -1276,7 +1297,7 @@
+      The name should probably be [abaondon_resolution_loop]. *)
+   let abandon_wakeups () =
+     if !current_callback_nesting_depth <> 0 then
+-      leave_resolution_loop Storage_map.empty
++      leave_resolution_loop no_bindings
+ 
+ 
+ 

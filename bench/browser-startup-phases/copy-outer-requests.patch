@@ -1,0 +1,78 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -2,8 +2,32 @@
+ static uintptr_t copy_view_base;
+ static size_t copy_view_length;
+ static unsigned copy_launch, copy_count, copy_overflow;
+-static struct { int64_t offset; size_t length; uintptr_t dest; } copy_ranges[32768];
++static struct { int64_t offset; size_t length; uintptr_t dest; unsigned outer; } copy_ranges[32768];
+ 
++static unsigned outer_count,active_outer;
++static struct { size_t length; uint64_t start,ticks; } outer_info[32769];
++static uint64_t copy_ticks(void) {
++    uint64_t t;
++    __asm__ volatile("isb; mrs %0,cntvct_el0" : "=r"(t) :: "memory");
++    return t;
++}
++value browser_copy_begin(value length) {
++    unsigned prior=active_outer;
++    if(copy_launch && outer_count<32768) {
++        active_outer=++outer_count;
++        outer_info[active_outer].length=Long_val(length);
++        outer_info[active_outer].start=copy_ticks();
++    } else {
++        if(copy_launch) ++copy_overflow;
++        active_outer=0;
++    }
++    return Val_int(prior);
++}
++value browser_copy_end(value prior) {
++    if(active_outer) outer_info[active_outer].ticks=copy_ticks()-outer_info[active_outer].start;
++    active_outer=Int_val(prior);
++    return Val_unit;
++}
+ static void count_copy_chunks(unsigned site,const unsigned char *dest,
+                               const unsigned char *src,size_t len)
+ {
+@@ -15,7 +39,7 @@
+     if (copy_view_base && base>=copy_view_base && base-copy_view_base<=copy_view_length &&
+         len<=copy_view_length-(base-copy_view_base)) offset=(int64_t)(base-copy_view_base);
+     copy_ranges[copy_count].offset=offset;
+-    copy_ranges[copy_count].length=len;
++    copy_ranges[copy_count].outer=active_outer;copy_ranges[copy_count].length=len;
+     copy_ranges[copy_count++].dest=(uintptr_t)dest;
+ }
+ static void copy_marker(struct lx_ctx *ctx)
+@@ -26,7 +50,12 @@
+     if (!copy_launch || ctx->x[2]) return;
+     printf("COPYRANGES %u %u %u %zu\n",copy_launch,copy_count,copy_overflow,copy_view_length);
+     for(unsigned i=0;i<copy_count;i++)
+-        printf("CR %lld %zu %llu\n",(long long)copy_ranges[i].offset,
+-               copy_ranges[i].length,(unsigned long long)copy_ranges[i].dest);
+-    copy_launch=copy_count=copy_overflow=0;
++        printf("CR %lld %zu %llu %u\n",(long long)copy_ranges[i].offset,
++               copy_ranges[i].length,(unsigned long long)copy_ranges[i].dest,copy_ranges[i].outer);
++    uint64_t hz;
++    __asm__ volatile("mrs %0,cntfrq_el0" : "=r"(hz));
++    for(unsigned i=1;i<=outer_count;i++)
++        printf("OUTER %u %zu %llu %llu\n",i,outer_info[i].length,
++               (unsigned long long)outer_info[i].ticks,(unsigned long long)hz);
++    outer_count=active_outer=copy_launch=copy_count=copy_overflow=0;
+ }
+--- a/lx/guest_memory.ml
++++ b/lx/guest_memory.ml
+@@ -2541,8 +2541,13 @@
+     'a1 intrinsics -> ('a2, 'a3) storage -> Uint63.t -> 'a3 -> Uint63.t ->
+     Uint63.t -> unit Soma_effect.entry **)
+ 
++external start_copy : Uint63.t -> int = "browser_copy_begin" [@@noalloc]
++external end_copy : int -> unit = "browser_copy_end" [@@noalloc]
+ let public_poke_ba native storage0 address buffer offset count =
+-  run_unit native storage0 (poke_ba address buffer offset count done_unit)
++  let previous = start_copy count in
++  match run_unit native storage0 (poke_ba address buffer offset count done_unit) with
++  | () -> end_copy previous
++  | exception exn -> end_copy previous; raise exn
+ 
+ (** val public_peek_ba :
+     'a1 intrinsics -> ('a2, 'a3) storage -> Uint63.t -> 'a3 -> Uint63.t ->

@@ -1,0 +1,17 @@
+collection_wait_seconds,launch,x_verified,trace_complete,browser_tile_schedules,browser_tile_worker_named_in_trace,browser_raster_tasks,browser_tile_draw_ready,browser_prepare_to_draw,display_draw_and_swap,renderer_raster_tasks,activated_surface_frames,root_surface_activations,child_surface_activations,draws_after_first_child_activation,last_draw_minus_first_child_ms
+6,1,1,0,,,,,,,,,,,,
+6,2,1,0,,,,,,,,,,,,
+6,3,0,1,2,0,0,0,0,0,0,2,0,2,0,
+6,4,0,1,2,0,0,0,0,0,0,1,0,1,0,
+6,5,1,0,,,,,,,,,,,,
+6,6,0,1,2,0,0,0,0,0,0,1,0,1,0,
+6,7,0,1,2,0,0,0,0,0,0,2,0,2,0,
+6,8,0,1,2,0,0,0,0,0,0,2,0,2,0,
+24,1,1,1,16,1,26,16,12,11,0,12,11,1,8,246.188
+24,2,1,1,23,1,33,23,18,18,0,19,17,2,15,243.998
+24,3,1,1,4,1,10,2,1,2,0,3,1,2,1,6.322
+24,4,1,1,4,1,10,2,1,2,0,3,1,2,1,8.536
+24,5,1,1,4,1,10,2,1,2,0,3,1,2,1,6.231
+24,6,1,1,4,1,10,2,1,2,0,3,1,2,1,5.086
+24,7,0,1,4,1,10,2,1,1,0,2,1,1,0,-64.69
+24,8,1,1,4,1,10,2,1,1,0,3,1,2,1,0.068

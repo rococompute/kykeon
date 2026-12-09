@@ -1,0 +1,11 @@
+--- a/soma/kernel_events.soma
++++ b/soma/kernel_events.soma
+@@ -331,7 +331,7 @@
+    (Native.New_callback(fun _ entry=>native_apply body entry(fun selected=>Native.Call_callback unit_run selected)))
+    (fun callback=>native_invoke action(fun _=>NativeBindings.iter ops table callback)(fun _=>Native.Return(Native.Continue next)))
+  |Events_filter table keep next=>Native.Bind
+-   (Native.New_callback(fun _ entry=>native_apply keep entry(fun selected=>Native.Call_callback bool_run selected)))
++   (Native.New_callback(fun _ entry=>Native.Call_callback bool_run (keep entry)))
+    (fun callback=>native_invoke action(fun _=>NativeBindings.filter ops table callback)(fun _=>Native.Return(Native.Continue next)))
+  |Events_timer_fold objects deadline next=>native_apply (fun _=>timer_fold_step objects deadline next) tt(fun following=>Native.Return(Native.Continue following))
+  |Events_poll object next=>native_invoke action(fun _=>NativeBindings.poll ops object)(fun reply=>let 'Native.Triple read write hangup:=reply in

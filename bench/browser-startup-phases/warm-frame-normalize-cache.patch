@@ -1,0 +1,38 @@
+--- a/lx/vfs_path.ml
++++ b/lx/vfs_path.ml
+@@ -814,7 +814,7 @@
+ 
+ (** val normalize : lexical_operations -> string -> string -> string **)
+ 
+-let normalize lexical0 cwd path =
++let normalize_original lexical0 cwd path =
+   let path0 =
+     absolute
+       (if Gradual_rt.is_exc_value lexical0
+@@ -872,6 +872,26 @@
+                                  classify : (Soma_handles.exception_value ->
+                                             Uint63.t option) }
+ let __soma_brand_operations = object end
++
++(* The ordinary native normalizer returns a fresh absolute string. Cache only
++   its lexical result, independent of the filesystem and symlink contents. *)
++let normalized_paths = Array.make 256 None
++
++let normalize lexical cwd path =
++  if lexical != native_lexical || Gradual_rt.is_exc_value path ||
++     Gradual_rt.is_exc_value cwd || String.length path > 256 ||
++     String.length cwd > 256 then normalize_original lexical cwd path
++  else
++    let base = if String.length path > 0 && path.[0] = '/' then "" else cwd in
++    let slot = (Hashtbl.seeded_hash (Hashtbl.hash base) path) land 255 in
++    match Array.unsafe_get normalized_paths slot with
++    | Some (previous_base, previous_path, result)
++      when String.equal base previous_base && String.equal path previous_path ->
++        Bytes.unsafe_to_string (Bytes.of_string result)
++    | _ ->
++        let result = normalize_original lexical cwd path in
++        Array.unsafe_set normalized_paths slot (Some (base, path, result));
++        result
+ 
+ (** val advance :
+     ('a1, 'a2, 'a3) operations -> ('a1, 'a2, 'a3, 'a4) action -> ('a1, 'a2,

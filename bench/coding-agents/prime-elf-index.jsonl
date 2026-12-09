@@ -1,0 +1,16 @@
+{"round": 0, "mode": "full", "elapsed": 0.2997002500051167, "cpu": 0.17973499999999998, "libs": 12}
+{"round": 0, "mode": "index", "elapsed": 0.18613429201650433, "cpu": 0.185361, "libs": 12}
+{"round": 1, "mode": "full", "elapsed": 0.16496429199469276, "cpu": 0.16468999999999995, "libs": 12}
+{"round": 1, "mode": "index", "elapsed": 0.0943885830056388, "cpu": 0.09417300000000006, "libs": 12}
+{"round": 2, "mode": "full", "elapsed": 0.13453491698601283, "cpu": 0.134482, "libs": 12}
+{"round": 2, "mode": "index", "elapsed": 0.09263004202512093, "cpu": 0.09259600000000001, "libs": 12}
+{"round": 3, "mode": "index", "elapsed": 0.09387883299496025, "cpu": 0.0937849999999999, "libs": 12}
+{"round": 3, "mode": "full", "elapsed": 0.13799216598272324, "cpu": 0.13789200000000013, "libs": 12}
+{"round": 4, "mode": "index", "elapsed": 0.09255904200836085, "cpu": 0.09244699999999995, "libs": 12}
+{"round": 4, "mode": "full", "elapsed": 0.13386870801332407, "cpu": 0.13383299999999987, "libs": 12}
+{"round": 5, "mode": "index", "elapsed": 0.09485704099643044, "cpu": 0.0942130000000001, "libs": 12}
+{"round": 5, "mode": "full", "elapsed": 0.1380265000043437, "cpu": 0.137756, "libs": 12}
+{"round": 6, "mode": "full", "elapsed": 0.1413204160053283, "cpu": 0.14115800000000012, "libs": 12}
+{"round": 6, "mode": "index", "elapsed": 0.09172525000758469, "cpu": 0.09170000000000011, "libs": 12}
+{"round": 7, "mode": "full", "elapsed": 0.13767237498541363, "cpu": 0.1374120000000001, "libs": 12}
+{"round": 7, "mode": "index", "elapsed": 0.09330970799783245, "cpu": 0.0932989999999998, "libs": 12}

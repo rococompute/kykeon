@@ -1,0 +1,9 @@
+launch,x_verified,browser_pid,worker_tid,wait_calls,wait_returns,signal_returns,broadcast_returns
+1,1,7,37,6,5,5,0
+2,1,118,148,3,2,2,0
+3,0,223,253,1,0,2,0
+4,0,329,359,1,0,2,0
+5,1,440,470,5,4,4,0
+6,0,546,576,1,0,2,0
+7,0,656,686,1,0,2,0
+8,0,765,795,1,0,2,0

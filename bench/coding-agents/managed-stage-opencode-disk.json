@@ -1,0 +1,17 @@
+{
+  "docker_opencode_disk": {
+    "logical": 17179869184,
+    "allocated": 3747778560,
+    "private": 1334358016
+  },
+  "opencode_cache_prefix": {
+    "logical": 245942272,
+    "allocated": 243605504,
+    "private": 243605504
+  },
+  "deployed_kernel": {
+    "logical": 28738640,
+    "allocated": 28741632,
+    "private": 28741632
+  }
+}

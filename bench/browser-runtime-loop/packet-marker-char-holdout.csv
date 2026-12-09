@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,278.439,278.027,3.092,691.58
+0,packet-marker-char,279.063,278.557,3.098,688.096
+1,packet-marker-char,281.085,280.724,3.103,692.158
+1,control,282.153,281.668,3.094,698.908
+2,packet-marker-char,282.269,281.791,3.096,693.252
+2,control,284.136,283.771,3.101,692.158
+3,control,282.285,281.897,3.1,697.299
+3,packet-marker-char,284.089,283.607,3.103,694.861

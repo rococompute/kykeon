@@ -1,0 +1,13 @@
+round,variant,first,last,mean_browser_ms,mean_host_instructions_billions,lifetime_peak_mib
+0,control,2,9,291.101,3.0657,638.38
+0,control,57,64,294.138,3.2531,767.38
+0,control,2,64,289.95,3.1562,767.38
+0,candidate,2,9,291.049,3.0592,641.5
+0,candidate,57,64,290.64,3.2391,756.56
+0,candidate,2,64,288.393,3.1512,756.56
+1,control,2,9,292.857,3.0764,641.89
+1,control,57,64,295.048,3.2497,775.58
+1,control,2,64,291.088,3.1575,775.58
+1,candidate,2,9,292.649,3.0705,640.55
+1,candidate,57,64,292.018,3.2225,758.42
+1,candidate,2,64,296.625,3.149,758.42

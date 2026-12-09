@@ -1,0 +1,7 @@
+task,platform,median_guest_ms,median_host_peak_mib
+headless,committed-kykeon,332.85,542.38
+headless,direct wait plan,328.6,541.36
+headless,apple,328.95,961.34
+headful,committed-kykeon,317.66,600.69
+headful,direct wait plan,328.77,589.39
+headful,apple,319.82,989.99

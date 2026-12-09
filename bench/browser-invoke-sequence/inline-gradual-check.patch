@@ -1,0 +1,20 @@
+--- a/plugins/extraction/gradual_rt.ml
++++ b/plugins/extraction/gradual_rt.ml
+@@ -47,7 +47,7 @@
+ let make_exc (unknown : bool) (msg : string) : Obj.t =
+   Obj.with_tag exc_tag (Obj.repr (marker, (unknown, msg)))
+ 
+-let is_exc (v : Obj.t) = Obj.is_block v && Obj.size v = 2 && Obj.field v 0 == marker
++let[@inline always] is_exc (v : Obj.t) = Obj.is_block v && Obj.size v = 2 && Obj.field v 0 == marker
+ 
+ let exc_payload (v : Obj.t) : bool * string = Obj.obj (Obj.field v 1)
+ 
+@@ -57,7 +57,7 @@
+ 
+ (** [check v] is [v], unless [v] is [?] or [err] at an inductive type, which
+     it raises. Extracted code calls it on everything it matches on. *)
+-let check (v : 'a) : 'a = let r = Obj.repr v in if is_exc r then raise_exc r else v
++let[@inline always] check (v : 'a) : 'a = let r = Obj.repr v in if is_exc r then raise_exc r else v
+ 
+ let is_unknown (v : 'a) = let r = Obj.repr v in is_exc r && fst (exc_payload r)
+ let is_error (v : 'a) = let r = Obj.repr v in is_exc r && not (is_unknown v)

@@ -1,0 +1,49 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -793,6 +793,26 @@
+     return snapshot_page(parent, child, address, prior, 0);
+ }
+ 
++/* During fork the child has not run. Replace an entire identity block only
++ * after checking every source leaf and every destination record. */
++static int copy_file_leaf_table(uintptr_t child, uintptr_t page, const uint64_t *src)
++{
++    if (on_user_root || child == cached_user_root) return 0;
++    uint64_t *table = (uint64_t *)child;
++    for (unsigned shift = 39; shift > 21; shift -= 9) {
++        uint64_t e = table[(page >> shift) & 511];
++        if ((e & 3) != PG_TABLE) return 0;
++        table = (uint64_t *)(e & PG_ADDR_MASK);
++    }
++    uint64_t *block = &table[(page >> 21) & 511];
++    if ((*block & 3) != PG_BLOCK) return 0;
++    void *leaf;
++    if (posix_memalign(&leaf, 4096, 4096) != 0) return 0;
++    memcpy(leaf, src, 4096);
++    *block = (uintptr_t)leaf | PG_TABLE;
++    return 1;
++}
++
+ /* Unchanged file leaves borrow immutable archive storage. They have no
+  * frame holds to acquire. Both the page table and low-slot index must
+  * remain in the same leaf array throughout each copy. */
+@@ -803,12 +823,16 @@
+     uintptr_t *old = low_slot(parent, page, 0);
+     if (!src || !old || !(*src & FILE_PAGE) || !(*old & 1)) return 0;
+     size_t count = leaf_run(page, stop);
+-    uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
+     uintptr_t *out = low_slot(child, page, 1);
+-    if (!dst || !out) return 0;
++    if (!out) return 0;
+     size_t n = 0;
+     while (n < count && (src[n] & FILE_PAGE) && (old[n] & 1) && !out[n]) ++n;
+-    memcpy(dst, src, n * sizeof(*dst));
++    if (!n) return 0;
++    if (n != 512 || !copy_file_leaf_table(child, page, src)) {
++        uint64_t *dst = pgt_slot((uint64_t *)child, page, 1);
++        if (!dst) return 0;
++        memcpy(dst, src, n * sizeof(*dst));
++    }
+     memcpy(out, old, n * sizeof(*out));
+     dest->low_count += n;
+     return n;

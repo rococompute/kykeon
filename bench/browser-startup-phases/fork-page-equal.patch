@@ -1,0 +1,24 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -76,11 +76,16 @@
+  * do not pay a branch for every byte in the freestanding libc memcmp. */
+ static int snap_equal(const uint64_t *a, const uint64_t *b)
+ {
+-    for (size_t i = 0; i < 512; i += 8) {
+-        uint64_t different = 0;
+-        for (size_t j = 0; j < 8; ++j)
+-            different |= a[i + j] ^ b[i + j];
+-        if (different) return 0;
++    typedef uint64_t pair __attribute__((vector_size(16)));
++    for (size_t i = 0; i < 512; i += 16) {
++        pair difference = {0, 0};
++        for (size_t j = 0; j < 16; j += 2) {
++            pair left, right;
++            __builtin_memcpy(&left, a + i + j, sizeof(left));
++            __builtin_memcpy(&right, b + i + j, sizeof(right));
++            difference |= left ^ right;
++        }
++        if (difference[0] | difference[1]) return 0;
+     }
+     return 1;
+ }

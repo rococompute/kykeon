@@ -1,0 +1,28 @@
+--- a/lx/kernel_shared_maps.ml
++++ b/lx/kernel_shared_maps.ml
+@@ -402,10 +402,21 @@
+     let perform = ((raw (Obj.magic perform_page)) ()) in
+     let slot = ((raw (Obj.magic file_pages)) ()) in
+     let current = ((raw (Obj.magic read_pages)) ()) in
+-    let base = fun p address ->
+-    Obj.magic perform effects
+-      (Obj.magic page0 (Obj.magic high (Obj.magic state p))
+-        (Obj.magic space (Obj.magic state p)) address) in
++    let base p address =
++      let owner = Obj.magic state p in
++      let high_state = Obj.magic high owner in
++      let root = Obj.magic space owner in
++      let original () = Obj.magic page0 high_state root address in
++      match high_state with
++      | None -> Obj.magic perform effects (original ())
++      | Some memory ->
++        match effects.Kernel_memory.lookup memory (address land (lnot 4095)) with
++        | Some frame -> frame
++        | None ->
++          (match original () with
++          | Kernel_memory.Memory_lookup (_,_,resume) -> Obj.magic perform effects (resume None)
++          | _ -> failwith "unexpected page lookup action")
++    in
+     (fun p address -> resolve (Obj.magic current slot) base p address)
+ 
+ (** val soma_main :

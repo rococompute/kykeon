@@ -1,0 +1,1 @@
+{"observed": 32, "counts": [{"phase": "startup", "path": "/opt/prime/python/bin/python3.11", "invocation": "shell-command", "count": 19}, {"phase": "startup", "path": "/opt/prime/python/bin/python3.11", "invocation": "module", "count": 1}, {"phase": "tools", "path": "/bin/sh", "invocation": "shell-command", "count": 12}]}

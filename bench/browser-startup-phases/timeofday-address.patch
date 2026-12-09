@@ -1,0 +1,17 @@
+--- a/soma/kernel_system.soma
++++ b/soma/kernel_system.soma
+@@ -40,9 +40,11 @@
+ Definition clock_gettime {F}(_:unit):action F:=Arg zero(fun clock=>
+  if eq clock zero||eq clock 8%uint63||eq clock 11%uint63||eq clock 5%uint63 then Realtime_ns clock_finish else Clock clock_finish).
+ Definition clock_getres {F}(_:unit):action F:=Arg one(fun address=>if eq address zero then Return zero else Arg one(fun address=>Write_ts address one(Return zero))).
+-Definition gettimeofday {F}(_:unit):action F:=Real(fun value=>Arg zero(fun address=>if eq address zero then Return zero else
+- Seconds value(fun seconds=>Arg zero(fun address=>Write64 address seconds
+- (Micros value(fun micros=>Arg zero(fun address=>Write64(add address 8%uint63)micros(Return zero)))))))).
++Definition gettimeofday {F} (_ : unit) : action F :=
++  Real (fun value => Arg zero (fun address =>
++    if eq address zero then Return zero else
++    Seconds value (fun seconds => Write64 address seconds
++      (Micros value (fun micros => Write64 (add address 8%uint63) micros (Return zero)))))).
+ Definition relative_sleep {F}duration:action F:=Clock(fun now=>Wait(add now duration)sleep_result).
+ Definition nanosleep {F}(_:unit):action F:=Arg zero(fun address=>Timespec address(fun duration=>match duration with
+  |None=>Return neg_fault|Some duration=>relative_sleep duration end)).

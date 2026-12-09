@@ -1,0 +1,5 @@
+platform,flag,page_match
+kykeon,False,normal
+kykeon,True,reduce
+apple,False,normal
+apple,True,reduce

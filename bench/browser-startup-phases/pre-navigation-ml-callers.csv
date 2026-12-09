@@ -1,0 +1,15 @@
+vm,ml_function,caller,samples
+0,camlMirage_ptime.now_d_ps_332,camlMirage_ptime.now_339,34
+0,camlStdlib__Hashtbl.find_opt_1488,camlLx__Browser_spans.fun_6869,1
+0,camlStdlib__Hashtbl.find_opt_1488,camlLx__Kernel_event_providers.fun_10835,2
+0,camlStdlib__Hashtbl.find_opt_1488,camlLx__Kernel_process_calls.fun_5630,1
+0,camlStdlib__Hashtbl.find_opt_1488,camlLx__Soma_effect.run_invoke_1371,16
+0,camlStdlib__Hashtbl.find_opt_1488,camlLx__Vfs_path.advance_2485,1
+0,camlStdlib__Hashtbl.mem_in_bucket_1542,camlLx__Browser_frames.fun_6070,1
+0,camlStdlib__Hashtbl.mem_in_bucket_1542,camlLx__Soma_effect.run_invoke_1371,10
+1,camlMirage_ptime.now_d_ps_332,camlMirage_ptime.now_339,25
+1,camlStdlib__Hashtbl.find_opt_1488,camlLx__Kernel_event_providers.fun_10835,4
+1,camlStdlib__Hashtbl.find_opt_1488,camlLx__Soma_effect.run_invoke_1371,21
+1,camlStdlib__Hashtbl.find_opt_1488,camlLx__Vfs_path.advance_2485,1
+1,camlStdlib__Hashtbl.mem_in_bucket_1542,camlLx__Browser_frames.fun_6070,1
+1,camlStdlib__Hashtbl.mem_in_bucket_1542,camlLx__Soma_effect.run_invoke_1371,13

@@ -1,0 +1,10 @@
+{
+  "agent": "opencode",
+  "memory_mib": 2048,
+  "mode": "kykeon",
+  "exit_code": 1,
+  "tool_requests": 0,
+  "entry_address": 3221227520,
+  "maximum_address_exclusive": 2145386496,
+  "diagnostic": "invalid executable: e_entry does not fall within the memory allocation range"
+}

@@ -1,0 +1,13 @@
+vm,previously_scanned,ready_on_retry,found_over_15_warm_launches,empty_over_15_warm_launches
+0,event counter,none,0,35256
+0,event counter,event counter,127,0
+0,socket pair and event counter,none,0,15972
+0,socket pair and event counter,socket pair,1173,0
+0,socket pair and event counter,event counter,423,0
+0,socket pair and event counter,socket pair and event counter,288,0
+1,event counter,none,0,38992
+1,event counter,event counter,128,0
+1,socket pair and event counter,none,0,17852
+1,socket pair and event counter,socket pair,1109,0
+1,socket pair and event counter,event counter,416,0
+1,socket pair and event counter,socket pair and event counter,279,0

@@ -1,0 +1,11 @@
+--- a/soma/kernel_runtime.soma
++++ b/soma/kernel_runtime.soma
+@@ -168,7 +168,7 @@
+ 
+ Definition syscall_catch thread number handler :=
+   Native.Promise_catch
+-    (fun _ => Native.Export (Native.tail_invoke (fun _ => syscall e thread number)))
++    (fun _ => Native.Export (Native.Return (syscall e thread number)))
+     (fun error => Native.Export
+       (Native.Invoke (fun _ => classify e error) (fun classified =>
+         Native.loop_then handler_step (handler classified) Native.Promise_return))).

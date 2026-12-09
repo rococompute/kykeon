@@ -1,0 +1,4 @@
+{"mode": "direct", "invocations": 1, "outputs": 1, "jj_archive_bytes": 66000552, "jj_read_calls": 255, "shared_messages": 0, "private_messages": 0}
+{"mode": "direct", "invocations": 4, "outputs": 4, "jj_archive_bytes": 132001104, "jj_read_calls": 510, "shared_messages": 0, "private_messages": 0}
+{"mode": "nested", "invocations": 1, "outputs": 1, "jj_archive_bytes": 66674344, "jj_read_calls": 258, "shared_messages": 1, "private_messages": 0}
+{"mode": "nested", "invocations": 4, "outputs": 4, "jj_archive_bytes": 68695720, "jj_read_calls": 267, "shared_messages": 4, "private_messages": 0}

@@ -1,0 +1,9 @@
+pair,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_32_mib
+0,control,284.469,284.084,3.1,691.268
+0,counter bits,285.931,285.503,3.095,693.064
+1,counter bits,286.457,286.101,3.092,690.049
+1,control,289.479,289.097,3.092,691.721
+2,counter bits,288.115,287.713,3.09,702.611
+2,control,287.671,287.4,3.092,692.221
+3,control,288.662,288.33,3.095,685.158
+3,counter bits,288.924,288.499,3.097,688.861

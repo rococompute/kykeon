@@ -1,0 +1,9 @@
+pair,order,platform,warm_ms,warm_host_instructions_billions,peak_32_mib
+0,1,control,293.07,3.128,704.6
+0,2,direct path arguments,291.86,3.117,692.42
+1,1,direct path arguments,292.44,3.129,693.28
+1,2,control,292.31,3.136,703.1
+2,1,direct path arguments,292.19,3.114,690.52
+2,2,control,291.7,3.12,691.39
+3,1,control,292.7,3.132,691.94
+3,2,direct path arguments,293.02,3.12,693.14

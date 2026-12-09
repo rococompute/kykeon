@@ -1,0 +1,3 @@
+{"logical": 17179869184, "allocated": 3041869824, "private": 590860288, "stage": "early_provisioning"}
+{"logical": 17179869184, "allocated": 6691090432, "private": 4274388992, "stage": "seven_images_imported"}
+{"logical": 17179869184, "allocated": 6719463424, "private": 4320309248, "stage": "after_all_workloads"}

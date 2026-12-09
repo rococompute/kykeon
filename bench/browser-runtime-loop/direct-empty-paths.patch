@@ -1,0 +1,30 @@
+--- a/soma/browser_entry.soma
++++ b/soma/browser_entry.soma
+@@ -29,7 +29,7 @@
+   range <- get range tt ;; make <- get build_entry tt ;; report <- get (borrow string unit) tt ;;
+   basename <- get basename tt ;; fs <- get fs tt ;; local <- get (borrow pid word) tt ;;
+   serve_member <- get member tt ;; run <- get serve tt ;; path <- get normalize tt ;;
+-  proc_fd <- get proc_fd_path tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
++  proc_fd <- get proc_fd_path tt ;; needs_path <- get path_syscall tt ;; paths <- get paths tt ;; cb1 <- get (borrow (unit -> string) _) tt ;;
+   cb2 <- get (borrow (unit -> string) _) tt ;; cb3 <- get (borrow (unit -> option string) result) tt ;;
+   let dispatch := fun (th : thread) (nr : word) raw normalized proc_path =>
+   let a := args th in p <- get process_of th ;;
+@@ -60,6 +60,8 @@
+     p <- get process_of th ;; member_ns <- Native.Invoke (fun _ => find p) Native.Return ;;
+     match member_ns with Some _ => Native.Promise_return (tid th)
+     | None => Native.tail_invoke (fun _ => fallback th nr) end
++  else if negb (needs_path nr) then
++    dispatch th nr (fun _ => ""%string) (fun _ => ""%string) (fun _ => None)
+   else
+   route <- Native.lexical_callback3 (fun raw normalized held => dispatch th nr raw normalized held) ;;
+   Native.tail_invoke (fun _ => paths nr (args th) (path th) (proc_fd th) (fun a b c => cb3 (cb2 (cb1 route a) b) c)))).
+--- a/soma/browser_entry_native.definition
++++ b/soma/browser_entry_native.definition
+@@ -13,6 +13,7 @@
+ OCaml Native External Value delegates_entry : action -> bool := "Browser_namespace.delegates_entry".
+ OCaml Native External Value choose : word -> (word -> word) -> bool -> bool -> word -> path -> path -> proc_path -> (string -> string) -> (unit -> bool) -> (unit -> bool) -> (unit -> bool) -> (word -> bool) -> action := "Browser_namespace.entry_route".
+ OCaml Native External Value serve : (unit -> entry) -> word -> (word -> word) -> option namespace -> path -> (unit -> result) -> (namespace -> result) -> action -> result := "Browser_namespace.serve_entry".
++OCaml Native External Value path_syscall : word -> bool := "Browser_namespace.path_syscall".
+ OCaml Native External Value paths : word -> (word -> word) -> (string -> string) -> (string -> option string) -> (path -> path -> proc_path -> result) -> result := "Browser_namespace.with_paths".
+ OCaml Native External Value normalize : thread -> string -> string := "browser_path".
+ OCaml Native External Value proc_fd_path : thread -> string -> option string := "browser_proc_fd_path".

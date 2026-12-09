@@ -1,0 +1,11 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -859,6 +859,8 @@
+     uintptr_t offset = *origin - 1;
+     const uint8_t *file = archive_bytes(disk_handle, offset, count * 4096);
+     if (!file) return 0;
++    __builtin_prefetch(file, 0, 1);
++    __builtin_prefetch((const void *)page, 0, 1);
+     const uint64_t *src = pgt_slot((uint64_t *)parent, page, 1);
+     if (!src) return 0;
+     uint64_t mask = PG_ADDR_MASK | PG_EL0 | PG_RO | PG_UXN | FILE_PAGE | 3;

@@ -1,0 +1,20 @@
+{
+  "chunk128": {
+    "sha256": "bbd75d1d69f1dfb80940a3f52e7100b02e1aa391bf49f2c2593e4bee374e9aa1",
+    "bytes": 28738640,
+    "allocated": 28741632,
+    "load_memory_bytes": 30967504
+  },
+  "control": {
+    "sha256": "f52c367d96efa3904425cc4badb6044e1f11f59d33c7c628be35d8a0a9198e64",
+    "bytes": 28738640,
+    "allocated": 28741632,
+    "load_memory_bytes": 31098576
+  },
+  "chunk64": {
+    "sha256": "8eb1fb8536e13c14e2602648a6c7eb8a4219638fc322eb0070239306f000f6cc",
+    "bytes": 28738640,
+    "allocated": 28741632,
+    "load_memory_bytes": 30901968
+  }
+}

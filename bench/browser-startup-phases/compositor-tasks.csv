@@ -1,0 +1,9 @@
+vm,platform,posting_function,tasks,overlapping_wall_us
+0,control,ScheduledActionSendBeginMainFrame,5,17315
+0,control,ScheduleBeginImplFrameDeadline,8,17065
+0,apple,ScheduledActionSendBeginMainFrame,2,2737
+0,apple,ScheduleBeginImplFrameDeadline,4,882
+1,control,ScheduledActionSendBeginMainFrame,5,25864
+1,control,ScheduleBeginImplFrameDeadline,7,21934
+1,apple,ScheduledActionSendBeginMainFrame,3,3005
+1,apple,ScheduleBeginImplFrameDeadline,4,1296

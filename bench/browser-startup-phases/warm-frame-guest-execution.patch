@@ -1,0 +1,60 @@
+--- a/lx/lx_stubs.c
++++ b/lx/lx_stubs.c
+@@ -554,8 +554,26 @@
+ }
+ 
+ /* Run the guest on page table [ttbr] (0: solo5's identity map). */
++static uint64_t guest_ticks, outer_ticks, entry_count;
++static inline uint64_t entry_ticks(void) {
++    uint64_t t;
++    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t) :: "memory");
++    return t;
++}
++value lx_entry_measure(value selector) {
++    uint64_t hz;
++    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
++    switch (Long_val(selector)) {
++    case 0: return Val_long(guest_ticks);
++    case 1: return Val_long(outer_ticks);
++    case 2: return Val_long(entry_count);
++    case 3: return Val_long(hz);
++    default: return Val_long(entry_ticks());
++    }
++}
+ value lx_enter_space(value c, value vttbr)
+ {
++    uint64_t outer_begin = entry_ticks();
+     uint64_t t = Long_val(vttbr);
+     lx_install();
+     if (!lx_default_ttbr)
+@@ -585,7 +603,10 @@
+        archive buffer, page tables and frames. Only an EL0 translation fault
+        on an invalid file-backed leaf may resume here. */
+     for (;;) {
++        uint64_t begin = entry_ticks();
+         lx_enter_asm(context);
++        guest_ticks += entry_ticks() - begin;
++        entry_count++;
+         if ((context->pstate & 0x1f) || !browser_disk_fault(t, context)) break;
+         sync_snapshot_code();
+         /* Publish the newly valid leaf before retrying. The leaf was invalid
+@@ -595,6 +616,7 @@
+     ttbr0_switch(lx_default_ttbr);
+     if ((context->pstate & 0x1f) != 0)
+         caml_failwith("browser: unexpected guest exception level");
++    outer_ticks += entry_ticks() - outer_begin;
+     return Val_unit;
+ }
+ 
+--- a/census.ml
++++ b/census.ml
+@@ -1,7 +1,9 @@
++external entry_measure : int -> int = "lx_entry_measure"
+ let before_cleanup_snapshot = syscall
+ let syscall th nr =
+   if nr <> 9994 then before_cleanup_snapshot th nr else begin
+     Printf.printf "CENSUS_BEGIN %d\n" (reg th 0);
++    Printf.printf "ENTRY_ACCOUNT %d %d %d %d %d\n" (entry_measure 0) (entry_measure 1) (entry_measure 2) (entry_measure 3) (entry_measure 4);
+     Hashtbl.iter (fun _ p ->
+       let state = Shared_backings.state p in
+       let live = List.fold_left (fun n (t : Kernel_proc_layout.Layout.thread) ->

@@ -1,0 +1,44 @@
+--- a/walk.ml
++++ b/walk.ml
+@@ -1,6 +1,10 @@
+-let rec walk follow depth dir dpath parts k =
++let render_prefix = function
++  | [base] -> base
++  | reversed -> String.concat "/" (List.rev reversed)
++
++let rec walk_reversed follow depth dir prefix parts k =
+   match parts with
+-  | [] -> k (dir, dpath)
++  | [] -> k (dir, render_prefix prefix)
+   | p :: rest ->
+     if (&&) (negb follow) (match rest with
+                            | [] -> true
+@@ -10,7 +14,7 @@
+            | Directory table0 ->
+              Find (table0, p, (fun found ->
+                match found with
+-               | Some node -> k (node, ((^) dpath ((^) "/" p)))
++               | Some node -> k (node, render_prefix (p :: prefix))
+                | None -> Error (Uint63.of_int (2))))
+            | _ -> Error (Uint63.of_int (20))))
+     else Kind (dir, (fun kind0 ->
+@@ -22,6 +26,7 @@
+                  Kind (node, (fun kind1 ->
+                    match Gradual_rt.check kind1 with
+                    | Link target ->
++                     let dpath = render_prefix prefix in
+                      let base = if (=) dpath "" then "/" else dpath in
+                      Normalize (base, target, (fun target0 ->
+                      let suffix = String.concat "/" rest in
+@@ -38,7 +43,10 @@
+                      else Resolve (follow, (add depth (Uint63.of_int (1))),
+                             "/", full, k)))
+                    | _ ->
+-                     walk follow depth node ((^) dpath ((^) "/" p)) rest k))
++                     walk_reversed follow depth node (p :: prefix) rest k))
+                | None -> Error (Uint63.of_int (2))))
+            | _ -> Error (Uint63.of_int (20))))
+ 
++let walk follow depth dir dpath parts k =
++  walk_reversed follow depth dir [dpath] parts k
++

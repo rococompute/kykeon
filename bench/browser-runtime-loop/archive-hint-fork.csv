@@ -1,0 +1,13 @@
+platform,payload_archive_offset,extents,verified
+packet-batch-public,4096,False,True
+packet-batch-public,4096,True,True
+fork-known-different,4096,False,True
+fork-known-different,4096,True,True
+forget-mismatched-origin,4096,False,True
+forget-mismatched-origin,4096,True,True
+packet-batch-public,4608,False,True
+packet-batch-public,4608,True,True
+fork-known-different,4608,False,True
+fork-known-different,4608,True,True
+forget-mismatched-origin,4608,False,True
+forget-mismatched-origin,4608,True,True

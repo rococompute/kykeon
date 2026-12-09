@@ -1,0 +1,16 @@
+image,text_bytes,module,function,direct_branch_sites
+vfs-growth-30,21354264,Kernel_runtime,check,27
+vfs-growth-30,21354264,Kernel_memory,check,30
+vfs-growth-30,21354264,Guest_memory,check,70
+vfs-growth-30,21354264,Soma_effect,run_invoke,1279
+vfs-growth-30,21354264,Soma_effect,invoke,0
+inline-kernel-check,21360408,Kernel_runtime,check,0
+inline-kernel-check,21360408,Kernel_memory,check,0
+inline-kernel-check,21360408,Guest_memory,check,0
+inline-kernel-check,21360408,Soma_effect,run_invoke,1279
+inline-kernel-check,21360408,Soma_effect,invoke,0
+inline-soma-invoke,21464856,Kernel_runtime,check,27
+inline-soma-invoke,21464856,Kernel_memory,check,30
+inline-soma-invoke,21464856,Guest_memory,check,70
+inline-soma-invoke,21464856,Soma_effect,run_invoke,0
+inline-soma-invoke,21464856,Soma_effect,invoke,0

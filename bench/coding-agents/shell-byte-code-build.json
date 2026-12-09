@@ -1,0 +1,46 @@
+{
+  "production": {
+    "sha256": "f52c367d96efa3904425cc4badb6044e1f11f59d33c7c628be35d8a0a9198e64",
+    "logical": 28738640,
+    "allocated": 28741632,
+    "private": 28741632
+  },
+  "previous": {
+    "sha256": "578f092a3defcfe29be238f9b094b3df05cb7a96ab53d2e8a67a9478334583be",
+    "logical": 29000784,
+    "allocated": 29003776,
+    "private": 0
+  },
+  "marker_only": {
+    "sha256": "697bfc03bfdfb5eba747181c8ce983932124aea5f5f1c28c3f5055cd41022619",
+    "logical": 29000784,
+    "allocated": 29003776,
+    "private": 29003776
+  },
+  "modules": {
+    "shell_words": {
+      "generated_sha256": "abe9bfe7615afa3b764cb74db11f0a857dac1343cdffedef6e9933c1b6dfc357",
+      "source-sha256": "e55493668c7d245a898b6db6def5484e73251db53ee989188cadb55e4417fb67",
+      "trusted": [],
+      "used-assumptions": [],
+      "property-count": 14
+    },
+    "shell_scan": {
+      "generated_sha256": "5fdd555901e2ee2b7fc391e1ff9f744c9e55d6939e2970c5d64cf9d1f9da2d20",
+      "source-sha256": "5f3f58d42fbaa6d4ec2e2d9aa636f176f7d94a0b4ec4faef87e805d28f0d6984",
+      "trusted": [],
+      "used-assumptions": [],
+      "property-count": 8
+    },
+    "shell_lexer": {
+      "generated_sha256": "3cc910921bd5c473ae653148f45555a575e5e5f55649674d5ac2323e50e3fe63",
+      "source-sha256": "a44bba86a9381367f5ad948db22c5af42dd09fa49decc6766120900752102b3c",
+      "trusted": [],
+      "used-assumptions": [],
+      "property-count": 13
+    }
+  },
+  "differential_inputs": 70798,
+  "ascii_of_nat_calls": 320,
+  "ascii_of_nat_from_flush_word": 308
+}

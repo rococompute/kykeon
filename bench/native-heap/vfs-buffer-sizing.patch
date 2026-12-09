@@ -1,0 +1,29 @@
+--- a/soma/vfs_content.soma
++++ b/soma/vfs_content.soma
+@@ -53,7 +53,7 @@
+ Definition metadata_dtype {N F M B C:Type}(node:N):sync N F M B C PrimInt63.int:=Kind node(fun kind=>Return(dtype_of kind)).
+ Definition capacity {N F M B C R:Type}(memory:M)need(k:unit->sync N F M B C R):sync N F M B C R:=
+  Buffer memory(fun buffer=>Length buffer(fun size=>if PrimInt63.ltsb size need then
+- Buffer memory(fun buffer=>Length buffer(fun size=>Make_bytes(maximum need(PrimInt63.mul 2%uint63 size))(ascii_of_nat 0)
++ Buffer memory(fun buffer=>Length buffer(fun size=>Make_bytes(maximum need (if PrimInt63.ltsb size 4096%uint63 then PrimInt63.mul 2%uint63 size else PrimInt63.add size (PrimInt63.lsr size 2%uint63)))(ascii_of_nat 0)
+  (fun fresh=>Size memory(fun size=>Buffer memory(fun old=>Blit old zero fresh zero size(fun _=>Set_buffer memory fresh k))))))
+  else k tt)).
+ Definition ensure_capacity {N F M B C:Type}(memory:option M)need:sync N F M B C unit:=match memory with
+@@ -118,10 +118,15 @@
+  Kind node(fun kind=>match kind with Memory_file _ memory=>capacity memory(PrimInt63.add position count)
+  (fun _=>fill_write node memory position source source_offset count)|_=>Raise 21%uint63 end).
+ Definition truncate_after {N F M B C:Type}(node:N)count:sync N F M B C unit:=Kind node(fun kind=>match kind with
+- |Memory_file _ memory=>capacity memory count(fun _=>Size memory(fun size=>
++ |Memory_file _ memory=>
++ let resize := fun _ : unit => capacity memory count(fun _=>Size memory(fun size=>
+  let finish:=fun _=>Set_size memory count(fun _=>modified node tt)in
+  if PrimInt63.ltsb size count then Size memory(fun size=>Size memory(fun offset=>Buffer memory(fun buffer=>
+- Fill buffer offset(PrimInt63.sub count size)(ascii_of_nat 0)finish)))else finish tt))
++ Fill buffer offset(PrimInt63.sub count size)(ascii_of_nat 0)finish)))else finish tt)) in
++ if PrimInt63.eqb count zero then Buffer memory(fun current=>Length current(fun cap=>
++ if PrimInt63.ltsb cap 4096%uint63 then resize tt else
++ Make_bytes zero (ascii_of_nat 0)(fun empty=>Set_buffer memory empty(fun _=>
++ Set_size memory zero(fun _=>modified node tt))))) else resize tt
+  |_=>Raise 21%uint63 end).
+ Inductive initial N:=Initial_return|Initial_materialize(node:N).
+ Arguments Initial_return {N}. Arguments Initial_materialize {N} _.

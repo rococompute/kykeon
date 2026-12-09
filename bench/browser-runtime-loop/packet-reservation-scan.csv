@@ -1,0 +1,7 @@
+vm,platform,warm_browser_ms,warm_cpu_ms,warm_host_instructions_billions,peak_64_mib
+0,control,291.74,291.49,3.192,789.66
+0,two-module reservation scan,291.12,290.92,3.181,759.22
+0,apple,207.31,202.68,1.769,783.5
+1,control,295.04,294.82,3.196,771.96
+1,two-module reservation scan,291.9,291.66,3.18,767.28
+1,apple,208.45,203.21,1.772,781.06

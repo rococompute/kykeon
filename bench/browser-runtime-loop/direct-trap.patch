@@ -1,0 +1,57 @@
+--- a/lx/kernel_runtime.ml
++++ b/lx/kernel_runtime.ml
+@@ -1329,12 +1329,52 @@
+     ('a1, 'a2) effects -> ('a1, 'a2) action_type -> unit Soma_handles.promise
+     Soma_effect.t **)
+ 
++let browser_loop e expires self current () =
++  let finish = dispatch e self in
++  let rec run current =
++    match Gradual_rt.check current with
++    | Runtime_alive (thread, next) -> run (next (e.alive thread))
++    | Runtime_has_pending (thread, next) -> run (next (e.pending thread))
++    | Runtime_enter (thread, next) -> e.enter thread; run next
++    | Runtime_get (thread, index, next) -> run (next (e.get thread index))
++    | Runtime_set (thread, index, value, next) -> e.set thread index value; run next
++    | Runtime_increment next -> e.increment (); run next
++    | Runtime_trace next -> run (next (e.trace ()))
++    | Runtime_state (promise, next) -> run (next (e.state promise))
++    | Runtime_step (config, thread, remaining) when not (Gradual_rt.is_exc_value config) ->
++      if e.pending thread then e.deliver_pending thread;
++      e.enter thread;
++      let esr = e.get thread config.runtime_esr in
++      let ec = land0 (lsr0 esr (Uint63.of_int 26)) (Uint63.of_int 63) in
++      if eq ec (Uint63.of_int 21) then begin
++        e.increment ();
++        let number = e.get thread (Uint63.of_int 8) in
++        let pc = e.get thread config.runtime_pc in
++        let promise = syscall_catch e thread number (syscall_error thread number) () in
++        run (dispatch_state config thread remaining number pc promise (e.state promise))
++      end else begin
++        let far = e.get thread config.runtime_far in
++        run (populate config thread ec far (fun populated ->
++          if populated then Runtime_loop (config, thread, sub0 remaining one)
++          else signal_step config thread remaining ec far))
++      end
++    | Runtime_hvm (thread, next) -> run (next (e.hvm thread))
++    | Runtime_has_page (high, address, next) -> run (next (e.has_page high address))
++    | Runtime_scope (thread, body) -> finish (Ready_scope (thread, body)) ()
++    | other ->
++      match browser_step e expires self other () with
++      | Soma_effect.Continue next -> run next
++      | Soma_effect.Finish ready -> finish ready ()
++  in
++  if Gradual_rt.is_exc_value e then
++    loop_then (Obj.magic browser_step e expires self) current (Obj.magic dispatch e self) ()
++  else run current
++
+ let browser_program e initial =
+   let native_before = Obj.magic deadline in fun () -> let first = native_before () in let expires = 
+     ((Soma_effect.new_reference first) ()) in
+     let self = ((Soma_effect.new_callback (fun self current ->
+-                 loop_then (Obj.magic browser_step e expires self) current
+-                   (Obj.magic dispatch e self)))
++                 browser_loop e expires self current))
+                  ()) in
+     (Obj.magic self) (Obj.magic initial)
+ 

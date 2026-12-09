@@ -1,0 +1,17 @@
+--- a/runtime/shared_frames.c
++++ b/runtime/shared_frames.c
+@@ -901,6 +901,14 @@
+             page += 4096 * count;
+             continue;
+         }
++        if (dest && page >= lx_lo && page < lx_hi) {
++            uintptr_t end = stop < lx_hi ? stop : lx_hi;
++            size_t inherited = inherit_file_pages(Long_val(parent), Long_val(child), page, end, dest);
++            if (inherited) {
++                page += inherited * 4096;
++                continue;
++            }
++        }
+         size_t borrowed = snapshot_archive_band(Long_val(parent), Long_val(child), page, stop);
+         if (borrowed) {
+             page += borrowed * 4096;

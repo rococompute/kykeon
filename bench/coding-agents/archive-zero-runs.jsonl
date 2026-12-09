@@ -1,0 +1,7 @@
+{"agent": "claude-archive", "bytes": 388824576, "hole_bytes": 2482176, "runs": 10}
+{"agent": "codex-archive", "bytes": 392525312, "hole_bytes": 315392, "runs": 7}
+{"agent": "grok-archive", "bytes": 207749632, "hole_bytes": 8192, "runs": 1}
+{"agent": "muse-archive", "bytes": 447907328, "hole_bytes": 188416, "runs": 7}
+{"agent": "opencode-archive", "bytes": 245942272, "hole_bytes": 2330624, "runs": 15}
+{"agent": "pi-archive", "bytes": 164390400, "hole_bytes": 2531328, "runs": 17}
+{"agent": "prime-archive", "bytes": 534552064, "hole_bytes": 25051136, "runs": 641}

@@ -1,0 +1,7 @@
+vm,arm,warm_browser_ms,warm_host_instructions_billions,lifetime_peak_mib
+0,control,295.38,3.266,782.42
+0,specialized,296.48,3.265,784.97
+0,apple,208.52,1.78,781.58
+1,control,299.6,3.271,773.03
+1,specialized,299.26,3.27,772.78
+1,apple,208.45,1.773,781.2
