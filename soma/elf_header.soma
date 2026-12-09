@@ -117,6 +117,27 @@ Definition head_with {N D B} (ops : head_operations N D B) bad node count :=
   Native.Export (Native.Bind (Native.New_callback (head_program ops bad))
     (fun head => Native.Call_callback head (Head_inspect node count))).
 
+(** Read a bounded ELF file window. Keep file-backed offsets relative to
+    the VFS node and validate before adding them to the root disk address. *)
+Definition window_with {N D B} (ops : head_operations N D B) (bad : string -> exception_value)
+    node offset count :=
+  let read_window size read :=
+    if lt offset 0%uint63 || lt count 0%uint63 || lt size offset
+    then Native.Raise_invalid_argument "ELF window outside file"
+    else read (if le count (sub size offset) then count else sub size offset)
+  in
+  Native.Export (Native.Invoke (fun _ => inspect ops node) (fun view =>
+    match view with
+    | Back_disk base size => Native.Invoke (disk ops) (fun found =>
+      match found with
+      | Some handle => read_window size (fun n => Native.Invoke (fun _ => read ops handle (add base offset) n) Native.Return)
+      | None => Native.Invoke (fun _ => bad "no disk") Native.Promise_fail
+      end)
+    | Back_memory buffer size => read_window size (fun length =>
+        Native.Invoke (fun _ => memory ops buffer offset length) Native.Promise_return)
+    | Back_other => Native.Invoke (fun _ => bad "not a file") Native.Promise_fail
+    end)).
+
 Record operations N H := {
   head : N -> PrimInt63.int -> promise string;
   length : string -> PrimInt63.int;
@@ -191,7 +212,7 @@ Definition parse_with {N H} (ops : operations N H) bad node :=
   Native.Export (Native.Bind (Native.New_callback (parse_program ops bad))
     (fun parse => Native.Call_callback parse (start node))).
 
-Definition main := (policy_entries, @head_with, @parse_with).
+Definition main := (policy_entries, @head_with, @window_with, @parse_with).
 
 Verification Properties "absent_disk_fails; completed_table_stable; disk_head_returns_provider_promise; initial_read_size; memory_length_uses_signed_minimum; other_backing_fails; parsed_table_preserves_flat_result_and_header_list; zero_headers_complete"
   Invariants "actual_table_row_reads_are_in_bounds; table_index_advances_without_wrap"

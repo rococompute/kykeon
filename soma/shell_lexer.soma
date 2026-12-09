@@ -77,10 +77,12 @@ Definition add_piece text st := change_buffer st
 Definition add_token token st :=
   LexerState (buffer st) (token :: reverse_tokens st) (pending_docs st) (body_values st) (next_slot st).
 Definition reset_word st := change_buffer st (WordBuffer [] false (double_bracket (buffer st))).
+(** Each unquoted opening bracket is prefixed with the glob marker. *)
+Definition double_bracket_opener := bytes [3; 91; 3; 91].
 Definition flush_word st :=
   if word_present (buffer st) then
     let text := current_text st in
-    let inside := if String.eqb text (bytes [3; 91; 3; 91]) && negb (double_bracket (buffer st)) then true
+    let inside := if String.eqb text double_bracket_opener && negb (double_bracket (buffer st)) then true
       else if String.eqb text "]]" then false else double_bracket (buffer st) in
     LexerState (WordBuffer [] false inside) (Lex_word text :: reverse_tokens st)
       (pending_docs st) (body_values st) (next_slot st)
@@ -219,11 +221,11 @@ Fixpoint lex_go fuel src pos st :=
         lex_go fuel src (S pos) (add_token (Lex_op (bytes [code])) (flush_word st))
       else if code_in code [123; 125] && negb (word_present (buffer st)) && ends_word src (S pos) then
         lex_go fuel src (S pos) (add_token (Lex_op (bytes [code])) st)
-      else lex_go fuel src (S pos) (add_piece (bytes [code]) st)
+      else lex_go fuel src (S pos) (add_piece (String.substring pos 1 src) st)
     else Some (finish_lexer st) end.
 Definition lex src := lex_go (S (String.length src)) src 0 initial_lexer.
 Definition main := (delimiter_quoted, delimiter_text, read_body, lex).
 
-Verification Properties "body_after_input_empty; collect_body_in_bounds; delimiter_empty_text; delimiter_empty_unquoted; empty_lexer; finish_lexer_preserves_slots; flush_word_finishes_word; flush_word_preserves_slots; heredoc_allocates_one_slot; token_preserves_slots; trim_end_in_bounds; zero_lexer_budget_rejected"
+Verification Properties "body_after_input_empty; collect_body_in_bounds; delimiter_empty_text; delimiter_empty_unquoted; empty_lexer; finish_lexer_preserves_slots; flush_word_finishes_word; flush_word_preserves_slots; heredoc_allocates_one_slot; ordinary_byte_preserved; token_preserves_slots; trim_end_in_bounds; zero_lexer_budget_rejected"
   Invariants ""
   Trust "".

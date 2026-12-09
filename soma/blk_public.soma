@@ -14,15 +14,22 @@ Definition load := Native.Export (
   Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
   Native.Return (run ops)))).
 Definition iter {A} := Native.Export (Native.Call_callback (policy_iter A) tt).
+Definition register_root_view (disk : device) (view : option block) :=
+  Native.Export (Native.Bind (Native.Call_callback mounted_view tt) (fun state =>
+    Native.Write_reference state (option_map (fun bytes => (disk,bytes)) view))).
 Definition read_string := Native.Export (
-  Native.Bind (Native.Call_callback policy_string tt) (fun run =>
-  Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
-  Native.Return (run ops)))).
+  Native.Bind (Native.Call_callback mounted_view tt) (fun state =>
+  Native.Bind (Native.Call_callback policy_root_string tt) (fun run =>
+  Native.Return (run state)))).
 Definition read_into_guest := Native.Export (
   Native.Bind (Native.Call_callback policy_guest tt) (fun run =>
   Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
   Native.Return (run ops)))).
-Definition main := (chunk, max_cached, v, load, @iter, read_string, read_into_guest).
+Definition read_root_into_guest := Native.Export (
+  Native.Bind (Native.Call_callback mounted_view tt) (fun state =>
+  Native.Bind (Native.Call_callback policy_root_guest tt) (fun run =>
+  Native.Return (run state)))).
+Definition main := (chunk, max_cached, v, load, @iter, read_string, read_into_guest, read_root_into_guest, register_root_view).
 
 Verification Properties "load_uses_the_native_operations; default_root_uses_device_factory"
   Invariants ""

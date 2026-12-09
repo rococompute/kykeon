@@ -193,7 +193,7 @@ Definition compare_native (native : native_sort_intrinsics) config :=
 
 Record sort_operations := {
   inputs : input_operations;
-  byte : string -> ascii;
+  sort_byte : string -> ascii;
   stable_sort : sort_config -> list string -> list string;
   hash_sort_lines : list string -> list string;
   write : string -> string -> promise (Native.result unit string);
@@ -217,7 +217,7 @@ Definition sort_program (native : native_sort_intrinsics) (ops : sort_operations
       (fun reply => Native.Export (Native.Call_callback self
         (next (match reply with Native.Ok _ => inl tt | Native.Error message => inr message end))))
   | Sort_byte text next =>
-    Native.Borrowed_scope current (Native.Invoke (fun _ => byte ops text) Native.Return)
+    Native.Borrowed_scope current (Native.Invoke (fun _ => sort_byte ops text) Native.Return)
       (fun value => Native.Call_callback self (next value))
   | Sort_inputs separator files next =>
     Native.Borrowed_scope current

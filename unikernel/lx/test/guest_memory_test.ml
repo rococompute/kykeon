@@ -14,16 +14,16 @@ let strlen implementation address length=match implementation with
  |Original->O.strlen address length
  |Frozen->A.strlen native ops address length
  |Source->P.run_strlen native O.raw_strlen address length
-(* Independent corrected policy. Keep the original oracle unchanged: the one
-   intended difference is clipping a positive paged span before its exclusive
-   page end can wrap. The frozen runner still exercises the Source decisions. *)
+(* Compare legacy page-end arithmetic with the clipped positive span. Both
+   policies use the fork child's private window when it overlaps the COW range.
+   The frozen runner still exercises the Source decisions. *)
 let corrected_pieces address length callback=
  match O.current_space()with
  |None->callback address 0 length
  |Some space->
   let stop=address+length in
   let rec loop position=if position<stop then begin
-   let is_paged=position>=O.high_base || (space.O.cow_lo<=position && position<space.O.cow_hi)in
+   let is_paged=O.is_paged space position in
    let ending,count=
     if is_paged && position>=0 then
      let count=min(stop-position)(4096-(position land 4095))in position+count,count

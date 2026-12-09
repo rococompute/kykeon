@@ -1,3 +1,6 @@
+Theorem byte_code_equivalent : forall c, byte_code c = nat_of_ascii c.
+Proof. intro c. apply Byte.to_of_nat. symmetry. apply byte_of_ascii_via_nat. Qed.
+
 Theorem empty_name_rejected : is_name "" = false.
 Proof. reflexivity. Qed.
 Theorem name_start_is_name_character : forall c, name_start c = true -> name_character c = true.

@@ -82,6 +82,9 @@ OCaml Native Build make_parse_ops :
   read_word -> read_word -> read_word -> read_word ->
   cb word (cb word (cb word (cb word (cb word (cb word phdr))))) -> parse_ops node phdr :=
   "head" "length" "slice" "byte" "u16" "u32" "u64" "header".
+OCaml Native External Value run_window :
+  head_ops node disk buffer -> cb string exception_value -> node -> word -> word ->
+  promise string := "Elf_header.window_with".
 OCaml Native External Value run_head :
   head_ops node disk buffer -> cb string exception_value -> node -> word ->
   promise string := "Elf_header.head_with".
@@ -132,7 +135,8 @@ OCaml Native Build make_load_ops :
   "parse" "map_main" "map_interpreter" "header_field" "range" "head" "sub_text" "resolve" "sync" "build_image".
 OCaml Native External Value run_load :
   load_ops node phdr (Native.triple word word bool) image ->
-  cb string exception_value -> node -> promise image := "Elf_load.load_with".
+  cb node (cb word (cb word (promise string))) ->
+  cb string exception_value -> node -> promise image := "Elf_load.load_window_with".
 
 OCaml Native Tag field_phdr : image_field -> bool := "Elf_stack.Image_phdr" 0.
 OCaml Native Tag field_phnum : image_field -> bool := "Elf_stack.Image_phnum" 0.

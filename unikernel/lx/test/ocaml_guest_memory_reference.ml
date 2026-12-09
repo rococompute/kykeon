@@ -1,4 +1,5 @@
-(* Frozen Guest policy bodies from 4657d2b. Current-space/page callbacks,
+(* Guest policy bodies from 4657d2b with fork-window precedence from 094c6b1.
+   Current-space/page callbacks,
    raw memory and native byte primitives are supplied by the host test. *)
 exception Fault
 exception Stop
@@ -21,8 +22,13 @@ let raw_strlen address maximum=emit "strlen"[address;maximum];match !raw_answer 
 let high_base=0x2_0000_0000
 let high_top=0x100_0000_0000
 
+(* A fork child owns its private window even where it overlaps a COW range. *)
+let is_paged sp a =
+  a >= high_base ||
+  (sp.cow_lo <= a && a < sp.cow_hi && (a < sp.lo || sp.hi <= a))
+
 let xl sp a =
-  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then sp.page a + (a land 0xfff)
+  if is_paged sp a then sp.page a + (a land 0xfff)
   else if a >= sp.lo && a < sp.hi then a + sp.delta
   else a
 
@@ -30,7 +36,7 @@ let tr a = match current_space () with Some sp -> xl sp a | None -> a
 
 (* the end of the translation run containing [a] *)
 let run_end sp a =
-  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then (a lor 0xfff) + 1
+  if is_paged sp a then (a lor 0xfff) + 1
   else List.fold_left (fun acc b -> if b > a && b < acc then b else acc) high_base [ sp.lo; sp.hi; sp.cow_lo; sp.cow_hi ]
 
 (* apply [f phys off len] to the translated pieces of [a, a+len) *)

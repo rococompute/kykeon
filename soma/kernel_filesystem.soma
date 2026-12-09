@@ -11,10 +11,10 @@ Local Open Scope string_scope.
 Definition bytes values := string_of_list_ascii(map ascii_of_nat values).
 Definition nul := bytes[0]. Definition nl := bytes[10]. Definition tab := bytes[9].
 Definition starts prefix text := String.eqb(String.substring 0(String.length prefix)text)prefix.
-Definition absolute text := match String.get 0 text with Some c=>Nat.eqb(nat_of_ascii c)47|None=>false end.
+Definition absolute text := match String.get 0 text with Some c=>Ascii.eqb c "/"%char|None=>false end.
 Fixpoint split_bytes chars current parts := match chars with
 |[]=>reverse(string_of_list_ascii(reverse current)::parts)
-|c::rest=>if Nat.eqb(nat_of_ascii c)47 then split_bytes rest[](string_of_list_ascii(reverse current)::parts)
+|c::rest=>if Ascii.eqb c "/"%char then split_bytes rest[](string_of_list_ascii(reverse current)::parts)
  else split_bytes rest(c::current)parts end.
 Definition path_parts text := split_bytes(list_ascii_of_string text)[][] .
 Definition compare_range first second := let '(a,n):=first in let '(b,m):=second in
@@ -115,14 +115,14 @@ Definition dir_of {A} process dirfd path (continue:fs_result string->filesystem_
   |Object_directory _=>continue(Fs_ok(object_path view))
   |_=>if String.eqb(object_path view)""then continue(Fs_error(sub zero 20%uint63))else continue(Fs_ok(object_path view))end)end).
 Definition expand_path {A}(native:filesystem_intrinsics F) process path (continue:string->filesystem_action A):=
- match path_parts path with
+ if negb(starts "/proc/" path) then continue path else match path_parts path with
  |""::"proc"::_::"fd"::number::tail_head::tail=>match parse_int native number with
   |None=>continue path|Some number=>Fs_fd process number(fun found=>match found with
    |None=>continue path|Some object=>Fs_object object(fun view=>if String.eqb(object_path view)""then continue path
     else continue(object_path view++"/"++String.concat "/"(tail_head::tail)))end)end
  |_=>continue path end.
 Definition rewrite_proc(native:filesystem_intrinsics F) full:=
- if starts "/proc/self/"full then full else match path_parts full with
+ if negb(starts "/proc/" full) || starts "/proc/self/" full then full else match path_parts full with
  |""::"proc"::pid::rest=>match parse_int native pid with Some _=>"/"++String.concat "/"("proc"::"self"::rest)|None=>full end
  |_=>full end.
 Definition merge_range ranges pair:=let '(low,size):=pair in if le size zero then ranges else match ranges with

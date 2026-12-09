@@ -58,6 +58,10 @@ Definition assemble :=
   disk <- Native.New_callback (fun _ _ => Native.Read_reference disk_ref) ;;
   read <- call blk_read tt ;;
   from_memory <- call from_memory tt ;;
+  window_ops <- call make_head_ops (inspect,(disk,(read,from_memory))) ;;
+  run_window <- call run_window tt ;;
+  window <- Native.New_callback3 (fun _ node offset count =>
+    Native.Return (run_window window_ops bad node offset count)) ;;
   run_head <- call run_head tt ;;
   head <- Native.New_callback2 (fun _ node length =>
     operations <- call make_head_ops (inspect,(disk,(read,from_memory))) ;;
@@ -106,7 +110,7 @@ Definition assemble :=
     operations <- call make_load_ops (parse,(map_main,(map_interpreter,(header_field,
       (fun start length writable => Native.Triple start length writable,
        (head,(slice,(resolve,(sync,image))))))))) ;;
-    Native.Return (run_load operations bad node)) ;;
+    Native.Return (run_load operations window bad node)) ;;
   load_fn <- call (borrow3 _ _ _ _) tt ;;
   load <- call label_load (load_fn load) ;;
   alloc_stack <- Native.New_callback (fun _ length => call allocate (alloc,(None,length))) ;;

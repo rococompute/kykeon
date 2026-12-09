@@ -587,7 +587,7 @@ assignment-value context recognition. `shell.ml` retains only
 aliases and an assignment-record adapter for these operations. Inputs remain
 byte strings, including NUL, non-ASCII bytes and dangling expansion markers.
 
-Thirteen checked properties cover valid assignment names, name-character inclusion,
+Fourteen checked properties cover byte-code equivalence, valid assignment names, name-character inclusion,
 empty inputs, per-character display stability and equivalence of the tail-safe
 map to ordinary map, assignment context, single-byte ANSI decoding and zero
 digit budgets. The audit accepts no extra logical assumptions. These
@@ -654,7 +654,7 @@ Pending heredocs use stable natural-number slot IDs. After successful lexing,
 the native adapter allocates shared refs, populates completed bodies and
 converts tokens to the parser's syntax; pending bodies at EOF stay empty.
 
-Twelve local properties cover empty input/delimiters, zero-fuel rejection,
+Thirteen local properties cover ordinary byte preservation, empty input/delimiters, zero-fuel rejection,
 trim/body bounds, word flushing, slot-count preservation and one-slot heredoc
 allocation. They accept no additional logical assumptions. They do not yet
 prove complete token semantics, fuel adequacy or the global slot invariant.

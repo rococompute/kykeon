@@ -74,7 +74,7 @@ OCaml Native External Value memory_file : buffer -> word -> kind := "Vfs_storage
 OCaml Native External Value inode_error : word -> exception_value := "Vfs_storage.inode_error".
 OCaml Native External Value poke : word -> buffer -> word -> word -> unit := "Guest.poke_sub".
 OCaml Native External Value read_string_disk : disk_device -> word -> word -> promise string := "Blk.read_string".
-OCaml Native External Value read_guest_disk : disk_device -> word -> word -> word -> promise unit := "Blk.read_into_guest".
+OCaml Native External Value read_guest_disk : disk_device -> word -> word -> word -> promise unit := "Blk.read_root_into_guest".
 
 OCaml Native External Value content_size : content_ops -> node -> word := "Vfs_content.size".
 OCaml Native External Value content_mode : content_ops -> node -> word := "Vfs_content.mode".

@@ -21,3 +21,10 @@ OCaml Native External Value policy_string : operations device block buffer -> de
   "Blk_policy.string_with".
 OCaml Native External Value policy_guest : operations device block buffer -> device -> word -> word -> word -> promise unit :=
   "Blk_policy.guest_with".
+
+Local Notation view_state := (reference (option (device * block))).
+OCaml Native External Value mounted_view : view_state := "Blk_policy.Storage.mounted_view".
+OCaml Native External Value policy_root_string : view_state -> device -> word -> word -> promise string :=
+  "Blk_policy.Storage.root_string".
+OCaml Native External Value policy_root_guest : view_state -> device -> word -> word -> word -> promise unit :=
+  "Blk_policy.Storage.root_guest".

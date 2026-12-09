@@ -18,8 +18,9 @@ Local Open Scope string_scope.
 Definition reverse {A} (xs : list A) := rev_append xs [].
 Definition map_tail {A B} (f : A -> B) (xs : list A) :=
   reverse (fold_left (fun acc x => f x :: acc) xs []).
-Definition byte_is n c := Nat.eqb (nat_of_ascii c) n.
-Definition between lo hi c := Nat.leb lo (nat_of_ascii c) && Nat.leb (nat_of_ascii c) hi.
+Definition byte_code c := Byte.to_nat (byte_of_ascii c).
+Definition byte_is n c := Nat.eqb (byte_code c) n.
+Definition between lo hi c := Nat.leb lo (byte_code c) && Nat.leb (byte_code c) hi.
 Definition name_start c := between 65 90 c || between 97 122 c || byte_is 95 c.
 Definition name_character c := name_start c || between 48 57 c.
 Definition valid_name chars :=
@@ -63,7 +64,7 @@ Definition to_pattern s := string_of_list_ascii (pattern_chars (list_ascii_of_st
 
 Definition safe_character c := name_character c ||
   existsb (fun code => byte_is code c) [45; 46; 47; 44; 58; 61; 43; 64; 37].
-Definition control_character c := Nat.ltb (nat_of_ascii c) 32 || byte_is 127 c.
+Definition control_character c := Nat.ltb (byte_code c) 32 || byte_is 127 c.
 Definition bytes values := string_of_list_ascii (map_tail ascii_of_nat values).
 Definition singleton c := string_of_list_ascii [c].
 Definition single_quote_piece c := if byte_is 39 c then bytes [39; 92; 39; 39] else singleton c.
@@ -72,7 +73,7 @@ Definition shell_quote s :=
   match chars with [] => "''" | _ => if forallb safe_character chars then s
     else "'" ++ String.concat "" (map_tail single_quote_piece chars) ++ "'" end.
 Definition octal_escape c :=
-  let n := nat_of_ascii c in
+  let n := byte_code c in
   bytes [92; 48 + n / 64; 48 + (n / 8) mod 8; 48 + n mod 8].
 Definition control_quote_piece c :=
   if byte_is 10 c then bytes [92; 110]
@@ -94,18 +95,18 @@ Definition in_assignment s :=
 (** ANSI-C quoting consumes at most two hex or three octal digits. Unknown
     escapes retain their backslash, including a final unpaired backslash. *)
 Definition hex_value c :=
-  let n := nat_of_ascii c in
+  let n := byte_code c in
   if between 48 57 c then Some (n - 48)
   else if between 97 102 c then Some (n - 87)
   else if between 65 70 c then Some (n - 55) else None.
-Definition octal_value c := if between 48 55 c then Some (nat_of_ascii c - 48) else None.
+Definition octal_value c := if between 48 55 c then Some (byte_code c - 48) else None.
 Fixpoint read_digits (count base : nat) (parser : ascii -> option nat) (chars : list ascii) (value : nat) :=
   match count with 0 => (value, chars) | S count =>
     match chars with [] => (value, []) | c :: rest =>
       match parser c with None => (value, chars)
       | Some digit => read_digits count base parser rest (value * base + digit) end end end.
 Definition simple_escape c :=
-  let n := nat_of_ascii c in
+  let n := byte_code c in
   if Nat.eqb n 110 then Some 10 else if Nat.eqb n 116 then Some 9
   else if Nat.eqb n 114 then Some 13 else if Nat.eqb n 97 then Some 7
   else if Nat.eqb n 98 then Some 8 else if Nat.eqb n 101 || Nat.eqb n 69 then Some 27
@@ -132,6 +133,6 @@ Definition ansi_c s :=
 Definition main := (is_name, assign_parts, is_assign, display, to_pattern, shell_quote, backslash_quote,
                     in_assignment, ansi_c).
 
-Verification Properties "ansi_empty; ansi_single_byte; assignment_name_valid; display_character_stable; display_empty; empty_assignment_rejected; empty_backslash_quote; empty_name_rejected; empty_shell_quote; in_assignment_requires_assignment; map_tail_equivalent; name_start_is_name_character; zero_digit_budget_unchanged"
+Verification Properties "byte_code_equivalent; ansi_empty; ansi_single_byte; assignment_name_valid; display_character_stable; display_empty; empty_assignment_rejected; empty_backslash_quote; empty_name_rejected; empty_shell_quote; in_assignment_requires_assignment; map_tail_equivalent; name_start_is_name_character; zero_digit_budget_unchanged"
   Invariants ""
   Trust "".

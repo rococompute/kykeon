@@ -5,7 +5,7 @@ From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
-Definition byte_at src pos := match String.get pos src with Some c => nat_of_ascii c | None => 0 end.
+Definition byte_at src pos := match String.get pos src with Some c => byte_code c | None => 0 end.
 Fixpoint find_byte fuel src pos code :=
   match fuel with 0 => None | S fuel =>
     if pos <? String.length src then

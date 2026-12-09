@@ -7,6 +7,12 @@ OPAM_EXEC ?= opam exec --switch=$(KYKEON_SWITCH) --
 SOMA_BUILD_CONFIG ?= ../kykeon.build.toml
 SOMA_IMAGE_CONFIG ?= ../kykeon-image.build.toml
 
+# A checkout-local Solo5 selection pairs the tender with its optional guest ABI.
+local_hvt_header := $(abspath ../build/local-solo5/include/hvt_abi.h)
+ifneq ($(wildcard $(local_hvt_header)),)
+export KYKEON_HVT_ABI_HEADER ?= $(local_hvt_header)
+endif
+
 all: dist/agent.hvt
 
 # Always recheck Source policies; unchanged products retain their bytes/mtimes.

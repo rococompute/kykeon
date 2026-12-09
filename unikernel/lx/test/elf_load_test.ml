@@ -225,3 +225,54 @@ let () =
   failwith "ELF consumed provider/tuple scopes changed during callback construction"
  end)[true;false];
  print_endline "PASS: exact in-callback ELF Weak scopes and borrowed header list identity"
+
+module Bounded_interpreter = struct
+module P = Elf_header
+let offset = 19_598_016
+let path = "/lib/ld-linux-aarch64.so.1\000"
+let raw = Bytes.of_string "1234567"
+let calls = ref []
+let ops = {
+  P.inspect = (function 0 -> P.Back_disk (1024, offset + String.length path)
+                      | _ -> P.Back_memory (raw, Bytes.length raw));
+  disk = (fun () -> Some ());
+  read = (fun () pos len -> calls := (pos, len) :: !calls; Lwt.return path);
+  memory = Bytes.sub_string
+}
+let read node start count = P.window_with ops (fun s -> Failure s) node start count
+let () =
+  assert (Lwt.state (read 0 offset 27) = Lwt.Return path);
+  assert (!calls = [1024 + offset, 27]);
+  assert (Lwt.state (read 1 4 9) = Lwt.Return "567");
+  assert (Lwt.state (read 1 7 1) = Lwt.Return "");
+  List.iter (fun (pos,len) ->
+    match read 1 pos len with
+    | exception Invalid_argument _ -> ()
+    | _ -> failwith "accepted invalid ELF window") [-1,1;8,1;0,-1];
+  print_endline "PASS: bounded ELF disk and memory windows"
+let () =
+  let module E = Elf_load in
+  let name = String.sub path 0 (String.length path - 1) in
+  let window_calls = ref [] in
+  let window node pos len =
+    window_calls := (node, pos, len) :: !window_calls;
+    read node pos len
+  in
+  let ops = {
+    E.parse = (function 0 -> Lwt.return (3,200,64,1,[3]) | _ -> Lwt.return (3,5,64,0,[]));
+    map_main = (fun _ _ _ _ -> Lwt.return (100,101,[],102));
+    map_interpreter = (fun _ _ _ _ -> Lwt.return (1000,0,[],0));
+    header_field = (fun _ -> function E.Header_type -> 3 | E.Header_offset -> offset
+                                  | E.Header_filesz -> String.length path | _ -> 0);
+    range = (fun s n w -> s,n,w);
+    head = (fun _ _ -> failwith "unexpected ELF prefix read");
+    sub_text = String.sub;
+    resolve = (fun p -> if p=name then Some 1 else None);
+    sync = (fun () -> ());
+    build_image = (fun i -> i.E.image_entry, i.E.image_prog_entry)
+  } in
+  assert (Lwt.state (E.load_window_with ops window (fun s -> Failure s) 0) = Lwt.Return (1005,300));
+  assert (!window_calls = [0,offset,String.length path]);
+  print_endline "PASS: full ELF loader read a single distant PT_INTERP window"
+
+end

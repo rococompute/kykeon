@@ -38,6 +38,10 @@ OCaml Native External Value read_block :
   device -> int64 -> list buffer -> promise (Native.result unit block_error) := "B.read".
 OCaml Native External Callback build_disk :
   forall (sector : word) (size : word), reader -> disk := "Lx.Blk.root_device".
+OCaml Native External Type root_bytes := "Cstruct.buffer".
+OCaml Native Primitive readonly_root : word -> word -> option root_bytes := "lx_root_view".
+OCaml Native External Callback as_block : root_bytes -> buffer := "Cstruct.of_bigarray".
+OCaml Native External Callback register_view : disk -> option buffer -> unit := "Lx.Blk.register_root_view".
 OCaml Native External Value raw_disk : reference (option disk) := "Lx.Vfs.disk".
 OCaml Native External Value mount : disk -> promise word := "Lx.Tar.load".
 OCaml Native External Value install_stubs : unit -> promise unit := "Lx.Stubs.install".

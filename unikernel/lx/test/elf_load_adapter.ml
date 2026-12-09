@@ -31,7 +31,7 @@ let load_with ops bad node=
  |P.Load_field(header,which,next)->files(next(field header which))
  |P.Load_range(start,length,writable,next)->files(next(range start length writable))
  |P.Load_invalid message->invalid_arg message
- |P.Load_head(node,length,next)->Lwt.bind(head node length)(fun text->files(next text))
+ |P.Load_head(node,offset,length,next)->Lwt.bind(head node (offset+length))(fun text->files(next 0 text))
  |P.Load_sub(text,offset,length,next)->files(next(sub text offset length))
  |P.Load_resolve(path,next)->
    let resolved=P.resolve_result path(resolve path)in

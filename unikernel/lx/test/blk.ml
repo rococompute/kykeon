@@ -6,3 +6,4 @@ type t = {
 
 let read_string device offset count = device.read offset count
 let read_into_guest _ _ _ _ = Lwt.return_unit
+let read_root_into_guest = read_into_guest

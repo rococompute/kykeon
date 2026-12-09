@@ -48,13 +48,26 @@ Definition checked_page_piece position stop :=
       Some (count,Uint63Axioms.of_Z count)
     else None
   end.
+Definition fallback_page_window position stop :=
+  let ending := minimum stop (add (PrimInt63.lor position 4095%uint63) one) in
+  (ending,sub ending position).
+Definition reference_paged_window position stop :=
+  match checked_page_piece position stop with
+  | Some (_,count) => (add position count,count)
+  | None => fallback_page_window position stop
+  end.
+(** Subtract the offset from the page size before advancing. This keeps the
+    last representable page safe even when its exclusive endpoint wraps. *)
+Definition native_page_base position :=
+  PrimInt63.lsl (PrimInt63.lsr position 12%uint63) 12%uint63.
+Definition paged_window position stop :=
+  if le zero position && lt position stop then
+    let offset := sub position (native_page_base position) in
+    let count := minimum (sub stop position) (sub 4096%uint63 offset) in
+    (add position count,count)
+  else fallback_page_window position stop.
 Definition piece_window {S} native (space : S) position stop :=
-  if paged native space position then
-    match checked_page_piece position stop with
-    | Some (_,count) => (add position count,count)
-    | None => let ending := minimum stop (add (PrimInt63.lor position 4095%uint63) one) in
-        (ending,sub ending position)
-    end
+  if paged native space position then paged_window position stop
   else let ending := minimum stop
       (fold_left (boundary position)
         [native_lo native space;native_hi native space;native_cow_lo native space;native_cow_hi native space] high_base) in
@@ -341,6 +354,6 @@ Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @public_strlen,@public_get64,@public_get32,@public_get_i32,@public_set64,@public_set32,
  @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).
 
-Verification Properties "active_piece_uses_piece_window; checked_page_piece_accepts_span; checked_piece_uses_bounded_count; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; window_below_high_is_translated; word16_allocates_before_store_and_translation"
+Verification Properties "paged_window_refines_reference; active_piece_uses_piece_window; checked_page_piece_accepts_span; checked_piece_uses_bounded_count; completed_action_stable; completed_pieces_do_not_call_callback; no_space_pieces_calls_even_nonpositive_lengths; no_space_strlen_calls_raw_directly; nonpositive_peek_has_no_primitive_effect; nonpositive_poke_does_not_traverse; null_cstring_skips_length_and_peek; null_vector_does_not_read_pointer; paged_run_end_wraps_after_page; paged_translation_calls_original_address; raw_poke_preserves_buffer_and_range; read_piece_peeks_before_copy; scalar_applies_before_advancing; signed32_keeps_original_mask; string_length_precedes_poke_conversion; strlen_response_preserves_original_progression; translated_pieces_capture_space_once; translated_strlen_captures_space_once; untranslated_peek_forwards_raw_result; untranslated_scalar_keeps_address; window_below_high_is_translated; word16_allocates_before_store_and_translation"
   Invariants "checked_page_piece_is_bounded; piece_window_is_forward_and_bounded; active_piece_callback_span_is_bounded; bounded_pieces_program_is_total"
   Trust "Corelib.Numbers.Cyclic.Int63.PrimInt63.int; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Sint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z; Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec".

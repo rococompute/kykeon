@@ -29,7 +29,13 @@ Definition build_program device network allow egress trace system backend root t
   offset <- call int64_of_int tt ;;
   read <- call read_block tt ;;
   let read := fun index buffer => read device (offset index) [buffer] in
-  make_disk <- Native.New_callback3 (fun _ sector size reader => call build_disk (sector,(size,reader))) ;;
+  make_disk <- Native.New_callback3 (fun _ sector size reader =>
+    disk <- call build_disk (sector,(size,reader)) ;;
+    mapping <- call readonly_root (size,sector) ;;
+    view <- (match mapping with
+      | Some bytes => block <- call as_block bytes ;; Native.Return (Some block)
+      | None => Native.Return None end) ;;
+    Native.Bind (call register_view (disk,view)) (fun _ => Native.Return disk)) ;;
   disk_ref <- call raw_disk tt ;;
   install_disk <- Native.New_callback (fun _ value => Native.Write_reference disk_ref (Some value)) ;;
   mount <- call mount tt ;;

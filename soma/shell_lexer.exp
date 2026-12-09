@@ -1,5 +1,16 @@
 Theorem delimiter_empty_unquoted : delimiter_quoted "" = false.
 Proof. reflexivity. Qed.
+Theorem ordinary_byte_preserved : forall src pos,
+  pos < String.length src ->
+  String.substring pos 1 src = shell_words.bytes [shell_scan.byte_at src pos].
+Proof.
+  induction src as [|c tail IH]; intros [|pos] H; cbn in H; try lia.
+  - change (String c (String.substring 0 0 tail) =
+            String (ascii_of_nat (shell_words.byte_code c)) "").
+    rewrite shell_words.byte_code_equivalent.
+    rewrite ascii_nat_embedding. destruct tail; reflexivity.
+  - apply IH. lia.
+Qed.
 Theorem delimiter_empty_text : delimiter_text "" = "".
 Proof. reflexivity. Qed.
 Theorem trim_end_in_bounds : forall fuel src ending,

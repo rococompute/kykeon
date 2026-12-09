@@ -52,7 +52,7 @@ Inductive action (N H F:Type) :=
  | Load_select(node:N)(parsed:parsed H)(mapped:mapping)(pending before:list H)
  | Load_fixed(node:N)(parsed:parsed H)(mapped:mapping)(ranges:list(PrimInt63.int*PrimInt63.int))(headers:list H)(before:list F)
  | Load_find(node:N)(current:context H F)(pending:list H)
- | Load_head(node:N)(length:PrimInt63.int)(next:string->action N H F)
+ | Load_head(node:N)(offset length:PrimInt63.int)(next:PrimInt63.int->string->action N H F)
  | Load_sub(text:string)(offset length:PrimInt63.int)(next:string->action N H F)
  | Load_resolve(path:string)(next:N->action N H F)
  | Load_map_last(node:N)(etype offset:PrimInt63.int)(headers:list H)(next:mapping->completion F)
@@ -61,18 +61,18 @@ Arguments Load_parse {N H F} _ _. Arguments Load_map {N H F} _ _ _ _ _.
 Arguments Load_field {N H F} _ _ _. Arguments Load_range {N H F} _ _ _ _.
 Arguments Load_invalid {N H F} _. Arguments Load_select {N H F} _ _ _ _ _.
 Arguments Load_fixed {N H F} _ _ _ _ _ _. Arguments Load_find {N H F} _ _ _.
-Arguments Load_head {N H F} _ _ _. Arguments Load_sub {N H F} _ _ _ _.
+Arguments Load_head {N H F} _ _ _ _. Arguments Load_sub {N H F} _ _ _ _.
 Arguments Load_resolve {N H F} _ _. Arguments Load_map_last {N H F} _ _ _ _ _.
 Arguments Load_complete {N H F} _.
 Definition last_mapping {N H F} (current:context H F) inode entry offset headers :action N H F:=
  Load_map_last inode 3%uint63 offset headers(fun mapped=>interpreter_image current entry mapped).
-Definition after_interpreter_head {N H F} (header:H) (current:context H F) text : action N H F :=
+Definition after_interpreter_head {N H F} (header:H) (current:context H F) origin text : action N H F :=
  Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
- Load_sub text offset(sub size 1%uint63)(fun path=>Load_resolve path(fun inode=>
+ Load_sub text (sub offset origin)(sub size 1%uint63)(fun path=>Load_resolve path(fun inode=>
  Load_parse inode(fun parsed=>last_mapping current inode(parsed_entry H parsed)(parsed_offset H parsed)(parsed_headers H parsed)))))).
 Definition with_interpreter {N H F} node (header:H) (current:context H F) : action N H F :=
  Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
- Load_head node(add offset size)(fun text=>after_interpreter_head header current text))).
+ Load_head node offset size (fun origin text=>after_interpreter_head header current origin text))).
 Definition after_main_mapping {N H F} node (parsed:parsed H) mapped : action N H F :=
  if eq(parsed_type H parsed)3%uint63 then Load_find node(compact parsed mapped [](map_ranges mapped))(parsed_headers H parsed)
  else Load_select node parsed mapped(parsed_headers H parsed)[].
@@ -171,20 +171,25 @@ Definition files_step {N H F} (field : H -> field -> word)
       (fun value => Native.Return (Native.Continue (next value)))
   | Load_sub text offset length next => Native.Invoke (fun _ => sub text offset length)
       (fun value => Native.Return (Native.Continue (next value)))
-  | Load_invalid _ | Load_head _ _ _ | Load_resolve _ _ | Load_complete _ =>
+  | Load_invalid _ | Load_head _ _ _ _ | Load_resolve _ _ | Load_complete _ =>
     Native.Return (Native.Finish current)
   | action => Native.Return (Native.Continue (step action))
   end.
 
 Definition files_dispatch {N H F I} (parse : N -> promise (parsed_tuple H))
-    map_interpreter (head : N -> word -> promise string) (resolve : string -> option N)
+    map_interpreter (head : N -> word -> promise string)
+    (window : option (N -> word -> word -> promise string)) (resolve : string -> option N)
     (bad : string -> exception_value) sync (build : image F -> I)
     (self : Native.callback (action N H F) (promise I)) current :=
   match current with
   | Load_invalid message => Native.Raise_invalid_argument message
-  | Load_head node length next =>
-    Native.Promise_bind (fun _ => head node length)
-      (fun text => Native.Export (Native.Call_callback self (next text)))
+  | Load_head node offset length next =>
+    match window with
+    | Some read => Native.Promise_bind (fun _ => read node offset length)
+        (fun text => Native.Export (Native.Call_callback self (next offset text)))
+    | None => Native.Promise_bind (fun _ => head node (add offset length))
+        (fun text => Native.Export (Native.Call_callback self (next 0%uint63 text)))
+    end
   | Load_resolve path next =>
     (** Resolution and construction of a missing-interpreter exception share
         the native resolver's scope. Interpreter parsing does not own it. *)
@@ -209,11 +214,11 @@ Definition main_mapping {N H F I} (map_main : N -> word -> word -> list H -> pro
   | _ => Native.Raise_invalid_argument "ELF main mapping phase"
   end.
 
-Definition load_program {N H F I} (ops : operations N H F I) bad node :=
+Definition load_program {N H F I} (ops : operations N H F I) window bad node :=
   let 'Load_operations parse map_main_file map_interpreter field range head sub resolve sync build := ops in
   files <- Native.New_callback (fun self current =>
     Native.loop_then (files_step field range sub) current
-      (files_dispatch parse map_interpreter head resolve bad sync build self)) ;;
+      (files_dispatch parse map_interpreter head window resolve bad sync build self)) ;;
   match @start N H F node with
   | Load_parse node next =>
     Native.Promise_bind (fun _ => parse node)
@@ -222,7 +227,10 @@ Definition load_program {N H F I} (ops : operations N H F I) bad node :=
   end.
 
 Definition load_with {N H F I} (ops : operations N H F I) bad node :=
-  Native.Export (load_program ops bad node).
+  Native.Export (load_program ops None bad node).
+
+Definition load_window_with {N H F I} (ops : operations N H F I) window bad node :=
+  Native.Export (load_program ops (Some window) bad node).
 
 (** Build the public storage with the original mode, ranges and segment list. *)
 Definition public_shape {F I : Type}
@@ -233,7 +241,7 @@ Definition public_shape {F I : Type}
        (image_interp_base F source) (image_break F source) (image_maps F source) (image_fixed F source).
 
 Definition main := (@start, @step, @resolve_result, @no_interpreter, @interpreter_image,
-  append, @load_with, @public_shape).
+  append, @load_with, @load_window_with, @public_shape).
 
 Verification Properties "empty_append_retains_right; found_interpreter_retains_node; interpreter_mapping_preserves_final_map_phase; mismatched_headers_fail; mismatched_ranges_fail; missing_interpreter_fails; no_headers_complete; parsed_record_keeps_native_headers"
   Invariants ""

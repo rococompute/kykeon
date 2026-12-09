@@ -83,6 +83,73 @@ Proof.
   rewrite Positive. eauto.
 Qed.
 
+Local Open Scope Z_scope.
+
+Lemma native_page_base_correct position :
+  0 <= NativeWord.signed position ->
+  NativeWord.signed (native_page_base position) = PageGeometry.page_base (NativeWord.signed position).
+Proof.
+  intro Nonnegative.
+  pose proof (CheckedWord.decode_bounds position) as Bounds.
+  change (-4611686018427387904 <= NativeWord.signed position <= 4611686018427387903) in Bounds.
+  pose proof (PageGeometry.page_interval (NativeWord.signed position)) as Interval.
+  assert (0 <= PageGeometry.page_base (NativeWord.signed position)) as BaseNonnegative.
+  { unfold PageGeometry.page_base, PageGeometry.page_size. apply Z.mul_nonneg_nonneg; [apply Z.div_pos|]; lia. }
+  assert (Uint63Axioms.to_Z position = NativeWord.signed position) as Unsigned.
+  { rewrite <- Sint63.to_Z_mod_Uint63to_Z. apply Z.mod_small.
+    change (0 <= NativeWord.signed position < 9223372036854775808). lia. }
+  assert (Uint63Axioms.to_Z (native_page_base position) = PageGeometry.page_base (NativeWord.signed position)) as Base.
+  { unfold native_page_base. rewrite Uint63Axioms.lsl_spec, Uint63Axioms.lsr_spec, Unsigned.
+    change (PageGeometry.page_base (NativeWord.signed position) mod 9223372036854775808 = PageGeometry.page_base (NativeWord.signed position)).
+    apply Z.mod_small. lia. }
+  rewrite <- (Uint63Axioms.of_to_Z (native_page_base position)), Base.
+  apply CheckedWord.decode_encode. change (-4611686018427387904 <= PageGeometry.page_base (NativeWord.signed position) <= 4611686018427387903). lia.
+Qed.
+
+Lemma minimum_signed left right : NativeWord.signed (minimum left right) =
+  Z.min (NativeWord.signed left) (NativeWord.signed right).
+Proof.
+  unfold minimum. destruct (le left right) eqn:Order.
+  - apply CheckedWord.signed_le_spec in Order. now rewrite Z.min_l.
+  - rewrite Z.min_r; [reflexivity|]. destruct (Z_le_gt_dec (NativeWord.signed left) (NativeWord.signed right)); [|lia].
+    apply CheckedWord.signed_le_spec in l. unfold le in Order. congruence.
+Qed.
+
+Theorem paged_window_refines_reference position stop :
+  paged_window position stop = reference_paged_window position stop.
+Proof.
+  unfold paged_window. destruct (le zero position && lt position stop) eqn:Ordered.
+  2: { unfold reference_paged_window.
+       destruct (checked_page_piece position stop) as [[size encoded]|] eqn:Read; [|reflexivity].
+       apply checked_page_piece_is_bounded in Read as [[Start Before] _].
+       assert (le zero position && lt position stop = true) as Ordered' by
+         (apply andb_true_iff; split; [apply CheckedWord.signed_le_spec|apply CheckedWord.signed_lt_spec]; assumption).
+       congruence. }
+  apply andb_true_iff in Ordered as [Begin Before]. apply CheckedWord.signed_le_spec in Begin.
+  change (0 <= NativeWord.signed position) in Begin. apply CheckedWord.signed_lt_spec in Before.
+  pose proof (CheckedWord.decode_bounds stop) as Stop.
+  destruct (@CheckedArithmetic.checked_span_complete (NativeWord.signed position)
+    (NativeWord.signed stop - NativeWord.signed position) ltac:(unfold CheckedArithmetic.span_valid; unfold CheckedArithmetic.fits in Stop; repeat split; lia)) as [range [Span [Start Length]]].
+  unfold reference_paged_window, checked_page_piece. rewrite Span.
+  assert (Z.ltb 0 (CheckedArithmetic.length range) = true) as Positive by (apply Z.ltb_lt; lia).
+  rewrite Positive.
+  assert (minimum (sub stop position)
+    (sub 4096%uint63 (sub position (native_page_base position))) =
+    Uint63Axioms.of_Z (page_count_for_range range)) as Count.
+  { apply CheckedWord.decode_injective. unfold page_count_for_range. rewrite Start, Length, minimum_signed.
+    pose proof (PageGeometry.page_interval (NativeWord.signed position)) as Interval.
+    unfold PageGeometry.page_end, PageGeometry.page_size in *.
+    change (-4611686018427387904 <= NativeWord.signed stop <= 4611686018427387903) in Stop.
+    unfold sub. rewrite !CheckedWord.decode_sub, native_page_base_correct by
+      (repeat rewrite CheckedWord.decode_sub; try rewrite native_page_base_correct by assumption;
+       change (NativeWord.signed 4096%uint63) with 4096 in *;
+       unfold CheckedArithmetic.fits, CheckedArithmetic.minimum, CheckedArithmetic.maximum in *; lia).
+    rewrite CheckedWord.decode_encode; change (NativeWord.signed 4096%uint63) with 4096;
+      unfold CheckedArithmetic.fits, CheckedArithmetic.minimum, CheckedArithmetic.maximum in *; lia. }
+  now rewrite Count.
+Qed.
+Local Close Scope Z_scope.
+
 Theorem checked_piece_uses_bounded_count : forall S native (space : S) beginning stop position callback next size encoded,
   lt position stop = true -> paged native space position = true ->
   checked_page_piece position stop = Some (size,encoded) ->
@@ -91,7 +158,7 @@ Theorem checked_piece_uses_bounded_count : forall S native (space : S) beginning
     (fun _ => Pieces space beginning stop (add position encoded) callback next).
 Proof.
   intros. rewrite active_piece_uses_piece_window by assumption.
-  unfold piece_window. now rewrite H0, H1.
+  unfold piece_window. rewrite H0, paged_window_refines_reference. unfold reference_paged_window. now rewrite H1.
 Qed.
 Theorem strlen_response_preserves_original_progression : forall S native(space:S)address count remaining next,
  step native(String_length space address count remaining next)=
@@ -235,7 +302,7 @@ Proof.
   unfold piece_window in Window. destruct (paged native space position) eqn:Paged.
   - pose proof (CheckedWord.decode_bounds stop) as StopBound.
     destruct (checked_page_piece_accepts_span position stop Ordered ltac:(exact (proj2 StopBound))) as [size [encoded Read]].
-    rewrite Read in Window. inversion Window; subst ending count.
+    rewrite paged_window_refines_reference in Window. unfold reference_paged_window in Window. rewrite Read in Window. inversion Window; subst ending count.
     pose proof (page_count_word_refinement position stop size encoded Read) as [Count [Advance Enclosed]].
     repeat split; lia.
   - injection Window as <- <-. now apply nonpaged_window.

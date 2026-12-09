@@ -172,6 +172,61 @@ let alias_contracts()=
  contract"empty iterations and guest reads return the original ready unit promise"
   (A.iter frozen 0 0 skipped==Lwt.return_unit&&Blk.iter current 0 0 skipped==Lwt.return_unit&&
    A.read_into_guest frozen 0 0 7==Lwt.return_unit&&Blk.read_into_guest current 0 0 7==Lwt.return_unit)
+let root_buffer_lifetime () =
+  let waiting = Queue.create () in
+  let read sector buffer =
+    let promise, wake = Lwt.task () in
+    Queue.add (sector, buffer, wake) waiting;
+    promise
+  in
+  let disk = Blk.root_device ~sector:512 ~size:(4 * P.big) read in
+  let first = Blk.read_root_into_guest disk 0 (2 * P.big) 0 in
+  let second = Blk.read_root_into_guest disk (2 * P.big) (2 * P.big) 0 in
+  let next expected_sector =
+    let sector, buffer, wake = Queue.take waiting in
+    contract "root reads the next full block" (sector = expected_sector);
+    buffer, wake
+  in
+  let first_buf, wake_first = next 0 in
+  let second_buf, wake_second = next (2 * P.big / 512) in
+  contract "concurrent root reads have independent scratch" (first_buf != second_buf);
+  let finish original wake sector =
+    Cstruct.memset original 1;
+    Lwt.wakeup wake ();
+    let reused, wake = next sector in
+    contract "sequential root reads reuse their own scratch" (reused == original);
+    Cstruct.memset reused 2;
+    Lwt.wakeup wake ()
+  in
+  finish first_buf wake_first (P.big / 512);
+  finish second_buf wake_second (3 * P.big / 512);
+  contract "both root reads finish" (Lwt.state first = Lwt.Return () && Lwt.state second = Lwt.Return ())
+
+let readonly_root_view () =
+  let size = 2 * P.chunk in
+  let image = Cstruct.create size in
+  Cstruct.memset image 65;
+  let reads = ref 0 in
+  let reader _ buf = incr reads; Cstruct.memset buf 66; Lwt.return_unit in
+  let mounted = Blk.root_device ~sector:512 ~size reader in
+  let other = Blk.v ~sector:512 ~size reader in
+  let text disk pos = match Lwt.state (Blk.read_string disk pos 2) with
+    | Lwt.Return s -> s | _ -> failwith "expected an immediate root read" in
+  Blk.register_root_view mounted (Some image);
+  let copied = text mounted (size - 2) in
+  Cstruct.set_uint8 image (size - 1) 90;
+  contract "returned text owns its bytes" (copied = "AA" && text mounted (size - 2) = "AZ");
+  contract "mapped text skips the block reader" (!reads = 0);
+  contract "separate device of the same size reads its own bytes" (text other 0 = "BB" && !reads = 1);
+  T.writes := [];
+  let p = Blk.read_root_into_guest mounted (P.chunk - 1) 3 7 in
+  contract "guest copy uses bounded chunks across a block boundary"
+    (Lwt.state p = Lwt.Return () && List.rev !T.writes = [7,"A"; 8,"AA"]);
+  Blk.register_root_view mounted (Some (Cstruct.sub image 0 3));
+  contract "mismatched mapping size falls back" (text mounted 0 = "BB" && !reads = 2);
+  Blk.register_root_view mounted None;
+  contract "clearing the mapping restores disk reads" (text mounted (size - 2) = "BB" && !reads = 3)
+
 let gc()=Gc.full_major();Gc.full_major()
 let[@inline never] suspended_guest implementation=
  T.enabled:=false;T.pending:=[];T.promises:=[];T.writes:=[];T.read_number:=0;T.modes:=[T.Later;T.Later];
@@ -262,5 +317,5 @@ let ()=
  List.iter(fun operation->List.iter(fun modes->ignore(check{base with operation;modes;production=true}))
  [[];[T.Fail];[T.Throw];[T.Later];[T.Later_fail]])
  [Load 0;Iter(P.chunk-1,3);Text(17,33);Guest(0,P.big+1,4096);Guest(1,513,4096);Pair 0];
- contracts();alias_contracts();weak_contracts();text_lifetimes();resource_contracts();
+ contracts();alias_contracts();weak_contracts();text_lifetimes();resource_contracts();root_buffer_lifetime();readonly_root_view();
  Printf.printf"PASS: %d Blk cache/read/partial-fault/promise/cancellation/production comparisons\n" !checked

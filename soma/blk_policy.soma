@@ -253,7 +253,7 @@ Import blk_policy_native.
 Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 
-Definition native_program : Native.program (@operations device block buffer) :=
+Definition operations_with make_program : Native.program (@operations device block buffer) :=
   find <- Native.New_callback2 (fun _ device index =>
     table <- Native.Call_callback cache device ;;
     Native.Table_find_opt table index) ;;
@@ -268,7 +268,7 @@ Definition native_program : Native.program (@operations device block buffer) :=
     Native.Invoke (fun _ => invoke index buffer) Native.Return) ;;
   set_order <- Native.New_callback2 (fun _ device value =>
     Native.Call_callback set_device_order (device,value)) ;;
-  make <- Native.Call_callback make_block tt ;;
+  make <- make_program ;;
   sub <- Native.Call_callback slice tt ;;
   poke <- Native.Call_callback guest_poke tt ;;
   bytes <- Native.Call_callback make_bytes tt ;;
@@ -281,7 +281,86 @@ Definition native_program : Native.program (@operations device block buffer) :=
     op_blit := blit; op_text := text
   |}.
 
+Definition native_program := operations_with (Native.Call_callback make_block tt).
 Definition native := Native.Export native_program.
+
+(** The root disk fills the whole buffer on a successful sector read.
+    Only the sequential bypass buffer is reusable. Cache entries keep
+    independent storage, and each in-flight guest read owns its scratch. *)
+Definition root_make :=
+  make <- Native.Call_callback make_block tt ;;
+  scratch <- Native.New_reference (None : option block) ;;
+  Native.New_callback (fun _ size =>
+    if eq size big then
+      found <- Native.Read_reference scratch ;;
+      match found with
+      | Some existing => Native.Return existing
+      | None => fresh <- Native.Call_callback make size ;;
+                Native.Bind (Native.Write_reference scratch (Some fresh))
+                  (fun _ => Native.Return fresh)
+      end
+    else Native.Call_callback make size).
+
+Definition copy_root (device : device) offset count address :=
+  ops <- (if lt count (add big big) then native_program else operations_with root_make) ;;
+    guest_program ops device offset count address.
+
+(** Only the immutable, registered boot disk can borrow this mapping. A
+    returned string owns its bytes. The guest copy uses the same checked
+    scatter operation and chunk boundaries as ordinary disk reads. *)
+Definition view_state := Handles.reference (option (device * block)).
+Definition mounted_view : Native.entry view_state :=
+  Native.Export (Native.New_reference (None : option (device * block))).
+Definition select_view (state : view_state) disk offset count :=
+  registered <- Native.Read_reference state ;;
+  match registered with
+  | Some (owner,view) =>
+    if le zero offset && lt zero count then
+      same <- Native.Call_callback same_disk (owner,disk) ;;
+      if same then
+        length <- Native.Call_callback block_length view ;;
+        capacity <- Native.Call_callback device_size disk ;;
+        if eq capacity length && le count length && le offset (sub length count)
+        then Native.Return (Some view) else Native.Return None
+      else Native.Return None
+    else Native.Return None
+  | None => Native.Return None
+  end.
+
+Definition root_string (state : view_state) disk offset count :=
+  Native.Export (selected <- select_view state disk offset count ;;
+    match selected with
+    | Some view =>
+      slice_fn <- Native.Call_callback slice tt ;;
+      piece <- Native.Call_callback3 slice_fn view offset count ;;
+      text <- Native.Call_callback block_text piece ;;
+      Native.Promise_return text
+    | None => ops <- native_program ;; string_program ops (string_start disk offset count)
+    end).
+
+Definition copy_view view sector offset count address :=
+  slice_fn <- Native.Call_callback slice tt ;;
+  poke <- Native.Call_callback guest_poke tt ;;
+  Native.Loop (fun cursor =>
+    let '(pos,(remaining,dest)) := cursor in
+    if le remaining zero then Native.Return (Native.Finish tt) else
+    let n := if eq (PrimInt63.mods pos sector) zero && le big remaining then big
+             else minimum remaining (sub chunk (PrimInt63.mods pos chunk)) in
+    piece <- Native.Call_callback3 slice_fn view pos n ;;
+    Native.Bind (Native.Call_callback2 poke dest piece) (fun _ =>
+      Native.Return (Native.Continue (add pos n,(sub remaining n,add dest n)))))
+    (offset,(count,address)).
+
+Definition root_guest (state : view_state) disk offset count address :=
+  Native.Export (selected <- select_view state disk offset count ;;
+    match selected with
+    | Some view =>
+      sector <- Native.Call_callback device_sector disk ;;
+      if lt zero sector then Native.Bind (copy_view view sector offset count address)
+        (fun _ => Native.Promise_unit)
+      else ops <- native_program ;; guest_program ops disk offset count address
+    | None => copy_root disk offset count address
+    end).
 
 Definition factory_program :=
   Native.New_callback3 (fun _ sector size reader =>
@@ -296,7 +375,7 @@ Definition iter {R} device offset count
   Native.Export (Native.Bind Storage.native_program (fun ops =>
     iter_program ops device offset count invoke)).
 Definition main := (policy_entries,@load_with,@iter_with,@guest_with,@string_with,
-  Storage.native,Storage.create,@iter).
+  Storage.native,Storage.create,@iter,Storage.mounted_view,Storage.root_string,Storage.root_guest).
 
 Verification Properties "aligned_large_read_allocates_bypass; cache_hit_keeps_buffer_and_skips_effects; empty_removal_preserves_continuation; guest_read_carries_only_following_action; historical_bypass; historical_cache_bound; historical_chunk; iteration_starts_at_destination_zero; load_probes_cache_before_dimensions; load_read_keeps_bind_boundary; nonpositive_guest_read_skips_sector; nonpositive_iteration_is_done; order_count_consumes_each_item; order_count_matches_full_fold; overflowing_order_rereads_before_split; positive_guest_read_checks_sector; removal_visits_dropped_suffix_in_order; small_order_skips_eviction; small_read_uses_cache; split_consumes_only_positive_prefix; split_empty_keeps_empty; split_zero_shares_suffix; string_allocates_before_iteration; successful_read_replaces_before_order; zero_guest_sector_raises_before_buffer; zero_iteration_does_not_load"
   Invariants ""

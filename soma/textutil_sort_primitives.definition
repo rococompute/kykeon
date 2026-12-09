@@ -93,7 +93,7 @@ OCaml Native Build create_operations :
   Native.callback (list string) (list string) ->
   Native.callback string (Native.callback string (promise (Native.result unit string))) ->
   Native.callback string (promise unit) -> Native.callback string (promise unit) -> operations :=
-  "inputs" "byte" "stable_sort" "hash_sort_lines" "write" "out" "report".
+  "inputs" "sort_byte" "stable_sort" "hash_sort_lines" "write" "out" "report".
 OCaml Native External Callback run_inputs : inputs -> string -> list string ->
   Native.callback string (Native.callback string (promise PrimInt63.int)) -> promise PrimInt63.int :=
   "Textutil_sort_command.read_with".

@@ -17,6 +17,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <hvt_abi.h>
+#include <solo5.h>
 
 #include <caml/mlvalues.h>
 #include <caml/memory.h>
@@ -305,6 +307,7 @@ value lx_enter(value c)
  * process's pointers explicitly (Guest.tr). */
 
 #define PG_AF (1UL << 10)
+#define PG_NG (1UL << 11)
 #define PG_SH (3UL << 8)
 #define PG_RO (1UL << 7)
 #define PG_PXN (1UL << 53)
@@ -326,9 +329,35 @@ static uint64_t *pgt_page(void)
 }
 
 static uint64_t lx_default_ttbr;
+/* Bit 48 names a nonzero ASID with both 8- and 16-bit ASID support.
+ * Only a single guest uses it at a time. ASID zero stays with Solo5. */
+#define GUEST_ASID (1ULL << 48)
+static int use_guest_asid;
+static uint64_t tagged_table;
+
+static void forget_tagged_table(uint64_t table)
+{
+    if (table && table == tagged_table) {
+        __asm__ __volatile__("dsb ishst\n tlbi aside1, %0\n dsb ish\n isb"
+                             : : "r"(GUEST_ASID) : "memory");
+        tagged_table = 0;
+    }
+}
+
 
 static void ttbr0_switch(uint64_t t)
 {
+    if (use_guest_asid) {
+        if (t != lx_default_ttbr) {
+            if (t != tagged_table) {
+                forget_tagged_table(tagged_table);
+                tagged_table = t;
+            }
+            t |= GUEST_ASID;
+        }
+        __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb" : : "r"(t) : "memory");
+        return;
+    }
     __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb\n tlbi vmalle1\n dsb ish\n isb"
                          ::"r"(t) : "memory");
 }
@@ -350,9 +379,9 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
 {
     uint64_t lo = Long_val(vlo), hi = Long_val(vhi), priv = Long_val(vpriv);
     uint64_t rlo = Long_val(vrlo), rhi = Long_val(vrhi);
-    const uint64_t page_exec = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
-    const uint64_t page_ro = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
-    const uint64_t block_exec = PG_BLOCK | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+    const uint64_t page_exec = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
+    const uint64_t page_ro = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
+    const uint64_t block_exec = PG_BLOCK | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
     uint64_t *pgd = pgt_page();
     if (!pgd)
         return Val_long(0);
@@ -394,7 +423,7 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
             }
         }
     }
-    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
+    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_NG | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
     __asm__ __volatile__("dsb ishst" ::: "memory");
     return Val_long((uint64_t)pgd);
 
@@ -412,6 +441,7 @@ value lx_space_new(value *argv, int argn)
 value lx_space_free(value vpgd)
 {
     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+    forget_tagged_table((uint64_t)pgd);
     if (pgd)
         pgt_free_level(pgd, 0);
     return Val_unit;
@@ -447,16 +477,29 @@ static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
 /* Demand-paged high memory: map the page at [va] to frame [pa]. */
 value lx_space_map(value vpgd, value va, value pa)
 {
-    uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 1);
-    if (!slot)
-        return Val_false;
-    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+    uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+    uint64_t *slot = pgt_slot(pgd, Long_val(va), 0);
+    uint64_t entry = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) |
+                     PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
+    if (slot && *slot == entry)
+        return Val_true;
+    /* An invalid leaf has no cached translation. Replacing a valid page
+     * or splitting a block still invalidates the inactive guest table. */
+    if (!slot || (*slot & 1))
+        forget_tagged_table((uint64_t)pgd);
+    if (!slot) {
+        slot = pgt_slot(pgd, Long_val(va), 1);
+        if (!slot)
+            return Val_false;
+    }
+    *slot = entry;
     __asm__ __volatile__("dsb ishst" ::: "memory");
     return Val_true;
 }
 
 value lx_space_unmap(value vpgd, value va)
 {
+    forget_tagged_table(Long_val(vpgd));
     uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 0);
     if (slot)
         *slot = 0;
@@ -468,8 +511,16 @@ value lx_enter_space(value c, value vttbr)
 {
     uint64_t t = Long_val(vttbr);
     lx_install();
-    if (!lx_default_ttbr)
+    if (!lx_default_ttbr) {
         __asm__ __volatile__("mrs %0, ttbr0_el1" : "=r"(lx_default_ttbr));
+#ifdef HVT_FEATURE_AARCH64_NG_BOOT_MAP
+        const struct hvt_boot_info *bi = (const void *)HVT_AARCH64_BOOT_INFO;
+        uint64_t tcr;
+        __asm__ __volatile__("mrs %0, tcr_el1" : "=r"(tcr));
+        use_guest_asid = (bi->host_features & HVT_FEATURE_AARCH64_NG_BOOT_MAP) &&
+                         !(tcr & (1ULL << 22)) && !(lx_default_ttbr >> 48);
+#endif
+    }
     if (t)
         ttbr0_switch(t);
     lx_enter_asm(CTX(c));
@@ -522,6 +573,20 @@ value lx_poke(value addr, value buf, value off, value len)
 value lx_memset(value addr, value c, value len)
 {
     CHECK(addr, Long_val(len));
+#ifdef HVT_FEATURE_USER_MEMORY_ZERO
+    /* The kernel handles guest calls on Solo5's identity map. The tender
+     * validates the physical range against its user-memory grant. */
+    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
+    if (Int_val(c) == 0 && Long_val(len) >= 65536 &&
+        (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO)) {
+        volatile struct hvt_hc_user_memory_zero req = {
+            .data = ADDR(addr), .len = Long_val(len), .ret = -1
+        };
+        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &req);
+        if (req.ret == SOLO5_R_OK)
+            return Val_unit;
+    }
+#endif
     memset(ADDR(addr), Int_val(c), Long_val(len));
     return Val_unit;
 }
@@ -577,13 +642,76 @@ value lx_set_u32(value addr, value v)
     return Val_unit;
 }
 
-/* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
 #include <caml/bigarray.h>
+
+value lx_root_view(value length, value sector)
+{
+    CAMLparam2(length, sector);
+    CAMLlocal1(view);
+#ifdef HVT_FEATURE_BLOCK_VIEW
+    /* This Bigarray borrows an immutable mapping until VM exit. */
+    const struct hvt_boot_info *bi = (const void *)HVT_AARCH64_BOOT_INFO;
+    solo5_handle_t h;
+    struct solo5_block_info info;
+    if ((bi->host_features & HVT_FEATURE_BLOCK_VIEW) &&
+        solo5_block_acquire("rootfs", &h, &info) == SOLO5_R_OK &&
+        bi->block_view_handle == h && info.capacity == bi->block_view_size &&
+        info.capacity == (uint64_t)Long_val(length) &&
+        info.block_size == (uint64_t)Long_val(sector)) {
+        view = caml_ba_alloc_dims(CAML_BA_UINT8 | CAML_BA_C_LAYOUT | CAML_BA_EXTERNAL, 1,
+              (void *)(uintptr_t)bi->block_view_gpa, (intnat)info.capacity);
+        CAMLreturn(caml_alloc_some(view));
+    }
+#endif
+    CAMLreturn(Val_none);
+}
+
+#ifdef HVT_FEATURE_BLOCK_STREAM
+static size_t stream_root_pages(uint8_t *dest, const uint8_t *source, size_t count)
+{
+    const struct hvt_boot_info *bi = (const void *)HVT_AARCH64_BOOT_INFO;
+    uintptr_t start = (uintptr_t)source;
+    if (count < HVT_BLOCK_STREAM_MIN || !(bi->host_features & HVT_FEATURE_BLOCK_STREAM) ||
+        start < bi->block_view_gpa || count > bi->block_view_size)
+        return 0;
+    uint64_t offset = start - bi->block_view_gpa;
+    if (offset > bi->block_view_size - count)
+        return 0;
+
+    /* The single-vCPU guest cannot yield during this synchronous copy.
+     * Touch user pages from the guest and keep host writes in this buffer. */
+    static _Alignas(16384) uint8_t scratch[256 * 1024];
+    size_t done = 0;
+    while (count - done >= HVT_BLOCK_STREAM_MIN) {
+        size_t n = count - done;
+        if (n > sizeof(scratch))
+            n = sizeof(scratch);
+        volatile struct hvt_hc_block_read rd = {
+            .handle = bi->block_view_handle, .offset = offset + done,
+            .data = scratch, .len = n, .ret = -1
+        };
+        hvt_do_hypercall(HVT_HYPERCALL_BLOCK_READ, &rd);
+        if (rd.ret != SOLO5_R_OK || rd.len != n)
+            break;
+        memcpy(dest + done, scratch, n);
+        done += n;
+    }
+    return done;
+}
+#endif
+
+/* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
 value lx_poke_ba(value addr, value ba, value off, value len)
 {
     CHECK(addr, Long_val(len));
-    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
-           Long_val(len));
+    uint8_t *dest = ADDR(addr);
+    const uint8_t *src = (const uint8_t *)Caml_ba_data_val(ba) + Long_val(off);
+    size_t count = Long_val(len), done = 0;
+#ifdef HVT_FEATURE_BLOCK_STREAM
+    done = stream_root_pages(dest, src, count);
+#endif
+    if (done < count)
+        memcpy(dest + done, src + done, count - done);
     return Val_unit;
 }
 
@@ -618,7 +746,6 @@ value lx_image_bounds(value unit)
 
 /* The solo5 user memory "guest" (config.ml): Some (start, end), or None
    with a solo5 that has none. Guest code can run only there. */
-#include <solo5.h>
 value lx_user_memory(value unit)
 {
     CAMLparam1(unit);

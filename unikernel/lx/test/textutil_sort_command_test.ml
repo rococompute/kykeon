@@ -61,7 +61,7 @@ let sort_run ?fault ?(delay=false) ?(write_delay=false) ?(mutate=false) implemen
       stable_sort=(fun config lines->O.emit "stable"[];A.stable_sort config lines);
       hash_sort=(fun lines->O.emit "hash"[];A.hash_sort lines);
       write=O.write_path ctx;out=ctx.out;error=ctx.err} opts files
-   |Source->P.run_with N.native {P.inputs={read=O.read_path ctx;error=ctx.err};byte;
+   |Source->P.run_with N.native {P.inputs={read=O.read_path ctx;error=ctx.err};sort_byte=byte;
       stable_sort=(fun config lines->O.emit "stable"[];N.stable_sort config lines);
       hash_sort_lines=(fun lines->O.emit "hash"[];N.hash_sort lines);
       write=O.write_path ctx;out=ctx.out;report=ctx.err} opts files

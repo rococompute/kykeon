@@ -40,7 +40,7 @@ let weak_partial partial=
  let[@inline never] invoke()=match !kept with Some f->ignore(f [])|None->assert false in
  invoke();kept:=None;Gc.full_major();Gc.full_major();live,Weak.check weak 0
 let ()=
- Guest.elf_with_space:=(fun _ body->body());Guest.elf_sync_icache:=(fun()->());
+ Guest.elf_with_space:={Guest.run=(fun _ body->body())};Guest.elf_sync_icache:=(fun()->());
  Guest.abi_memset:=(fun _ _ _->());Mem.reserver:=(fun _ _->true);
  Guest.abi_poke:=(fun _ _->());Guest.abi_set_u64:=(fun _ _->());
  let random=Bytes.make 16 'x' |> Bytes.unsafe_to_string in

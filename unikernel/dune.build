@@ -17,7 +17,8 @@
    mirage-net-solo5 mirage-ptime mirage-ptime.solo5 mirage-runtime
    mirage-runtime.network mirage-sleep mirage-sleep.solo5 mirage-solo5
    tcpip tcpip.icmpv4 tcpip.ipv6 tcpip.stack-direct tcpip.tcp tcpip.udp lx)
- (link_flags :standard -w -70 -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000")
+ (link_flags :standard -w -70 -cclib "-z solo5-abi=hvt" -cclib "-z solo5-text-start=0xc0000000"
+   -cclib "-z max-page-size=0x4000")
  (modules Main (:include build-info/boot_modules.sexp))
  (foreign_stubs (language c) (names manifest))
 )
@@ -28,9 +29,17 @@
  (action
   (run solo5-elftool gen-manifest manifest.json manifest.c)))
 
+; The linked main.exe retains symbols for address lookup and debugging.
 (rule
  (target agent.hvt)
- (enabled_if (= %{context_name} "solo5"))
+ (enabled_if (and (= %{context_name} "solo5") (= %{profile} release)))
+ (deps main.exe)
+ (action
+  (run sh %{dep:pack-release-image.sh} %{bin:aarch64-solo5-ocaml-strip} %{dep:main.exe} %{target})))
+
+(rule
+ (target agent.hvt)
+ (enabled_if (and (= %{context_name} "solo5") (<> %{profile} release)))
  (deps main.exe)
  (action
   (copy main.exe %{target})))

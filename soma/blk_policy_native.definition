@@ -37,3 +37,7 @@ OCaml Native External Value make_bytes : Native.callback PrimInt63.int (buffer) 
 OCaml Native External Value block_blit :
   Native.callback block (Native.callback PrimInt63.int (Native.callback buffer (Native.callback PrimInt63.int (Native.callback PrimInt63.int (unit))))) := "Cstruct.blit_to_bytes".
 OCaml Native External Value bytes_text : Native.callback buffer (string) := "Bytes.unsafe_to_string".
+
+OCaml Native External Callback same_disk : device -> device -> bool := "Stdlib.(==)".
+OCaml Native External Callback block_text : block -> string := "Cstruct.to_string".
+OCaml Native External Callback block_length : block -> PrimInt63.int := "Cstruct.length".

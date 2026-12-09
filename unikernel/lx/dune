@@ -9,4 +9,4 @@
  (foreign_stubs
   (language c)
   (names lx_stubs)
-  (flags (:standard -O2))))
+  (flags (:standard -include %{env:KYKEON_HVT_ABI_HEADER=hvt_abi.h} -O2))))

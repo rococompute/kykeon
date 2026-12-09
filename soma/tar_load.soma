@@ -54,13 +54,13 @@ Definition file_install {N F} path (original:header F) kind mode :install N F:=
  Install_make kind mode(fun node=>Install_mtime node(header_mtime original)(fun _=>Install_link path node(fun _=>Install_done))).
 Definition installation {N F} path link data size (original:header F) :install N F:=
  let typ:=header_type original in
- if Ascii.eqb typ(ascii_of_nat 53)then Install_mkdir path(fun node=>
+ if Ascii.eqb typ "5"%char then Install_mkdir path(fun node=>
    Install_mode node(PrimInt63.land(header_mode original)4095%uint63)(fun _=>
    Install_mtime node(header_mtime original)(fun _=>Install_done)))
- else if Ascii.eqb typ(ascii_of_nat 50)then file_install path original(Kind_symlink link)511%uint63
- else if Ascii.eqb typ(ascii_of_nat 49)then Install_lookup link(fun node=>match node with
+ else if Ascii.eqb typ "2"%char then file_install path original(Kind_symlink link)511%uint63
+ else if Ascii.eqb typ "1"%char then Install_lookup link(fun node=>match node with
    |Some value=>Install_link path value(fun _=>Install_done)|None=>Install_done end)
- else if Ascii.eqb typ(ascii_of_nat 48)||Ascii.eqb typ(ascii_of_nat 0)||Ascii.eqb typ(ascii_of_nat 55)
+ else if Ascii.eqb typ "0"%char || Ascii.eqb typ(ascii_of_nat 0)||Ascii.eqb typ "7"%char
  then file_install path original(Kind_file data size)(PrimInt63.land(header_mode original)4095%uint63)
  else Install_done.
 Inductive action(D N F:Type) :=
@@ -87,11 +87,11 @@ Definition ordinary {D N F} (native:intrinsics F) device count pending data next
 Definition dispatch {D N F} (native:intrinsics F) device offset count pending (original:header F):action D N F:=
  let data:=add offset 512%uint63 in let next:=next_offset data(header_size original)in
  let typ:=header_type original in
- if Ascii.eqb typ(ascii_of_nat 120)then Tar_read device data(header_size original)(fun text=>Tar_pax device next count(start text))
- else if Ascii.eqb typ(ascii_of_nat 103)then Tar_go device next count pending
- else if Ascii.eqb typ(ascii_of_nat 76)then Tar_read device data(header_size original)(fun text=>
+ if Ascii.eqb typ "x"%char then Tar_read device data(header_size original)(fun text=>Tar_pax device next count(start text))
+ else if Ascii.eqb typ "g"%char then Tar_go device next count pending
+ else if Ascii.eqb typ "L"%char then Tar_read device data(header_size original)(fun text=>
   Tar_go device next count[("path",cstr(native_fields native)text)])
- else if Ascii.eqb typ(ascii_of_nat 75)then Tar_read device data(header_size original)(fun text=>
+ else if Ascii.eqb typ "K"%char then Tar_read device data(header_size original)(fun text=>
   Tar_go device next count(("linkpath",cstr(native_fields native)text)::pending))
  else ordinary native device count pending data next original.
 Definition step {D N F} (native:intrinsics F) (current:action D N F):action D N F:=match current with
