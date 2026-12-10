@@ -57,7 +57,7 @@
 # Unset: the token goes in as ANTHROPIC_AUTH_TOKEN, an API-style login.
 # Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai|chatgpt (default anthropic),
 # KYKEON_PI_MODEL overrides its default model. See docs/PI.md for payload/runtime.
-# KYKEON_PI_HOME=GUEST_DIR (inside the workspace root) is where Pi keeps what it
+# KYKEON_PI_HOME=GUEST_DIR (the workspace root or a directory in it) is where Pi keeps what it
 # learns between runs: MEMORY.md, skills/, prompts/ and sessions/. Unset: none.
 # OpenCode: KYKEON_OPENCODE_PROVIDER=xai|anthropic|openai (default xai),
 # KYKEON_OPENCODE_MODEL overrides its default model. See docs/OPENCODE.md.
@@ -386,7 +386,7 @@ EOF
     if [ -n "${KYKEON_PI_HOME:-}" ]; then
       case $KYKEON_PI_HOME in
         *' '*|*=*|*..*) echo "agent.sh: KYKEON_PI_HOME cannot contain spaces, '=' or '..'" >&2; exit 2 ;;
-        "$workspace_root"/?*) ;;
+        "$workspace_root"|"$workspace_root"/?*) ;;
         *) echo "agent.sh: KYKEON_PI_HOME must be inside the workspace root ($workspace_root), the only part of the guest that is kept" >&2; exit 2 ;;
       esac
       KYKEON_PI_HOME=${KYKEON_PI_HOME%/}; export KYKEON_PI_HOME
@@ -515,6 +515,10 @@ if [ -n "$thread_inbox" ]; then
   mv "$stage/thread" "$stage/thread-input" "$stage/thread-bin/"
   ln -s thread "$stage/thread-bin/plan"
   ln -s thread "$stage/thread-bin/land"
+  # Kept workspaces (save) and the orchestrator (agora) are host decisions;
+  # the inbox refuses them for an ordinary thread.
+  ln -s thread "$stage/thread-bin/save"
+  ln -s thread "$stage/thread-bin/agora"
   files="$files $stage/thread.conf=/etc/kykeon/thread $stage/thread-bin=/usr/bin"
   if [ "$agent" = sh ] && [ "$#" = 0 ]; then
     zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x2000000 \

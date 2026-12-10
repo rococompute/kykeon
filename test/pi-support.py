@@ -379,7 +379,13 @@ class PiSupport(unittest.TestCase):
         self.assertEqual(argv[-2:], ["-p", "hi"])
         self.assertIn(home + "/MEMORY.md", note)
 
-        for bad in ("/home/agent/.pi-home", "/home/agent/work", "/home/agent/work/../x", "/home/agent/work/a b"):
+        # The workspace root itself may be the home (Agora's kept workspaces).
+        argv, note = guest_argv({"KYKEON_PI_HOME": "/home/agent/work"})
+        self.assertEqual(argv[argv.index("--skill") + 1], "/home/agent/work/skills")
+        self.assertIn("/home/agent/work/MEMORY.md", note)
+
+        for bad in ("/home/agent/.pi-home", "/home/agent/workshop", "/home/agent/work/../x",
+                    "/home/agent/work/a b"):
             with self.subTest(home=bad):
                 result = subprocess.run(launcher, env={**env, "KYKEON_PI_HOME": bad}, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
