@@ -502,7 +502,7 @@ if [ -n "$thread_inbox" ]; then
     { echo "invalid thread endpoint" >&2; exit 2; }
   [ -s "$thread_token_file" ] || { echo "missing thread token" >&2; exit 2; }
   { printf '%s ' "$thread_inbox"; cat "$thread_token_file"; } >"$stage/thread.conf"
-  GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w -T 0x4001000' -o "$stage/thread" "$here/scripts/thread/client.go"
+  python3 "$here/scripts/thread/build.py" "$stage/thread"
   zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
     "$here/scripts/thread/input.c" -o "$stage/thread-input"
   mkdir "$stage/thread-bin"
