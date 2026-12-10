@@ -70,14 +70,27 @@ class Viewer:
         staged = self.page.with_suffix('.tmp')
         staged.write_text(f"""<!doctype html><meta charset=utf-8><title>Participant browser</title>
 <meta name=referrer content=no-referrer>
-<style>html,body{{margin:0;height:100%;background:#151515;color:white;font:16px system-ui}}
-body{{display:grid;place-items:center}}img{{max-width:100%;max-height:100vh}}</style>
-<span id="display">Waiting for the participant’s browser</span>
+<style>
+:root{{color-scheme:dark}}
+body{{margin:0;height:100vh;display:flex;flex-direction:column;background:#151515;color:white;font:16px system-ui}}
+header{{padding:4px 8px;text-align:right;font-size:13px}}
+select{{font:inherit}}
+#display{{flex:1;min-height:0;overflow:auto;display:flex}}
+#display>*{{flex:none;margin:auto}}
+#display img{{display:block;max-width:100%;max-height:100%}}
+#display.actual img{{max-width:none;max-height:none}}
+</style>
+<header><label>Zoom <select id="zoom"><option value="fit">Fit to pane</option><option value="actual">100%</option></select></label></header>
+<main id="display" tabindex="0" aria-label="Browser preview"><span>Waiting for the participant’s browser</span></main>
 <script>
+const display = document.getElementById('display');
+const zoom = document.getElementById('zoom');
+zoom.onchange = () => display.classList.toggle('actual', zoom.value === 'actual');
 function refresh() {{
   const image = new Image();
   image.onload = () => {{
-    document.getElementById('display').replaceChildren(image);
+    image.alt = 'Live browser frame';
+    display.replaceChildren(image);
     setTimeout(refresh, 250);
   }};
   image.onerror = () => setTimeout(refresh, 750);
