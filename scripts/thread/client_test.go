@@ -7,11 +7,109 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestTransportTimeoutFollowsContext(t *testing.T) {
+	timeout, err := transportTimeout(context.Background())
+	if err != nil || timeout != controlTimeout {
+		t.Fatalf("call without a deadline got %s %v", timeout, err)
+	}
+	expired, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	time.Sleep(5 * time.Millisecond)
+	if _, err = transportTimeout(expired); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expired context got %v", err)
+	}
+	bounded, cancelBounded := context.WithTimeout(context.Background(), time.Second)
+	defer cancelBounded()
+	timeout, err = transportTimeout(bounded)
+	if err != nil || timeout <= 0 || timeout > time.Second {
+		t.Fatalf("remaining deadline got %s %v", timeout, err)
+	}
+}
+
+func useCache(t *testing.T) {
+	t.Helper()
+	previous := cache
+	cache = t.TempDir()
+	t.Cleanup(func() { cache = previous })
+}
+
+func readCheckout(t *testing.T) Checkout {
+	t.Helper()
+	body, err := os.ReadFile(cache + "/checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored Checkout
+	if err = json.Unmarshal(body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	return stored
+}
+
+func TestLandingCiWaitsForStatusBeforeAdvancingCheckout(t *testing.T) {
+	useCache(t)
+	local := Tree{"a": {Mode: 0100644, Data: []byte("new")}}
+	if err := remember(Checkout{Base: "base", Files: Tree{"a": {Mode: 0100644, Data: []byte("old")}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settleLanding(Reply{ID: 2, State: "ci", Commit: "abc"}, local); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCheckout(t); got.Base != "base" {
+		t.Fatalf("checkout advanced while CI was running: %+v", got)
+	}
+	if err := settleStatus(Reply{ID: 1, State: "pending", Commit: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCheckout(t); got.Base != "base" {
+		t.Fatalf("status for another landing advanced the checkout: %+v", got)
+	}
+	if err := settleStatus(Reply{ID: 2, State: "pending", Commit: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	got := readCheckout(t)
+	if got.Base != "abc" || string(got.Files["a"].Data) != "new" {
+		t.Fatalf("status did not adopt the recorded landing: %+v", got)
+	}
+	if _, err := os.Stat(cache + "/landing"); !os.IsNotExist(err) {
+		t.Fatalf("recorded landing was kept after it finished: %v", err)
+	}
+}
+
+func TestFailedLandingKeepsThePreviousCheckout(t *testing.T) {
+	useCache(t)
+	if err := remember(Checkout{Base: "base", Files: Tree{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settleLanding(Reply{ID: 4, State: "ci", Commit: "bad"}, Tree{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := settleStatus(Reply{ID: 4, State: "failed", Commit: "bad", Output: "exit 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCheckout(t); got.Base != "base" {
+		t.Fatalf("failed landing replaced the checkout: %+v", got)
+	}
+}
+
+func TestFinishedLandingRemembersImmediately(t *testing.T) {
+	useCache(t)
+	local := Tree{"a": {Mode: 0100644, Data: []byte("done")}}
+	if err := settleLanding(Reply{ID: 1, State: "merged", Commit: "tip"}, local); err != nil {
+		t.Fatal(err)
+	}
+	got := readCheckout(t)
+	if got.Base != "tip" || string(got.Files["a"].Data) != "done" {
+		t.Fatalf("merged landing was not remembered: %+v", got)
+	}
+}
 
 func TestInboxDeadlineWhileReadingReply(t *testing.T) {
 	var requests atomic.Int32
@@ -59,7 +157,7 @@ func TestStopHook(t *testing.T) {
 				t.Fatalf("expected to allow the stop, got %v", reply)
 			}
 			if tc.nudge && (reply["decision"] != "block" || !strings.Contains(reply["reason"], "plan done N") ||
-				!strings.Contains(reply["reason"], "thread done")) {
+				!strings.Contains(reply["reason"], "thread done") || !strings.Contains(reply["reason"], "land --status")) {
 				t.Fatalf("missing thread completion reminder: %v", reply)
 			}
 		})

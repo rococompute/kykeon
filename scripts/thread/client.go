@@ -17,7 +17,8 @@ import (
 )
 
 const work = "/home/agent/work"
-const cache = "/home/agent/.thread"
+
+var cache = "/home/agent/.thread"
 
 type File struct {
 	Mode int    `json:"mode"`
@@ -37,12 +38,21 @@ type Reply struct {
 	ID     int    `json:"id"`
 }
 
-// Plan and completion calls are interactive. Give the entire command one
-// deadline, including response bodies and both phases of a plan edit.
+// Plan, landing, and completion calls are interactive. One deadline covers
+// the whole command, including response bodies and both phases of a plan edit.
+// A landing with CI returns once the host has recorded it.
 const controlTimeout = 3 * time.Second
 
-func request(method, path string, value, out any) error {
-	return requestContext(context.Background(), method, path, value, out)
+func transportTimeout(ctx context.Context) (time.Duration, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return controlTimeout, nil
+	}
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		return 0, context.DeadlineExceeded
+	}
+	return remaining, nil
 }
 
 func requestContext(ctx context.Context, method, path string, value, out any) error {
@@ -66,12 +76,16 @@ func requestContext(ctx context.Context, method, path string, value, out any) er
 }
 
 func inboxRequest(ctx context.Context, url, token, method string, body io.Reader, out any) error {
+	timeout, err := transportTimeout(ctx)
+	if err != nil {
+		return err
+	}
 	req, e := http.NewRequestWithContext(ctx, method, url, body)
 	if e != nil {
 		return e
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-	client := http.Client{Timeout: 6 * time.Minute, Transport: &http.Transport{DisableKeepAlives: true}}
+	client := http.Client{Timeout: timeout, Transport: &http.Transport{DisableKeepAlives: true}}
 	resp, e := client.Do(req)
 	if e != nil {
 		return e
@@ -165,14 +179,62 @@ func remember(c Checkout) error {
 	}
 	return save(cache+"/checkout", b)
 }
+
+type pendingLanding struct {
+	ID    int  `json:"id"`
+	Files Tree `json:"files"`
+}
+
+func settleLanding(r Reply, local Tree) error {
+	fmt.Printf("land/%d %s %s\n%s\n", r.ID, r.State, r.Commit, r.Output)
+	switch r.State {
+	case "ci":
+		saved, err := json.Marshal(pendingLanding{ID: r.ID, Files: local})
+		if err != nil {
+			return err
+		}
+		if err = save(cache+"/landing", saved); err != nil {
+			return err
+		}
+		fmt.Printf("CI is running. Run land --status %d and wait until it leaves ci before landing again.\n", r.ID)
+		return nil
+	case "pending", "merged":
+		return remember(Checkout{Base: r.Commit, Files: local})
+	default:
+		return errors.New("landing failed")
+	}
+}
+
+func settleStatus(r Reply) error {
+	fmt.Printf("%d %s %s %s\n%s\n", r.ID, r.State, r.Commit, r.Reason, r.Output)
+	saved, err := os.ReadFile(cache + "/landing")
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var pending pendingLanding
+	if json.Unmarshal(saved, &pending) != nil || pending.ID != r.ID || r.State == "ci" {
+		return nil
+	}
+	if r.State == "pending" || r.State == "merged" {
+		if err = remember(Checkout{Base: r.Commit, Files: pending.Files}); err != nil {
+			return err
+		}
+	}
+	return os.Remove(cache + "/landing")
+}
+
 func land(args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
+	defer cancel()
 	if len(args) == 2 && args[0] == "--status" {
 		var r Reply
-		if e := request("GET", "/land/"+args[1], nil, &r); e != nil {
+		if e := requestContext(ctx, "GET", "/land/"+args[1], nil, &r); e != nil {
 			return e
 		}
-		fmt.Printf("%d %s %s %s\n%s\n", r.ID, r.State, r.Commit, r.Reason, r.Output)
-		return nil
+		return settleStatus(r)
 	}
 	var old Checkout
 	b, e := os.ReadFile(cache + "/checkout")
@@ -188,7 +250,7 @@ func land(args []string) error {
 	}
 	if len(args) == 1 && args[0] == "--refresh" {
 		var latest Checkout
-		if e = request("GET", "/checkout", nil, &latest); e != nil {
+		if e = requestContext(ctx, "GET", "/checkout", nil, &latest); e != nil {
 			return e
 		}
 		updates := delta(old.Files, latest.Files)
@@ -205,7 +267,7 @@ func land(args []string) error {
 				var merged struct {
 					Data []byte `json:"data"`
 				}
-				if e = request("POST", "/merge-file", map[string][]byte{"base": prior.Data, "local": mine.Data, "incoming": f.Data}, &merged); e != nil {
+				if e = requestContext(ctx, "POST", "/merge-file", map[string][]byte{"base": prior.Data, "local": mine.Data, "incoming": f.Data}, &merged); e != nil {
 					incoming := filepath.Join(cache, "incoming", n)
 					if e = os.MkdirAll(filepath.Dir(incoming), 0700); e != nil {
 						return e
@@ -246,14 +308,10 @@ func land(args []string) error {
 		return errors.New("usage: land --title TITLE NOTE | --refresh | --status N")
 	}
 	var r Reply
-	if e = request("POST", "/land", map[string]any{"base": old.Base, "changes": delta(old.Files, local), "title": args[1], "note": args[2]}, &r); e != nil {
-		return e
+	if e = requestContext(ctx, "POST", "/land", map[string]any{"base": old.Base, "changes": delta(old.Files, local), "title": args[1], "note": args[2]}, &r); e != nil {
+		return fmt.Errorf("land: %w; if a landing was recorded, land --status N reports it. Do not submit that change again", e)
 	}
-	fmt.Printf("land/%d %s %s\n%s\n", r.ID, r.State, r.Commit, r.Output)
-	if r.State != "merged" && r.State != "pending" {
-		return errors.New("landing failed")
-	}
-	return remember(Checkout{r.Commit, local})
+	return settleLanding(r, local)
 }
 func plan(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
@@ -334,7 +392,7 @@ func stopHook(input io.Reader, output io.Writer) error {
 	// Grok also emits Stop during session shutdown.
 	if active != nil && !*active && event.Subagent == "" && (event.Reason == "" || event.Reason == "end_turn") {
 		reply["decision"] = "block"
-		reply["reason"] = `If a plan or thread command is in a background terminal, collect its exit status and output first. Run plan to check what Agora recorded before repeating any change. For each completed item, run plan done N and verify it succeeded. If the goal is met, run thread done "<summary>" with your result. If a command is stuck or you need operator input, report the blocker and leave the thread open.`
+		reply["reason"] = `If a plan or thread command is in a background terminal, collect its exit status and output first. Run plan to check what Agora recorded before repeating any change. For each completed item, run plan done N and verify it succeeded. If land printed ci, run land --status N until it leaves ci before landing again. If the goal is met, run thread done "<summary>" with your result. If a command is stuck or you need operator input, report the blocker and leave the thread open.`
 	}
 	return json.NewEncoder(output).Encode(reply)
 }
