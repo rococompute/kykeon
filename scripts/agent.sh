@@ -484,6 +484,9 @@ if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
 if [ "$browser" = 1 ]; then
   files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
   browser_script=${KYKEON_BROWSER_SCRIPT:-$here/../browser-script/target/aarch64-unknown-linux-musl/release/bs}
+  if [ -z "${KYKEON_BROWSER_SCRIPT:-}" ] && [ ! -x "$browser_script" ] && [ -f "$here/../browser-script/Makefile" ]; then
+    make -C "$here/../browser-script" guest >&2
+  fi
   if [ -x "$browser_script" ]; then
     files="$files $browser_script=/usr/bin/bs"
   elif [ -n "${KYKEON_BROWSER_SCRIPT:-}" ]; then

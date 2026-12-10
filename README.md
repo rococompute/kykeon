@@ -140,6 +140,12 @@ If Chromium exits, the next call provisions a fresh browser with a new URI. The 
 stops the browser VM when the agent exits. A new agent run gets a fresh
 browser. On macOS, the browser accepts CDP from its owning guest, resolves names through
 the vmnet gateway, and can open public IPv4 sites on TCP ports 80 and 443.
+With a sibling `browser-script` checkout, browser-enabled agents also get
+`/usr/bin/bs`. The launcher builds the ARM64 guest executable on first use.
+Alternatively, set `KYKEON_BROWSER_SCRIPT` to a prebuilt guest executable.
+Inside the agent, run `bs --endpoint "$(browser)" review.bs` to drive Chromium
+with BrowserScript.
+
 Set `BROWSER_PUBLIC_WEB=0` for a preview-only session. For live QA, pass `--browser-preview GUEST_IP:PORT` instead. This permits
 the browser to reach that preview and exposes `BROWSER_PREVIEW_URL` to
 the agent. Connect a CDP client to the WebSocket URI printed by `browser` and navigate
