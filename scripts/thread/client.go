@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,7 +37,15 @@ type Reply struct {
 	ID     int    `json:"id"`
 }
 
+// Plan and completion calls are interactive. Give the entire command one
+// deadline, including response bodies and both phases of a plan edit.
+const controlTimeout = 3 * time.Second
+
 func request(method, path string, value, out any) error {
+	return requestContext(context.Background(), method, path, value, out)
+}
+
+func requestContext(ctx context.Context, method, path string, value, out any) error {
 	config, err := os.ReadFile("/etc/kykeon/thread")
 	if err != nil {
 		return err
@@ -53,11 +62,15 @@ func request(method, path string, value, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, e := http.NewRequest(method, "http://"+fields[0]+path, body)
+	return inboxRequest(ctx, "http://"+fields[0]+path, fields[1], method, body, out)
+}
+
+func inboxRequest(ctx context.Context, url, token, method string, body io.Reader, out any) error {
+	req, e := http.NewRequestWithContext(ctx, method, url, body)
 	if e != nil {
 		return e
 	}
-	req.Header.Set("Authorization", "Bearer "+fields[1])
+	req.Header.Set("Authorization", "Bearer "+token)
 	client := http.Client{Timeout: 6 * time.Minute, Transport: &http.Transport{DisableKeepAlives: true}}
 	resp, e := client.Do(req)
 	if e != nil {
@@ -243,6 +256,8 @@ func land(args []string) error {
 	return remember(Checkout{r.Commit, local})
 }
 func plan(args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
+	defer cancel()
 	prev, e := os.ReadFile(cache + "/plan")
 	if e != nil {
 		return e
@@ -254,7 +269,7 @@ func plan(args []string) error {
 	var r Reply
 	var completingTask bool
 	if len(args) == 0 {
-		if e = request("GET", "/plan", nil, &r); e != nil {
+		if e = requestContext(ctx, "GET", "/plan", nil, &r); e != nil {
 			return e
 		}
 		if !bytes.Equal(prev, local) && string(local) != r.Plan {
@@ -272,7 +287,7 @@ func plan(args []string) error {
 				return errors.New("manual plan edits present; run plan push first")
 			}
 			var fresh Reply
-			if e = request("GET", "/plan", nil, &fresh); e != nil {
+			if e = requestContext(ctx, "GET", "/plan", nil, &fresh); e != nil {
 				return e
 			}
 			// The host compares edits to the last plan the agent saw, while the
@@ -282,8 +297,8 @@ func plan(args []string) error {
 			completingTask = len(args) == 2 && args[0] == "done" && strings.Contains(fresh.Plan, "\n- [ ] ")
 			// If the operator edited the same item, the server detects the conflict against prev.
 		}
-		if e = request("PUT", "/plan", payload, &r); e != nil {
-			return e
+		if e = requestContext(ctx, "PUT", "/plan", payload, &r); e != nil {
+			return fmt.Errorf("plan update: %w; run plan to inspect the saved items before retrying", e)
 		}
 	}
 	if e = save(work+"/PLAN.md", []byte(r.Plan)); e != nil {
@@ -319,7 +334,7 @@ func stopHook(input io.Reader, output io.Writer) error {
 	// Grok also emits Stop during session shutdown.
 	if active != nil && !*active && event.Subagent == "" && (event.Reason == "" || event.Reason == "end_turn") {
 		reply["decision"] = "block"
-		reply["reason"] = `Run plan to check what Agora recorded. For each completed item, run plan done N and verify it succeeded. If the goal is met, run thread done "<summary>" with your result. If a command is stuck or you need operator input, report the blocker and leave the thread open.`
+		reply["reason"] = `If a plan or thread command is in a background terminal, collect its exit status and output first. Run plan to check what Agora recorded before repeating any change. For each completed item, run plan done N and verify it succeeded. If the goal is met, run thread done "<summary>" with your result. If a command is stuck or you need operator input, report the blocker and leave the thread open.`
 	}
 	return json.NewEncoder(output).Encode(reply)
 }
@@ -338,7 +353,12 @@ func run(args []string) error {
 	case "done":
 		if len(args) == 2 {
 			var reply map[string]string
-			return request("POST", "/done", map[string]string{"summary": args[1]}, &reply)
+			ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
+			defer cancel()
+			if err := requestContext(ctx, "POST", "/done", map[string]string{"summary": args[1]}, &reply); err != nil {
+				return fmt.Errorf("thread completion: %w; check the thread state before retrying", err)
+			}
+			return nil
 		}
 	}
 	return errors.New("invalid thread command")
