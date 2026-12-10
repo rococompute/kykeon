@@ -252,6 +252,7 @@ func plan(args []string) error {
 		return e
 	}
 	var r Reply
+	var completingTask bool
 	if len(args) == 0 {
 		if e = request("GET", "/plan", nil, &r); e != nil {
 			return e
@@ -278,6 +279,7 @@ func plan(args []string) error {
 			// fetched revision guards the interval between this read and PUT.
 			payload["observed"] = fresh.Plan
 			payload["args"] = args
+			completingTask = len(args) == 2 && args[0] == "done" && strings.Contains(fresh.Plan, "\n- [ ] ")
 			// If the operator edited the same item, the server detects the conflict against prev.
 		}
 		if e = request("PUT", "/plan", payload, &r); e != nil {
@@ -288,7 +290,13 @@ func plan(args []string) error {
 		return e
 	}
 	fmt.Print(r.Plan)
-	return save(cache+"/plan", []byte(r.Plan))
+	if e = save(cache+"/plan", []byte(r.Plan)); e != nil {
+		return e
+	}
+	if completingTask && !strings.Contains(r.Plan, "\n- [ ] ") {
+		fmt.Println(`If this was your last task, run thread done "<summary>"`)
+	}
+	return nil
 }
 func run(args []string) error {
 	if len(args) == 0 {
