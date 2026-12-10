@@ -144,7 +144,7 @@ outside this scope.
 A guest's rootfs is rebuilt for every run, so Pi's agent directory
 (`/home/agent/.pi/agent`, which also holds the run's broker token) starts
 empty each time. Only the workspace is kept, through a workspace backend. Set
-`KYKEON_PI_HOME` to a guest directory inside the workspace root, and Pi
+`KYKEON_PI_HOME` to the workspace root or a directory inside it, and Pi
 keeps what it learns there:
 
 ```sh

@@ -290,15 +290,125 @@ func plan(args []string) error {
 	fmt.Print(r.Plan)
 	return save(cache+"/plan", []byte(r.Plan))
 }
+
+// wholeTree reads every regular file under root, for a kept workspace or a
+// seed repository. Version-control metadata stays in the guest.
+func wholeTree(root string) (Tree, error) {
+	tree := Tree{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, e := filepath.Rel(root, path)
+		if e != nil || name == "." {
+			return e
+		}
+		if d.Name() == ".git" || d.Name() == ".jj" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		info, e := d.Info()
+		if e != nil {
+			return e
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			fmt.Fprintf(os.Stderr, "skipping %s: only regular files are kept\n", name)
+			return nil
+		}
+		data, e := os.ReadFile(path)
+		if e != nil {
+			return e
+		}
+		mode := 0100644
+		if info.Mode()&0111 != 0 {
+			mode = 0100755
+		}
+		tree[filepath.ToSlash(name)] = &File{mode, data}
+		return nil
+	})
+	return tree, err
+}
+
+// keep sends the whole workspace to a thread whose workspace the host keeps.
+func keep(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: save")
+	}
+	tree, e := wholeTree(work)
+	if e != nil {
+		return e
+	}
+	var r struct {
+		Saved     int      `json:"saved"`
+		Conflicts []string `json:"conflicts"`
+	}
+	if e = request("POST", "/save", map[string]any{"files": tree}, &r); e != nil {
+		return e
+	}
+	fmt.Printf("saved %d files\n", r.Saved)
+	for _, c := range r.Conflicts {
+		fmt.Println("kept the operator's newer copy of " + c)
+	}
+	return nil
+}
+
+// agora asks the host to run one orchestration command. The host decides
+// what is allowed; this side only carries guest files the command names.
+func agora(args []string) error {
+	payload := map[string]any{"args": args}
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "--goal":
+			data, e := os.ReadFile(args[i+1])
+			if e != nil {
+				return e
+			}
+			payload["goal"] = string(data)
+		case "--repo":
+			if strings.HasPrefix(args[i+1], ".") || strings.HasPrefix(args[i+1], "/") {
+				tree, e := wholeTree(args[i+1])
+				if e != nil {
+					return e
+				}
+				payload["repo_files"] = tree
+			}
+		}
+	}
+	var r struct {
+		Status int    `json:"status"`
+		Output string `json:"output"`
+	}
+	if e := request("POST", "/agora", payload, &r); e != nil {
+		return e
+	}
+	fmt.Print(r.Output)
+	if r.Output != "" && !strings.HasSuffix(r.Output, "\n") {
+		fmt.Println()
+	}
+	if r.Status != 0 {
+		os.Exit(r.Status)
+	}
+	return nil
+}
+
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: thread plan|land|done ...")
+		return errors.New("usage: thread plan|land|done|save|agora ...")
 	}
 	switch args[0] {
 	case "plan":
 		return plan(args[1:])
 	case "land":
 		return land(args[1:])
+	case "save":
+		return keep(args[1:])
+	case "agora":
+		return agora(args[1:])
 	case "done":
 		if len(args) == 2 {
 			var reply map[string]string
@@ -309,7 +419,7 @@ func run(args []string) error {
 }
 func main() {
 	args := os.Args[1:]
-	if name := filepath.Base(os.Args[0]); name == "land" || name == "plan" {
+	if name := filepath.Base(os.Args[0]); name == "land" || name == "plan" || name == "save" || name == "agora" {
 		args = append([]string{name}, args...)
 	}
 	if e := run(args); e != nil {
