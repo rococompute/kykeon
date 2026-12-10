@@ -483,6 +483,13 @@ fi
 if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
 if [ "$browser" = 1 ]; then
   files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
+  browser_script=${KYKEON_BROWSER_SCRIPT:-$here/../browser-script/target/aarch64-unknown-linux-musl/release/bs}
+  if [ -x "$browser_script" ]; then
+    files="$files $browser_script=/usr/bin/bs"
+  elif [ -n "${KYKEON_BROWSER_SCRIPT:-}" ]; then
+    echo "agent.sh: missing BrowserScript executable: $browser_script" >&2
+    exit 1
+  fi
   if [ -n "${KYKEON_BROWSER_PREVIEW:-}" ]; then
     extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
   fi
