@@ -501,6 +501,12 @@ if [ -n "$thread_inbox" ]; then
   printf '%s' "$thread_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
     { echo "invalid thread endpoint" >&2; exit 2; }
   [ -s "$thread_token_file" ] || { echo "missing thread token" >&2; exit 2; }
+  python3 "$here/scripts/thread/configure-hook.py" "$stage" "$agent"
+  case $agent in
+    codex) files="$files $stage/thread-etc/codex=/etc/codex" ;;
+    # Interactive Grok gates even guest-home hooks on trust in the checkout.
+    grok) set -- --trust "$@" ;;
+  esac
   { printf '%s ' "$thread_inbox"; cat "$thread_token_file"; } >"$stage/thread.conf"
   python3 "$here/scripts/thread/build.py" "$stage/thread"
   zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \

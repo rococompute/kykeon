@@ -298,11 +298,39 @@ func plan(args []string) error {
 	}
 	return nil
 }
+
+// stopHook asks for one more pass even when the agent forgot to create a plan
+// item. Avoid an inbox request here: the agent may be reporting an outage.
+func stopHook(input io.Reader, output io.Writer) error {
+	var event struct {
+		Active     *bool  `json:"stop_hook_active"`
+		GrokActive *bool  `json:"stopHookActive"`
+		Reason     string `json:"reason"`
+		Subagent   string `json:"subagentType"`
+	}
+	if err := json.NewDecoder(input).Decode(&event); err != nil {
+		return err
+	}
+	active := event.Active
+	if active == nil {
+		active = event.GrokActive
+	}
+	reply := map[string]string{}
+	// Grok also emits Stop during session shutdown.
+	if active != nil && !*active && event.Subagent == "" && (event.Reason == "" || event.Reason == "end_turn") {
+		reply["decision"] = "block"
+		reply["reason"] = `Run plan to check what Agora recorded. For each completed item, run plan done N and verify it succeeded. If the goal is met, run thread done "<summary>" with your result. If a command is stuck or you need operator input, report the blocker and leave the thread open.`
+	}
+	return json.NewEncoder(output).Encode(reply)
+}
+
 func run(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: thread plan|land|done ...")
 	}
 	switch args[0] {
+	case "stop-hook":
+		return stopHook(os.Stdin, os.Stdout)
 	case "plan":
 		return plan(args[1:])
 	case "land":
