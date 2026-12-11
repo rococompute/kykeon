@@ -142,6 +142,13 @@ case $claude_plan in
 esac
 # Check the prebuilt mini agent. The Linux profile stagers validate their
 # payloads as they build the disk, before we start the broker.
+unset KYKEON_THREAD_VARIANT KYKEON_NATIVE_PROFILE_MISSING
+if [ -n "${AGORA_COMPUTE_HVT:-}" ] && [ -n "$workspace_dir" ] && [ -z "${KYKEON_IMAGE:-}" ] &&
+   { [ -n "$thread_inbox" ] || { [ "$agent" = sh ] && [ -z "$pantheon_inbox" ]; }; }; then
+  KYKEON_THREAD_VARIANT=$here/scripts/thread/x86-image.py
+  KYKEON_THREAD_PROFILE=$agent
+  export KYKEON_THREAD_VARIANT KYKEON_THREAD_PROFILE
+fi
 case "$agent" in
   mini-soma-agent)
     mini_build=${MINI_SOMA_BUILD:-$here/../mini-soma-agent/_build}
@@ -416,17 +423,24 @@ EOF
     ;;
   *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, sh)" >&2; exit 2 ;;
 esac
+# A thread overlay containing only home and etc is disjoint from the
+# immutable vendor executable and library layers.
+disjoint_overlay=0
+if [ -z "$project_rootfs" ] || { [ -n "$thread_inbox" ] &&
+   [ -z "$(find "$project_rootfs" -mindepth 1 -maxdepth 1 ! -name home ! -name etc -print -quit)" ]; }; then
+  disjoint_overlay=1
+fi
 case "$agent" in
   codex|claude|grok|muse)
     # Each profile places its large executable first in the layer list.
-    if [ -z "$project_rootfs" ] && [ "$workspace_root" = /home/agent/work ]; then
+    if [ "$disjoint_overlay" = 1 ] && [ "$workspace_root" = /home/agent/work ]; then
       rootfs_packer=$here/scripts/pack-agent-root.py
       files="--archive-tree $files"
     fi
     ;;
   pi|opencode|prime)
     rootfs_packer=$here/scripts/pack-agent-root.py
-    if [ -z "$project_rootfs" ] && [ "$workspace_root" = /home/agent/work ]; then
+    if [ "$disjoint_overlay" = 1 ] && [ "$workspace_root" = /home/agent/work ]; then
       files="--archive-profile $agent $base"
     else
       files="--merged-profile $agent $base"
@@ -434,8 +448,16 @@ case "$agent" in
     ;;
 esac
 if [ -z "$profile_token_var" ] && { [ -z "$bin" ] || [ ! -e "$bin" ]; }; then
-  echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2
-  exit 2
+  if [ -n "${KYKEON_THREAD_VARIANT:-}" ]; then
+    # Stage configuration and workspace even on a coordinator that only has
+    # this provider's x86 disk. Never boot that layer as an ARM agent.
+    files=""
+    rootfs_packer=$here/scripts/mkrootfs.sh
+    export KYKEON_NATIVE_PROFILE_MISSING=1
+  else
+    echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2
+    exit 2
+  fi
 fi
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
 if [ "$inbox_tui" = 1 ]; then
@@ -554,7 +576,7 @@ rootfs=$run_dir/$agent-run.tar
 (
   unset KYKEON_RECORD_PREFIX
   case "${KYKEON_SHARED_PREFIX:-auto}:$agent" in
-    auto:codex|auto:grok|auto:pi|auto:prime|1:*) export KYKEON_RECORD_PREFIX=1 ;;
+    auto:codex|auto:claude|auto:muse|auto:opencode|auto:grok|auto:pi|auto:prime|1:*) export KYKEON_RECORD_PREFIX=1 ;;
   esac
   if [ -n "$profile_token_var" ]; then export "$profile_token_var=$token"; fi
   # shellcheck disable=SC2086
@@ -583,6 +605,12 @@ rootfs=$run_dir/$agent-run.tar
 prepare_pid=$!
 trap 'wait "$prepare_pid" 2>/dev/null || :; rm -rf "$stage"' EXIT
 
+# Pass the original argv separately: the x86 guest reads NUL-delimited vectors
+# while the Mirage guest reads its escaped Solo5 command line.
+if [ -n "${KYKEON_THREAD_VARIANT:-}" ]; then
+  KYKEON_THREAD_ARGV=$(python3 -c 'import json,shlex,sys; print(json.dumps(shlex.split(sys.argv[1])+sys.argv[2:]))' "$cmd" "$@")
+  export KYKEON_THREAD_ARGV
+fi
 # Boot: escape spaces for the solo5 command line
 for a in "$@"; do
   case $a in

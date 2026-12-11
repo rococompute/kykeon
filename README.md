@@ -376,3 +376,53 @@ Cmd facade source ownership and compatibility checks:
 
 Sed facade source ownership and compatibility checks:
 [Sed publication validation](docs/VALIDATION-HISTORY.md#validation-2026-11-26-sed-publication).
+
+### Linux x86_64 Solo5 agent images
+
+Each x86_64 agent image pairs a Solo5 HVT kernel with a root disk containing the
+vendor's Linux amd64 CLI. The builder supports codex, claude, grok, muse,
+opencode, pi and prime. Build the kernel against an x86_64 Solo5 toolchain.
+The networked variant also needs the lwIP source tree.
+
+```sh
+make -C unikernel/x86_64 SOLO5="$SOLO5" LWIP="$LWIP" \
+    ../../build/x86_64/agent-offline.hvt ../../build/x86_64/agent.hvt
+```
+
+On Ubuntu amd64, use Python 3.12 or newer to build the root disk. Claude
+requires Ubuntu's musl package or an explicit `--musl /path/to/libc.so`.
+Prime uses `uv` to stage Python and its offline REPL dependencies.
+Pass `--release` to reuse a downloaded vendor artifact. The builder checks
+its pinned SHA-256 before use.
+
+```sh
+python3 scripts/build-x86-agent.py pi --output build/x86_64/pi.tar
+python3 scripts/run-x86-agent.py build/x86_64/pi.tar -- --version
+```
+
+To build the two kernels and the seven agent disks plus the shell disk together, run
+`make -C unikernel/x86_64 agent-images SOLO5="$SOLO5" LWIP="$LWIP"` on the
+amd64 build host.
+
+The runner uses KVM and `solo5-hvt` on Linux. `--tender` selects an alternate
+tender executable. Supplying CLI arguments creates a private, temporary copy
+of the root disk. For networked runs, provision the agent's broker configuration
+with the builder's `--overlay` option, attach an Ethernet endpoint named
+`service` to the tender, and boot `agent.hvt` with
+`agent-net IPv4:PORT[,IPv4:PORT...]`. The guest uses DHCP and limits outgoing
+TCP connections to the listed endpoints. Runtime writes live in guest memory.
+
+When the network launcher provides an inherited Ethernet descriptor, pass it
+to `run-x86-agent.py` with `--net-fd FD --service IPv4:PORT`. Repeat
+`--service` for each additional endpoint the guest should reach.
+
+Agora selects a kernel and matching root disk for each candidate host. Place
+the x86 artifacts in the coordinator's `build/x86_64` directory or set
+`KYKEON_X86_AGENT_IMAGES` to their directory. Disks may be stored as
+`AGENT.tar` or `AGENT.tar.gz`. Browser-enabled threads also need an x86
+BrowserScript binary. Run `make -C ../browser-script guest-x86_64` or
+install the resulting `bs` alongside the disks. Each x86 launch combines
+the installed agent with the thread's own workspace, broker configuration,
+guest CLI and permitted service endpoints. Ordinary x86 coding threads
+run their goal in the provider's noninteractive mode and stream console
+output. Kept workspaces and the Gizmo RPC session use the Mirage launcher.

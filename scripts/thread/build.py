@@ -1,15 +1,16 @@
-"""Build the thread client for Kykeon's 40-bit ARM64 guest address space."""
+"""Cross-build the static Linux thread client for a Kykeon guest."""
+
+import argparse
 
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 
-def build(output):
+def arm64_overlay(directory):
     goroot = subprocess.check_output(["go", "env", "GOROOT"], text=True).strip()
     source = Path(goroot) / "src/runtime/malloc.go"
     # Stock linux/arm64 reserves allocator tables for a 48-bit heap. The
@@ -21,19 +22,28 @@ def build(output):
     )
     if count != 1:
         raise RuntimeError("unsupported Go runtime: expected one heapAddrBits declaration")
+    patched = directory / "malloc.go"
+    patched.write_text(text)
+    overlay = directory / "overlay.json"
+    overlay.write_text(json.dumps({"Replace": {str(source): str(patched)}}))
+    return overlay
+
+
+def build(output, arch="aarch64"):
+    goarch = {"aarch64": "arm64", "x86_64": "amd64"}[arch]
     with tempfile.TemporaryDirectory() as directory:
-        patched = Path(directory) / "malloc.go"
-        patched.write_text(text)
-        overlay = Path(directory) / "overlay.json"
-        overlay.write_text(json.dumps({"Replace": {str(source): str(patched)}}))
+        options = ["-overlay", str(arm64_overlay(Path(directory)))] if arch == "aarch64" else []
         subprocess.run(
-            ["go", "build", "-overlay", str(overlay), "-trimpath",
-             "-ldflags=-s -w -T 0x4001000", "-o", output,
-             str(Path(__file__).with_name("client.go"))],
-            env=dict(os.environ, GOOS="linux", GOARCH="arm64", CGO_ENABLED="0"),
+            ["go", "build", *options, "-trimpath", "-ldflags=-s -w -T 0x4001000",
+             "-o", output, str(Path(__file__).with_name("client.go"))],
+            env=dict(os.environ, GOOS="linux", GOARCH=goarch, CGO_ENABLED="0"),
             check=True,
         )
 
 
 if __name__ == "__main__":
-    build(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--arch", choices=("aarch64", "x86_64"), default="aarch64")
+    args = parser.parse_args()
+    build(args.output, args.arch)

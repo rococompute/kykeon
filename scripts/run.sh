@@ -14,7 +14,7 @@ for arg do
     --ipv4-only|--ipv4-only=*|--ipv6-only|--ipv6-only=*) explicit_mode=1; break ;;
   esac
 done
-if [ "$explicit_mode" = 0 ]; then
+if [ "$explicit_mode" = 0 ] && [ "${KYKEON_GUEST_ABI:-mirage}" = mirage ]; then
   . "$here/scripts/guest-network.sh"
   set -- "--ipv4-only=$ipv4_only" "$@"
 fi
