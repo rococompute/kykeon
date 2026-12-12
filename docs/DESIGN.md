@@ -206,6 +206,32 @@ process is carried in Lwt's implicit storage, so a system call that
 blocks and resumes later still reads and writes the right process.
 Futexes are keyed by physical address.
 
+### Host memory
+
+A guest's cost on the host is the tender's footprint: the guest pages it
+has touched. Two tender features (solo5 `user-memory-map`) keep that down:
+
+- **Shared program pages.** A large read of the rootfs view into user
+  memory (an ELF segment, a file mmap) asks the tender to back its
+  16 KiB-aligned middle with copy-on-write pages of the rootfs file
+  (`HVT_HYPERCALL_USER_MEMORY_MAP`). The bytes are the same as a copy;
+  a write gets a private page. Unwritten pages stay in the host's file
+  cache, shared by every guest whose rootfs comes from the same prefix,
+  and out of each tender's footprint. `mkrootfs.sh` starts files of
+  256 KiB or more on 16 KiB boundaries (`scripts/align-tar.py`) so their
+  pages line up. Idle TUIs went from 330 to 54 MB (Codex), 937 to 183 MB
+  (Claude) and 218 to 101 MB (Pi).
+- **Freed memory goes back.** Releasing 64 KiB or more of guest memory
+  zeroes it through the tender, and the tender replaces ranges of 1 MiB
+  or more with fresh anonymous pages (MADV_ZERO alone keeps pages
+  resident). A process that dirtied 320 MiB and exited used to leave the
+  guest at 279 MB; it now returns to 22 MB. The early zero makes the
+  fork deviation above a little sharper: a fork child that hasn't
+  exec'd reads zeros, not stale data, from memory its parent freed.
+
+Tenders without these features keep the old copies, and guests still
+work.
+
 ## Authentication
 
 The goal: agents authenticate as the host user, and no credential ever
