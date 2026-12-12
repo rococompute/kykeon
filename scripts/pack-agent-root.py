@@ -97,7 +97,8 @@ def payload_digest(source, guest, elf_files=None):
     mask = os.umask(0)
     os.umask(mask)
     for field in (os.fsencode(source), os.fsencode(guest), str(mask).encode(),
-                  PACKER.read_bytes(), (SCRIPTS / 'archive-tree.py').read_bytes()):
+                  PACKER.read_bytes(), (SCRIPTS / 'archive-tree.py').read_bytes(),
+                  (SCRIPTS / 'align-tar.py').read_bytes()):
         digest.update(field + b'\0')
 
     if sys.platform == 'darwin' and guest == '/opt/prime' and source.is_dir():

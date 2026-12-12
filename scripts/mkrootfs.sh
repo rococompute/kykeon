@@ -73,4 +73,8 @@ else
   # cannot represent the entry. The guest reads integer mtimes from ustar.
   COPYFILE_DISABLE=1 tar --format paxr --no-mac-metadata --uid 1000 --gid 1000 -b 64 -cf "$out" -C "$stage" "$@"
 fi
-if [ "$out" != - ]; then echo "$out: $(du -h "$out" | cut -f1)"; fi
+if [ "$out" != - ]; then
+  # Start large files on 16 KiB boundaries so guests can share their pages.
+  python3 "$(dirname "$0")/align-tar.py" "$out"
+  echo "$out: $(du -h "$out" | cut -f1)"
+fi

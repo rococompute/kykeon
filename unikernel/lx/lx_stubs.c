@@ -700,18 +700,75 @@ static size_t stream_root_pages(uint8_t *dest, const uint8_t *source, size_t cou
 }
 #endif
 
+static void copy_root_pages(uint8_t *dest, const uint8_t *src, size_t count)
+{
+    size_t done = 0;
+#ifdef HVT_FEATURE_BLOCK_STREAM
+    done = stream_root_pages(dest, src, count);
+#endif
+    if (done < count)
+        memcpy(dest + done, src + done, count - done);
+}
+
+#if defined(HVT_FEATURE_BLOCK_VIEW) && defined(HVT_FEATURE_USER_MEMORY_MAP)
+/* Smaller reads are cheaper to copy than to remap. */
+#define MAP_ROOT_MIN (256u * 1024)
+
+/* Let the tender back the aligned middle of a large root view read with
+ * copy-on-write pages of the rootfs file. Guests running the same program
+ * then share its unmodified pages through the host file cache, and its
+ * resident footprint counts only the pages it writes. Returns the mapped
+ * length and sets (*head) to the offset of the mapped range in dest. */
+static size_t map_root_pages(uint8_t *dest, const uint8_t *source, size_t count,
+                             size_t *head)
+{
+    const struct hvt_boot_info *bi = (const void *)HVT_AARCH64_BOOT_INFO;
+    const uintptr_t align = HVT_USER_MEMORY_MAP_ALIGN;
+    uintptr_t start = (uintptr_t)source;
+    if (count < MAP_ROOT_MIN ||
+        !(bi->host_features & HVT_FEATURE_USER_MEMORY_MAP) ||
+        !(bi->host_features & HVT_FEATURE_BLOCK_VIEW) ||
+        start < bi->block_view_gpa || count > bi->block_view_size)
+        return 0;
+    uint64_t offset = start - bi->block_view_gpa;
+    if (offset > bi->block_view_size - count)
+        return 0;
+    /* The file and the destination must agree modulo the host page. */
+    size_t skip = -(uintptr_t)dest & (align - 1);
+    if (((offset + skip) & (align - 1)) || skip > count)
+        return 0;
+    size_t bulk = (count - skip) & ~(size_t)(align - 1);
+    if (bulk < MAP_ROOT_MIN)
+        return 0;
+    volatile struct hvt_hc_user_memory_map req = {
+        .handle = bi->block_view_handle, .offset = offset + skip,
+        .data = dest + skip, .len = bulk, .mapped = 0, .ret = -1
+    };
+    hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_MAP, &req);
+    if (req.ret != SOLO5_R_OK || req.mapped != bulk)
+        return 0;
+    *head = skip;
+    return bulk;
+}
+#endif
+
 /* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
 value lx_poke_ba(value addr, value ba, value off, value len)
 {
     CHECK(addr, Long_val(len));
     uint8_t *dest = ADDR(addr);
     const uint8_t *src = (const uint8_t *)Caml_ba_data_val(ba) + Long_val(off);
-    size_t count = Long_val(len), done = 0;
-#ifdef HVT_FEATURE_BLOCK_STREAM
-    done = stream_root_pages(dest, src, count);
+    size_t count = Long_val(len);
+#if defined(HVT_FEATURE_BLOCK_VIEW) && defined(HVT_FEATURE_USER_MEMORY_MAP)
+    size_t head = 0, mapped = map_root_pages(dest, src, count, &head);
+    if (mapped) {
+        copy_root_pages(dest, src, head);
+        copy_root_pages(dest + head + mapped, src + head + mapped,
+                        count - head - mapped);
+        return Val_unit;
+    }
 #endif
-    if (done < count)
-        memcpy(dest + done, src + done, count - done);
+    copy_root_pages(dest, src, count);
     return Val_unit;
 }
 
