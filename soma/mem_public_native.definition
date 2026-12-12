@@ -31,6 +31,7 @@ OCaml Native External Value ranges_are_free : word -> word -> list range -> bool
 OCaml Native External Value user_window : unit -> option (word * word) := "Guest.user_memory".
 OCaml Native External Value set_bounds : word -> word -> unit := "Guest.set_bounds".
 OCaml Native External Callback clear_bytes : word -> word -> word -> unit := "Guest.raw_memset".
+OCaml Native Primitive release_pages : word -> word -> unit := "lx_release_pages".
 OCaml Native Get range_start : range -> word := "start".
 OCaml Native Get range_length : range -> word := "len".
 OCaml Native External Value describe_window : word -> word -> word -> string :=

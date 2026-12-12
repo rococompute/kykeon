@@ -10,8 +10,8 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 
 Definition low := 2097152%uint63.
-(** Releases this large are zeroed through the tender (lx_memset's minimum). *)
-Definition release_zero_minimum := 65536%uint63.
+(** Releases this large are offered back to the host (lx_release_pages). *)
+Definition release_zero_minimum := 1048576%uint63.
 (** Only ranges of this allocator's own window, [low, hi), without wrapping. *)
 Definition zero_on_release (hi start len : word) :=
   PrimInt63.lesb release_zero_minimum len && PrimInt63.lesb low start &&
@@ -87,14 +87,14 @@ Definition assemble : Native.program public_memory :=
   total_free <- Native.New_callback (fun _ (_ : unit) =>
     ranges <- Native.Read_reference free ;;
     Native.Return (sum_ranges ranges)) ;;
-  (* Zero large releases now: the tender then hands their pages back to the
-     host (MADV_ZERO, or fresh anonymous pages for file-backed ones), so a
-     long-lived guest stops holding its peak. The ranges stay dirty in the
-     policy and are zeroed again, cheaply, when reused. *)
+  (* Offer large releases back to the host now (lx_release_pages asks the
+     tender for fresh pages and never writes them itself), so a long-lived
+     guest stops holding its peak. The ranges stay dirty in the policy and
+     are zeroed again, cheaply, when reused. *)
   release <- Native.New_callback2 (fun _ start len =>
     hi <- Native.Read_reference high ;;
     _ <- (if zero_on_release hi start len
-          then Native.Call_callback clear_bytes (start,(0%uint63,len))
+          then Native.Call_callback release_pages (start,len)
           else Native.Return tt) ;;
     ranges <- Native.Read_reference free ;;
     Native.Write_reference free (discard_ranges start len ranges)) ;;

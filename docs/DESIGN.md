@@ -221,10 +221,12 @@ has touched. Two tender features (solo5 `user-memory-map`) keep that down:
   256 KiB or more on 16 KiB boundaries (`scripts/align-tar.py`) so their
   pages line up. Idle TUIs went from 330 to 54 MB (Codex), 937 to 183 MB
   (Claude) and 218 to 101 MB (Pi).
-- **Freed memory goes back.** Releasing 64 KiB or more of guest memory
-  zeroes it through the tender, and the tender replaces ranges of 1 MiB
-  or more with fresh anonymous pages (MADV_ZERO alone keeps pages
-  resident). A process that dirtied 320 MiB and exited used to leave the
+- **Freed memory goes back.** Releasing 1 MiB or more of guest memory
+  asks the tender for fresh anonymous pages in its place
+  (`lx_release_pages`; MADV_ZERO alone keeps pages resident). It never
+  writes the range itself: the allocator zeroes it again on reuse, and a
+  memset fallback would make never-touched pages resident (a build against
+  the opam switch's older ABI header did, tripling mini-soma-agent). A process that dirtied 320 MiB and exited used to leave the
   guest at 279 MB; it now returns to 22 MB. The early zero makes the
   fork deviation above a little sharper: a fork child that hasn't
   exec'd reads zeros, not stale data, from memory its parent freed.

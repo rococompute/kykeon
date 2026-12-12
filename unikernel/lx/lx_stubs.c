@@ -591,6 +591,32 @@ value lx_memset(value addr, value c, value len)
     return Val_unit;
 }
 
+/* Offer freed guest memory back to the host. Purely an optimisation: the
+ * allocator zeroes the range again before reuse, so this never writes it
+ * itself. A plain memset here would make never-touched pages resident.
+ * Tenders return whole ranges of 1 MiB or more; smaller ones gain nothing. */
+#define RELEASE_PAGES_MIN (1L << 20)
+value lx_release_pages(value addr, value len)
+{
+#ifdef HVT_FEATURE_USER_MEMORY_ZERO
+    const struct hvt_boot_info *boot = (const void *)HVT_AARCH64_BOOT_INFO;
+    uintptr_t a = (uintptr_t)Long_val(addr);
+    long n = Long_val(len);
+    if (n >= RELEASE_PAGES_MIN && a >= lx_lo && lx_hi && a <= lx_hi &&
+        (uintptr_t)n <= lx_hi - a &&
+        (boot->host_features & HVT_FEATURE_USER_MEMORY_ZERO)) {
+        volatile struct hvt_hc_user_memory_zero req = {
+            .data = (void *)a, .len = (size_t)n, .ret = -1
+        };
+        hvt_do_hypercall(HVT_HYPERCALL_USER_MEMORY_ZERO, &req);
+    }
+#else
+    (void)addr;
+    (void)len;
+#endif
+    return Val_unit;
+}
+
 value lx_memmove(value dst, value src, value len)
 {
     /* the context save area (OCaml-side signal frames) lives in the heap */
