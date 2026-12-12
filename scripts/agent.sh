@@ -77,6 +77,7 @@ project_rootfs="" loopback=0
 browser=0
 turn_tui=0
 inbox_tui=0
+gizmo_rpc=0
 parse_options() {
   initial_count=$#
   while [ $# -gt 0 ]; do
@@ -107,6 +108,7 @@ parse_options() {
       --thread-token-file) thread_token_file=$2; shift ;;
       --pantheon-inbox) pantheon_inbox=$2; shift ;;
       --pantheon-token-file) pantheon_token_file=$2; shift ;;
+      --gizmo-rpc) gizmo_rpc=1 ;;
       --inbox-tui) inbox_tui=1 ;;
       --turn-tui) turn_tui=1 ;;
       --stdin-null) stdin_null=--stdin-null ;;
@@ -519,22 +521,25 @@ if [ "$browser" = 1 ]; then
     extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
   fi
 fi
+if [ "$gizmo_rpc" = 1 ] && { [ "$agent" != pi ] || [ -z "$thread_inbox" ]; }; then
+  echo "--gizmo-rpc requires Pi and a thread inbox" >&2; exit 2
+fi
 if [ -n "$thread_inbox" ]; then
   printf '%s' "$thread_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
     { echo "invalid thread endpoint" >&2; exit 2; }
   [ -s "$thread_token_file" ] || { echo "missing thread token" >&2; exit 2; }
-  python3 "$here/scripts/thread/configure-hook.py" "$stage" "$agent"
-  case $agent in
-    codex) files="$files $stage/thread-etc/codex=/etc/codex" ;;
-    # Interactive Grok gates even guest-home hooks on trust in the checkout.
-    grok) set -- --trust "$@" ;;
-  esac
+  if [ "$gizmo_rpc" != 1 ]; then
+    python3 "$here/scripts/thread/configure-hook.py" "$stage" "$agent"
+    case $agent in
+      codex) files="$files $stage/thread-etc/codex=/etc/codex" ;;
+      # Interactive Grok gates even guest-home hooks on trust in the checkout.
+      grok) set -- --trust "$@" ;;
+    esac
+  fi
   { printf '%s ' "$thread_inbox"; cat "$thread_token_file"; } >"$stage/thread.conf"
   python3 "$here/scripts/thread/build.py" "$stage/thread"
-  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
-    "$here/scripts/thread/input.c" -o "$stage/thread-input"
   mkdir "$stage/thread-bin"
-  mv "$stage/thread" "$stage/thread-input" "$stage/thread-bin/"
+  mv "$stage/thread" "$stage/thread-bin/"
   ln -s thread "$stage/thread-bin/plan"
   ln -s thread "$stage/thread-bin/land"
   # Kept workspaces (save) and the orchestrator (agora) are host decisions;
@@ -548,7 +553,16 @@ if [ -n "$thread_inbox" ]; then
     files="$files $stage/thread-shell=/usr/bin/thread-shell"
     cmd=/usr/bin/thread-shell
   fi
-  keys=thread-input
+  if [ "$gizmo_rpc" = 1 ]; then
+    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
+      "$here/scripts/thread/gizmo-rpc.c" -o "$stage/thread-bin/gizmo-rpc"
+    cmd="/usr/bin/gizmo-rpc $cmd"
+    keys=""
+  elif [ "$agent" != mini-soma-agent ]; then
+    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
+      "$here/scripts/thread/input.c" -o "$stage/thread-bin/thread-input"
+    keys=thread-input
+  fi
 fi
 if [ -n "$pantheon_inbox" ]; then
   # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
