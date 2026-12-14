@@ -223,7 +223,7 @@ let builtins =
     "dirname"; "apply_patch"; "applypatch"; "git"; "tee"; "sort"; "uniq"; "stat"; "realpath";
     "readlink"; "chmod"; "ln"; "xargs"; "tr"; "cut"; "seq"; "yes"; "hostname"; "file"; "diff"; "cmp";
     "mktemp"; "md5sum"; "sha1sum"; "sha224sum"; "sha256sum"; "sha384sum"; "sha512sum"; "b2sum";
-    "tac"; "rev"; "paste"; "comm"; "nproc"; "timeout"; "expr"; "pantheon-inbox" ]
+    "tac"; "rev"; "paste"; "comm"; "nproc"; "timeout"; "expr"; "market-inbox" ]
 
 (* names `type` and `command -v` report as shell builtins *)
 let shell_builtins =
@@ -442,7 +442,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_builtin -> command io args ~stdin out
       (* images that ship jj (/usr/bin/jj) have no git: point agents at jj *)
       | Command.Builtin_git -> fail (jj_for_git args)
-      (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
+      (* the agent's side of its Market node (lx/pinbox.ml) *)
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
       | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
       | Command.Builtin_source -> (

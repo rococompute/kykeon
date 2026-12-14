@@ -1,12 +1,12 @@
-(* pantheon-inbox: an agent's side of its Pantheon node, from inside the
-   unikernel.  It speaks the inbox's HTTP API (Pantheon's
+(* market-inbox: an agent's side of its Market node, from inside the
+   unikernel.  It speaks the inbox's HTTP API (Market's
    scripts/inbox-http.py; the API is deploy/cloud/agent.md) over the
    unikernel's own network stack, to the one inbox this VM was given
-   (agent.sh --pantheon-inbox), so nothing runs on the host.  The commands
-   and their output follow Pantheon's own scripts/pantheon-inbox.
+   (agent.sh --market-inbox), so nothing runs on the host.  The commands
+   and their output follow Market's own scripts/market-inbox.
 
    A patch request's repository comes as a tar (GET /v1/checkout/ID.tar) and
-   is written to a directory; the tar is kept under /home/agent/.pantheon/ID,
+   is written to a directory; the tar is kept under /home/agent/.market/ID,
    and `done` hands in the difference between that directory and it as a git
    diff, so the agent needs no git or jj for a bid. *)
 open Lwt.Infix

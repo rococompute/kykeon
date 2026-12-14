@@ -21,7 +21,7 @@ Definition builtins:=[
  "chmod";"ln";"xargs";"tr";"cut";"seq";"yes";"hostname";
  "file";"diff";"cmp";"mktemp";"md5sum";"sha1sum";"sha224sum";"sha256sum";
  "sha384sum";"sha512sum";"b2sum";"tac";"rev";"paste";"comm";"nproc";
- "timeout";"expr";"pantheon-inbox"].
+ "timeout";"expr";"market-inbox"].
 Definition shell_builtins:=[
  "cd";"echo";"printf";"read";"set";"export";"unset";"source";
  ".";"eval";"exec";"exit";"return";"shift";"test";"[";

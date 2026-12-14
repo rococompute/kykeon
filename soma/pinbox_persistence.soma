@@ -16,7 +16,7 @@ Definition remember_start path choose split id:=Remember_maps path(seen_result s
 Inductive checkout_result:=Checkout_missing(message:string)|Checkout_found(directory archive:string).
 Definition checkout_fields id directory archive:=match directory,archive with
  |Some directory,Some archive=>Checkout_found directory archive
- |_,_=>Checkout_missing("request "++id++" has no checkout here: run pantheon-inbox checkout "++id++" first")end.
+ |_,_=>Checkout_missing("request "++id++" has no checkout here: run market-inbox checkout "++id++" first")end.
 Inductive trimmed E:=Checkout_trim(directory:string)(files:list E).
 Arguments Checkout_trim {E} _ _.
 Inductive completion E:=Checkout_bad(message:string)|Checkout_unpack(archive:string)(next:list E->trimmed E).

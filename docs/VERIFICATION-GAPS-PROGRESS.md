@@ -1,7 +1,7 @@
 # GAPS.md implementation status
 
 The objective remains to close **all** requirements in [GAPS.md](../GAPS.md),
-including changes needed in Soma, Solo5 and Pantheon. This table preserves the
+including changes needed in Soma, Solo5 and Market. This table preserves the
 full scope; source migration, metadata and passing runtime tests are not
 substitutes for semantic specifications and proofs.
 
@@ -20,9 +20,9 @@ substitutes for semantic specifications and proofs.
 | Python 3: native origin checking | Closed for source-origin checking: native receipts/audits active; Python auditors deleted | Complete linked-image/toolchain/TCB binding remains verification gap 8 |
 | Python 4: Soma credential broker and login | Open | Typed host implementation, token/route and tool-scrubbing proofs, credential/refresh/streaming behavior tests |
 | Python 5: adjacent inbox and pinned payload trust | Open | Soma inbox HTTP service; native pinned fetching/staging for every provider |
-| Pantheon 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
-| Pantheon 2: operator policy for verified areas and prompts | Open | Enforced rejection of new Any in configured verified areas; consistent bid prompts |
-| Pantheon 3: native semantic CI and Soma inbox | Open | Native assumption audit used by CI and tested Soma HTTP endpoint |
+| Market 1: typed market/agent records and invariants | Open | Typed fields/setup validation and whole-state leader, nonce and finish-vote invariants |
+| Market 2: operator policy for verified areas and prompts | Open | Enforced rejection of new Any in configured verified areas; consistent bid prompts |
+| Market 3: native semantic CI and Soma inbox | Open | Native assumption audit used by CI and tested Soma HTTP endpoint |
 | README introduction and mem.ml description | Fixed | README now identifies generated production code, remaining verification gaps and Soma-generated public memory unit |
 
 ## Native gate implementation
@@ -283,7 +283,7 @@ cleaned. The post-refresh boundary tests (3) and native catalog observation test
 `build/native-final-boundary-test.log`, `build/native-final-catalog-reader-test.log`.
 There are still 13 legacy generator-dependent test files. Their migration and
 removal of `generate-allocator.py`/`artifact_origin.py`, the runtime/TCB receipt,
-and all remaining formal semantics/security/arithmetic/isolation/Pantheon
+and all remaining formal semantics/security/arithmetic/isolation/Market
 requirements remain open; these successful build and runtime checks are not a
 claim that the complete GAPS objective is achieved.
 
@@ -397,7 +397,7 @@ Production logs for the ABI-contract graph are
 `build/native-abi-contract-production-audit.log`; its terminal status is in
 `build/native-abi-contract-production-exit.txt`. The runtime/TCB receipt and the
 formal semantics, security, arithmetic, isolation, invariant coverage and
-Pantheon requirements remain open.
+Market requirements remain open.
 
 The newest ABI-contract graph subsequently completed its full production build
 and fresh audit (exit 0): 379 library roots and seven outer boot roots in each
@@ -481,7 +481,7 @@ and compiler/native implementation refinement are not proved by this abstract
 heap. Unsupported operations are stuck, never silently pure. See Soma's
 `doc/native-semantics.md` for the precise boundary. Security specifications,
 word bounds, typed links, native laws, complete invariant coverage, EL0,
-runtime/TCB binding, the broker and the Pantheon requirements remain open.
+runtime/TCB binding, the broker and the Market requirements remain open.
 
 ## Native storage semantics and signed-index conformance
 
@@ -619,7 +619,7 @@ minimality without wrapping, or that the actual mutable table implements the
 snapshot law. Those native-provider and arithmetic obligations remain open.
 They also do not establish the other security specifications, complete Native
 semantics, all-module invariant coverage, typed links, EL0, full runtime/TCB
-binding, Soma broker/inbox work or Pantheon requirements from the baseline.
+binding, Soma broker/inbox work or Market requirements from the baseline.
 
 ## Native byte-string operations and checked spans
 
@@ -739,7 +739,7 @@ coverage inventory, not a claim that all modules have substantive invariants.
 The workspace decision slice of gap 3 is now implemented; CIDR/guest translation
 and the fd/native-law refinements remain. End-to-end security specifications,
 other Native semantics/loops, all-module invariant enforcement, typed links,
-remaining arithmetic, EL0/timers, complete TCB receipts and broker/Pantheon work
+remaining arithmetic, EL0/timers, complete TCB receipts and broker/Market work
 remain open.
 
 The production refresh for this Source workspace change is now running with
@@ -828,7 +828,7 @@ security proofs and the remaining parser/arithmetic refinements stay open.
 It does not narrow the current egress implementation or introduce a Kykeon
 adapter. Guest translation, other native laws, all-module invariants, typed
 links, remaining arithmetic/security/loop proofs, EL0/timers, complete TCB
-receipts and host/Pantheon work also remain open.
+receipts and host/Market work also remain open.
 
 ## Source IPv4 byte grammar and acceptance/rejection correctness
 

@@ -1,12 +1,12 @@
 Theorem known_identifier_error_keeps_id : forall id,
- identifier_error id = "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (pantheon-inbox list)".
+ identifier_error id = "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (market-inbox list)".
 Proof. reflexivity. Qed.
 Theorem empty_seen_list_remembers : forall id,
  remember_write id [] = Some (seen_file,id ++ newline).
 Proof. intros id. unfold remember_write. cbn. reflexivity. Qed.
 Theorem missing_checkout_is_rejected : forall J E native id,
  @checkout_result J E native id None None = Checkout_missing
- ("request " ++ id ++ " has no checkout here: run pantheon-inbox checkout " ++ id ++ " first").
+ ("request " ++ id ++ " has no checkout here: run market-inbox checkout " ++ id ++ " first").
 Proof. reflexivity. Qed.
 Theorem completed_command_stable : forall I J N E native status,
  @step I J N E native (Command_done status) = Command_done status.
@@ -24,7 +24,7 @@ Proof. intros id mine Found. unfold remember_write. now rewrite Found. Qed.
 Theorem empty_reply_skips_json_parse : forall I J N E native inbox id reply,
  trim native reply = "" ->
  @reply_after I J N E native inbox id reply = Command_bad
- ("the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply " ++ id ++ ")").
+ ("the reply was empty: pipe in the JSON object (echo '{...}' | market-inbox reply " ++ id ++ ")").
 Proof. intros I J N E native inbox id reply Empty. unfold reply_after. now rewrite Empty. Qed.
 Theorem empty_arguments_show_help_with_failure : initial [] = Invocation_help 1%uint63.
 Proof. reflexivity. Qed.
@@ -36,7 +36,7 @@ Theorem read_file_looks_up_from_root : forall N path,
  @read_start N path = File_lookup "/" path (fun found => match found with Node_file node => File_node node | _ => File_none end).
 Proof. reflexivity. Qed.
 Theorem caught_failure_keeps_prefix_and_status : forall message,
- caught message = ("pantheon-inbox: " ++ message ++ newline,1%uint63).
+ caught message = ("market-inbox: " ++ message ++ newline,1%uint63).
 Proof. reflexivity. Qed.
 
 Theorem malformed_checkout_error_uses_empty_object : forall J E native body,

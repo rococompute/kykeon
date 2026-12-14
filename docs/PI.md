@@ -1,6 +1,6 @@
 # Pi guest profile
 
-This profile stages **Pi 1.5.2** inside Kykeon. It changes no Pantheon, Agora,
+This profile stages **Pi 1.5.2** inside Kykeon. It changes no Market, Agora,
 Soma or Solo5 code. It uses the same Linux personality, emulated terminal,
 credential broker and optional workspace backend as the other agent profiles.
 

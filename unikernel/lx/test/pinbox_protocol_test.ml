@@ -105,7 +105,7 @@ let ()=
  test_exchange[`Data at_limit;`Error "not read"];
  let over_limit=at_limit^"x"in test_exchange[`Data over_limit];
  List.iter(fun port->List.iter(fun body->
-  let request=Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-pantheon-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
+  let request=Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-market-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
     "POST" "/path\000\255" "host\r\n" port "token" (if body=""then ""else "Content-Type: application/json\r\n") (String.length body) body in
   same "request" request(P.request Pinbox.protocol_native "POST" "/path\000\255" "host\r\n" port "token" body)
  )["";"abc";"\000\255\r\n"])[min_int;-1;0;80;65535;max_int];

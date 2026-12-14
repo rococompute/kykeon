@@ -64,11 +64,16 @@ Definition endpoint (parse : parse_int) url token :=
  else Failed ("the inbox URL " ++ url ++ " is not http://HOST:PORT").
 Definition configured_after (parse : parse_int) env conf :=
  let conf := conf_fields (or_empty conf) in
- match configured_value env conf "PANTHEON_INBOX_URL" "url",configured_value env conf "PANTHEON_INBOX_TOKEN" "token" with
+ let env := List.app env [("MARKET_INBOX_URL",or_empty (lookup "PANTHEON_INBOX_URL" env));
+                    ("MARKET_INBOX_TOKEN",or_empty (lookup "PANTHEON_INBOX_TOKEN" env))] in
+ match configured_value env conf "MARKET_INBOX_URL" "url",configured_value env conf "MARKET_INBOX_TOKEN" "token" with
  | Some url,Some token => endpoint parse url token
- | _,_ => Failed "this VM has no Pantheon inbox: it was started without one (scripts/agent.sh --pantheon-inbox HOST:PORT --pantheon-token-file FILE), so there is no market to talk to" end.
-Definition config_file := "/home/agent/.config/pantheon/inbox".
-Definition configured parse env := Read_file config_file (configured_after parse env).
+ | _,_ => Failed "this VM has no Market inbox: it was started without one (scripts/agent.sh --market-inbox HOST:PORT --market-inbox-token-file FILE), so there is no market to talk to" end.
+Definition config_file := "/home/agent/.config/market/inbox".
+Definition configured_file parse env found := match found with
+ | Some _ => configured_after parse env found
+ | None => Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env) end.
+Definition configured parse env := Read_file config_file (configured_file parse env).
 Definition valid_id id :=
  let chars := list_ascii_of_string id in
  negb (String.eqb id "") && forallb (fun c => shell_words.between 48 57 c || shell_words.between 97 102 c || byte_is 45 c) chars && existsb (byte_is 45) chars.

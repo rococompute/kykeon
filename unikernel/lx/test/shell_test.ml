@@ -86,7 +86,7 @@ let parse file =
   finish ();
   List.rev !cases
 
-(* A fake Pantheon inbox behind Net.stack, answering as scripts/inbox-http.py
+(* A fake Market inbox behind Net.stack, answering as scripts/inbox-http.py
    does, at 192.168.105.1:8787 with the token pti_test (the only address the
    egress policy allows). What agents send it lands in the VFS under
    /srv/inbox/WHAT-ID, for the cases to read. /srv/finished makes the
@@ -112,7 +112,7 @@ module Inbox = struct
     Buffer.add_string b (String.make 1024 '\000');
     Buffer.contents b
   let respond ?(ctype = "application/json") code body =
-    Printf.sprintf "HTTP/1.0 %d X\r\nServer: pantheon-inbox\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s" code ctype (String.length body) body
+    Printf.sprintf "HTTP/1.0 %d X\r\nServer: market-inbox\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s" code ctype (String.length body) body
   let err code why next = respond code (Printf.sprintf "{\"error\": %s, \"next\": %s}" (Pinbox.quote why) (Pinbox.quote next))
   let describe (id, kind, prompt) = Printf.sprintf "{\"id\": %s, \"kind\": %s, \"seconds_left\": 290, \"prompt\": %s, \"next\": \"...\"}" (Pinbox.quote id) (Pinbox.quote kind) (Pinbox.quote prompt)
   let handle req =
@@ -154,6 +154,7 @@ module Inbox = struct
           Lwt.return (Ok { Net.write = (fun s -> Buffer.add_string req s; pending := Some (handle (Buffer.contents req)); Lwt.return (Ok ()));
                            read = (fun () -> match !pending with Some r -> pending := None; Lwt.return (`Data r) | None -> Lwt.return `Eof);
                            close = (fun () -> Lwt.return_unit) }));
+      tcp_listen = (fun _ _ -> ());
       udp_send = (fun ~src_port:_ _ _ _ -> Lwt.return_unit); udp_listen = (fun _ _ -> ()); local_ip = (fun () -> "192.168.105.2") }
   let reset () =
     Hashtbl.reset claimed; Hashtbl.reset handed;

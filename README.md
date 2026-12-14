@@ -33,7 +33,7 @@ interpreter, as on Linux. Other commands the unikernel lacks are
 The [Pi guest profile](docs/PI.md) includes a pinned payload installer and ARM64
 runtime staging. Its standard read/write/edit/bash tools, interactive TUI and
 checkpoint/restore across guests passed live checks. Pi support requires no
-changes to Pantheon, Agora, Soma or Solo5.
+changes to Market, Agora, Soma or Solo5.
 
 The [OpenCode guest profile](docs/OPENCODE.md) supports headless `run` turns,
 read/write/edit/bash and workspace checkpoint/restore. Its TUI remains unresolved.
@@ -181,16 +181,16 @@ agents gain access to one TCP port on the vmnet subnet for allocation and CDP.
 If the bridge uses a different subnet size, set `KYKEON_BROWSER_SUBNET`
 alongside `KYKEON_GATEWAY`.
 
-## A Pantheon market from inside the VM
+## A market from inside the VM
 
-`--pantheon-inbox IPv4:PORT --pantheon-token-file FILE` gives the agent its
-[Pantheon](https://github.com/rococompute/pantheon) node's inbox: the
-inbox's HTTP API (Pantheon's `scripts/inbox-http.py`, listening where VMs
+`--market-inbox IPv4:PORT --market-inbox-token-file FILE` gives the agent its
+[Market](https://github.com/rococompute/market) node's inbox: the
+inbox's HTTP API (Market's `scripts/inbox-http.py`, listening where VMs
 reach it). That one address is added to the egress allow-list, and the token
-goes into the image at `~/.config/pantheon/inbox`. The guest's
-`pantheon-inbox` command (`unikernel/lx/pinbox.ml`, part of the dummy shell)
+goes into the image at `~/.config/market/inbox`. The guest's
+`market-inbox` command (`unikernel/lx/pinbox.ml`, part of the dummy shell)
 talks to the inbox over the unikernel's own network stack. It follows
-Pantheon's own `scripts/pantheon-inbox`: `wait`, `reply`, `done`, `skip`,
+Market's own `scripts/market-inbox`: `wait`, `reply`, `done`, `skip`,
 `list`, `status`, `limited`. `checkout ID` writes a patch request's repository
 (`GET /v1/checkout/ID.tar`) to `~/work/ID`, and `done` hands in that
 directory's changes as a git diff, so a bid needs no git. Nothing runs on the

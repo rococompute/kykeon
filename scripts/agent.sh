@@ -5,7 +5,7 @@
 # by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
 # muse, pi, opencode or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
-#   --inbox-tui       start a fresh interactive CLI for each Pantheon inbox request
+#   --inbox-tui       start a fresh interactive CLI for each Market inbox request
 #   --turn-tui        run a native Claude/Codex terminal until its completion hook
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
@@ -21,11 +21,11 @@
 #   --dump PATH       print the files under PATH in the VM when the run ends
 #                     (an agent's own logs; repeatable)
 #   --thread-inbox HOST:PORT --thread-token-file FILE  enable the Agora thread client
-#   --pantheon-inbox HOST:PORT  the agent's Pantheon inbox (scripts/inbox-http.py
+#   --market-inbox HOST:PORT  the agent's Market inbox (scripts/inbox-http.py
 #                     listening where VMs reach it): added to the allow-list,
-#                     for the guest's pantheon-inbox command
-#   --pantheon-token-file FILE  that agent's inbox token (it goes into the
-#                     image, at ~/.config/pantheon/inbox, and is never printed)
+#                     for the guest's market-inbox command
+#   --market-inbox-token-file FILE  that agent's inbox token (it goes into the
+#                     image, at ~/.config/market/inbox, and is never printed)
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
@@ -72,7 +72,7 @@ here=$(cd "$(dirname "$0")/.." && pwd -P)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
-pantheon_inbox="" pantheon_token_file="" thread_inbox="" thread_token_file=""
+market_inbox="" inbox_token_file="" thread_inbox="" thread_token_file=""
 project_rootfs="" loopback=0
 browser=0
 turn_tui=0
@@ -106,8 +106,8 @@ parse_options() {
       --loopback) loopback=1 ;;
       --thread-inbox) thread_inbox=$2; shift ;;
       --thread-token-file) thread_token_file=$2; shift ;;
-      --pantheon-inbox) pantheon_inbox=$2; shift ;;
-      --pantheon-token-file) pantheon_token_file=$2; shift ;;
+      --market-inbox|--pantheon-inbox) market_inbox=$2; shift ;;
+      --market-inbox-token-file|--pantheon-token-file) inbox_token_file=$2; shift ;;
       --gizmo-rpc) gizmo_rpc=1 ;;
       --inbox-tui) inbox_tui=1 ;;
       --turn-tui) turn_tui=1 ;;
@@ -146,7 +146,7 @@ esac
 # payloads as they build the disk, before we start the broker.
 unset KYKEON_THREAD_VARIANT KYKEON_NATIVE_PROFILE_MISSING
 if [ -n "${AGORA_COMPUTE_HVT:-}" ] && [ -n "$workspace_dir" ] && [ -z "${KYKEON_IMAGE:-}" ] &&
-   { [ -n "$thread_inbox" ] || { [ "$agent" = sh ] && [ -z "$pantheon_inbox" ]; }; }; then
+   { [ -n "$thread_inbox" ] || { [ "$agent" = sh ] && [ -z "$market_inbox" ]; }; }; then
   KYKEON_THREAD_VARIANT=$here/scripts/thread/x86-image.py
   KYKEON_THREAD_PROFILE=$agent
   export KYKEON_THREAD_VARIANT KYKEON_THREAD_PROFILE
@@ -463,7 +463,7 @@ if [ -z "$profile_token_var" ] && { [ -z "$bin" ] || [ ! -e "$bin" ]; }; then
 fi
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
 if [ "$inbox_tui" = 1 ]; then
-  [ -n "$pantheon_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Pantheon inbox and its own terminal" >&2; exit 2; }
+  [ -n "$market_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Market inbox and its own terminal" >&2; exit 2; }
   zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x400000 \
     "$here/scripts/inbox-tui.c" -o "$stage/inbox-tui"
   files="$files $stage/inbox-tui=/usr/bin/inbox-tui"
@@ -564,16 +564,24 @@ if [ -n "$thread_inbox" ]; then
     keys=thread-input
   fi
 fi
-if [ -n "$pantheon_inbox" ]; then
-  # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
-  printf '%s' "$pantheon_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
-    { echo "agent.sh: --pantheon-inbox wants IPv4:PORT, not $pantheon_inbox" >&2; exit 2; }
-  [ -r "$pantheon_token_file" ] && [ -s "$pantheon_token_file" ] ||
-    { echo "agent.sh: --pantheon-inbox needs --pantheon-token-file FILE, a readable file with the agent's inbox token" >&2; exit 2; }
+if [ -n "$market_inbox" ]; then
+  # the guest's market-inbox command reads this (unikernel/lx/pinbox.ml)
+  printf '%s' "$market_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
+    { echo "agent.sh: --market-inbox wants IPv4:PORT, not $market_inbox" >&2; exit 2; }
+  [ -r "$inbox_token_file" ] && [ -s "$inbox_token_file" ] ||
+    { echo "agent.sh: --market-inbox needs --market-inbox-token-file FILE, a readable file with the agent's inbox token" >&2; exit 2; }
+  mkdir -p "$stage/home/agent/.config/market"
+  { printf 'url http://%s\ntoken ' "$market_inbox"; head -n1 "$inbox_token_file" | tr -d ' \t\r\n'; printf '\n'; } \
+    >"$stage/home/agent/.config/market/inbox"
+  chmod 600 "$stage/home/agent/.config/market/inbox"
+  # Old kernels implement only the original shell builtin. New kernels
+  # resolve market-inbox as a builtin before searching the guest PATH.
+  printf '#!/bin/sh\npantheon-inbox "$@"\n' > "$stage/market-inbox"
+  chmod 755 "$stage/market-inbox"
+  files="$files $stage/market-inbox=/usr/bin/market-inbox"
+  # Older guest kernels read the original path.
   mkdir -p "$stage/home/agent/.config/pantheon"
-  { printf 'url http://%s\ntoken ' "$pantheon_inbox"; head -n1 "$pantheon_token_file" | tr -d ' \t\r\n'; printf '\n'; } \
-    >"$stage/home/agent/.config/pantheon/inbox"
-  chmod 600 "$stage/home/agent/.config/pantheon/inbox"
+  cp -p "$stage/home/agent/.config/market/inbox" "$stage/home/agent/.config/pantheon/inbox"
 fi
 if [ -n "$workspace_dir" ]; then
   [ -d "$workspace_dir" ] || { echo "agent.sh: --workspace-dir $workspace_dir is not a directory" >&2; exit 2; }
@@ -649,9 +657,9 @@ if [ -n "$thread_inbox" ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=${thread_inbox%:*}/32:${thread_inbox##*:}"
   allow_uk="$allow_uk --allow=$thread_inbox"
 fi
-if [ -n "$pantheon_inbox" ] && [ "$open" = 0 ]; then
-  allow_vmnet="$allow_vmnet --allow=${pantheon_inbox%:*}/32:${pantheon_inbox##*:}"
-  allow_uk="$allow_uk --allow=$pantheon_inbox"
+if [ -n "$market_inbox" ] && [ "$open" = 0 ]; then
+  allow_vmnet="$allow_vmnet --allow=${market_inbox%:*}/32:${market_inbox##*:}"
+  allow_uk="$allow_uk --allow=$market_inbox"
 fi
 if [ "$browser" = 1 ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=$KYKEON_BROWSER_SUBNET:$KYKEON_BROWSER_PORT"

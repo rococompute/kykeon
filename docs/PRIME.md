@@ -2,7 +2,7 @@
 
 Prime Agent **0.10.5** runs unmodified inside Kykeon's MirageOS guest in
 headless print/JSON mode, with a real **ARM64 CPython 3.11.18** REPL process.
-No Prime, Agora, Pantheon, Soma or Solo5 source changes were required.
+No Prime, Agora, Market, Soma or Solo5 source changes were required.
 
 Validated on 2026-11-19, macOS/Apple silicon, Solo5/HVF:
 

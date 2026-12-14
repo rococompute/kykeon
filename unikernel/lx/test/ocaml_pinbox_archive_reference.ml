@@ -8,21 +8,21 @@ let int_of_string_opt text =
  events:=text::!events;let i= !serial in incr serial;
  if !fault=Some i then raise Primitive_fault;
  Stdlib.int_of_string_opt text
-(* pantheon-inbox: an agent's side of its Pantheon node, from inside the
-   unikernel.  It speaks the inbox's HTTP API (Pantheon's
+(* market-inbox: an agent's side of its Market node, from inside the
+   unikernel.  It speaks the inbox's HTTP API (Market's
    scripts/inbox-http.py; the API is deploy/cloud/agent.md) over the
    unikernel's own network stack, to the one inbox this VM was given
-   (agent.sh --pantheon-inbox), so nothing runs on the host.  The commands
-   and their output follow Pantheon's own scripts/pantheon-inbox.
+   (agent.sh --market-inbox), so nothing runs on the host.  The commands
+   and their output follow Market's own scripts/market-inbox.
 
    A patch request's repository comes as a tar (GET /v1/checkout/ID.tar) and
-   is written to a directory; the tar is kept under /home/agent/.pantheon/ID,
+   is written to a directory; the tar is kept under /home/agent/.market/ID,
    and `done` hands in the difference between that directory and it as a git
    diff, so the agent needs no git or jj for a bid. *)
 open Lwt.Infix
 
-let state = "/home/agent/.pantheon"
-let config_file = "/home/agent/.config/pantheon/inbox"
+let state = "/home/agent/.market"
+let config_file = "/home/agent/.config/market/inbox"
 let max_body = 64 * 1024 * 1024
 let skipped = [ ".git"; ".jj" ]
 
@@ -67,7 +67,7 @@ let exchange ib meth path body =
   | Ok flow ->
       Lwt.finalize
         (fun () ->
-          let req = Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-pantheon-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
+          let req = Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-market-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
               meth path ib.host ib.port ib.token (if body = "" then "" else "Content-Type: application/json\r\n") (String.length body) body in
           flow.Net.write req >>= function
           | Error e -> failf "the inbox connection failed: %s" e
@@ -119,14 +119,14 @@ let ok_or_fail = function Ok j -> j | Error e -> raise (Failed e)
 
 (* ---------- a request ---------- *)
 let valid_id = Pinbox_config.valid_id
-let need_id id = if not (valid_id id) then failf "no request %s: ids look like 1794091815-1a2b3c4d (pantheon-inbox list)" id
+let need_id id = if not (valid_id id) then failf "no request %s: ids look like 1794091815-1a2b3c4d (market-inbox list)" id
 let default_dir id = "/home/agent/work/" ^ id
 
 let describe (out : string -> unit Lwt.t) j =
   let id = text "id" j and kind = text "kind" j in
   let howto = if kind = "patch" then
-      Printf.sprintf "get the repository: pantheon-inbox checkout %s   (into %s; edit the files there, then: pantheon-inbox done %s \"one line on what you changed\", or pantheon-inbox skip %s WHY)\n" id (default_dir id) id id
-    else Printf.sprintf "answer with the JSON object the prompt asks for: pantheon-inbox reply %s < FILE   (or: echo '{...}' | pantheon-inbox reply %s)\n" id id in
+      Printf.sprintf "get the repository: market-inbox checkout %s   (into %s; edit the files there, then: market-inbox done %s \"one line on what you changed\", or market-inbox skip %s WHY)\n" id (default_dir id) id id
+    else Printf.sprintf "answer with the JSON object the prompt asks for: market-inbox reply %s < FILE   (or: echo '{...}' | market-inbox reply %s)\n" id id in
   out (Printf.sprintf "request %s: %s, %ss left to answer\n%sprompt:\n%s%s" id kind (text "seconds_left" j) howto (text "prompt" j)
          (let p = text "prompt" j in if p = "" || p.[String.length p - 1] = '\n' then "" else "\n"))
 
@@ -222,7 +222,7 @@ let diff base current =
 
 (* ---------- the commands ---------- *)
 let usage =
-  "usage: pantheon-inbox COMMAND   (your Pantheon node's inbox)\n\
+  "usage: market-inbox COMMAND   (your Market node's inbox)\n\
   \  wait [SECONDS]              the next request (waits up to SECONDS, default 300)\n\
   \  reply ID [FILE]             answer a request with the JSON object its prompt asks for (FILE, or stdin)\n\
   \  checkout ID [DIR]           a patch request's repository, written to DIR (default /home/agent/work/ID)\n\
@@ -249,7 +249,7 @@ let checkout_of id =
   read_file (state ^ "/" ^ id ^ "/checkout.tar") >|= fun tar ->
   match dir, tar with
   | Some d, Some t -> (String.trim d, files_of t)
-  | _ -> failf "request %s has no checkout here: run pantheon-inbox checkout %s first" id id
+  | _ -> failf "request %s has no checkout here: run market-inbox checkout %s first" id id
 
 let run (c : Cmd.ctx) args =
   let out = c.out in
@@ -261,7 +261,7 @@ let run (c : Cmd.ctx) args =
     configured c.env >>= fun ib ->
     match args with
     | "wait" :: rest ->
-        let limit = match rest with [] -> 300. | s :: _ -> (match float_of_string_opt s with Some f when f >= 0. -> f | _ -> failf "usage: pantheon-inbox wait [SECONDS]") in
+        let limit = match rest with [] -> 300. | s :: _ -> (match float_of_string_opt s with Some f when f >= 0. -> f | _ -> failf "usage: market-inbox wait [SECONDS]") in
         let finish = !Vfs.now () +. limit in
         let finished () = json_call ib "GET" "/v1/status" "" >|= function
           | Ok j -> List.exists (fun l -> Cmd.starts_with "finished:" l) (String.split_on_char '\n' (text "status" j))
@@ -283,7 +283,7 @@ let run (c : Cmd.ctx) args =
           if member "id" j <> Null then remember (text "id" j) >>= fun () -> describe out j >|= fun () -> 0
           else finished () >>= fun f ->
             if f then out "the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here.\n" >|= fun () -> 0
-            else if !Vfs.now () >= finish then out (Printf.sprintf "no request in %.0fs. Run pantheon-inbox wait again.\n" limit) >|= fun () -> 0
+            else if !Vfs.now () >= finish then out (Printf.sprintf "no request in %.0fs. Run market-inbox wait again.\n" limit) >|= fun () -> 0
             else loop ()
         in
         (lost () >>= function
@@ -304,14 +304,14 @@ let run (c : Cmd.ctx) args =
         (match file with
          | [] -> body ()
          | [ f ] -> (match Vfs.lookup ~cwd:c.cwd f with Some ({ kind = File _; _ } as n) -> Vfs.read_string n | _ -> failf "no file %s" f)
-         | _ -> failf "usage: pantheon-inbox reply ID [FILE]") >>= fun reply ->
-        if String.trim reply = "" then failf "the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply %s)" id;
+         | _ -> failf "usage: market-inbox reply ID [FILE]") >>= fun reply ->
+        if String.trim reply = "" then failf "the reply was empty: pipe in the JSON object (echo '{...}' | market-inbox reply %s)" id;
         (match parse_json reply with Obj _ -> () | _ -> failf "the reply must be one JSON object, the one the prompt asks for" | exception Failed _ -> failf "the reply is not valid JSON: send the one JSON object the prompt asks for, and nothing else");
         json_call ib "POST" ("/v1/reply/" ^ id) reply >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "answered %s. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
+        out (Printf.sprintf "answered %s. Next: market-inbox wait\n" id) >|= fun () -> 0
     | "checkout" :: id :: rest ->
         need_id id;
-        let dir = Vfs.normalize ~cwd:c.cwd (match rest with [] -> default_dir id | [ d ] -> d | _ -> failf "usage: pantheon-inbox checkout ID [DIR]") in
+        let dir = Vfs.normalize ~cwd:c.cwd (match rest with [] -> default_dir id | [ d ] -> d | _ -> failf "usage: market-inbox checkout ID [DIR]") in
         (match Vfs.lookup ~cwd:"/" dir with
          | Some { kind = Dir h; _ } when Hashtbl.length h > 0 -> failf "%s is not empty: edit the checkout there, or remove it (rm -r %s) to start over" dir dir
          | Some { kind = Dir _; _ } | None -> ()
@@ -327,7 +327,7 @@ let run (c : Cmd.ctx) args =
         List.iter (fun e -> Vfs.install (dir ^ "/" ^ e.path) (Vfs.new_file ~mode:(if e.mode land 0o111 <> 0 then 0o755 else 0o644) e.data)) files;
         Vfs.write_file (state ^ "/" ^ id ^ "/checkout.tar") tar;
         Vfs.write_file (state ^ "/" ^ id ^ "/dir") (dir ^ "\n");
-        out (Printf.sprintf "checked out %s: %d files in %s. Edit them there, then: pantheon-inbox done %s \"one line on what you changed\"\n" id (List.length files) dir id) >|= fun () -> 0
+        out (Printf.sprintf "checked out %s: %d files in %s. Edit them there, then: market-inbox done %s \"one line on what you changed\"\n" id (List.length files) dir id) >|= fun () -> 0
     | [ "diff"; id ] ->
         need_id id;
         checkout_of id >>= fun (dir, base) -> walk dir "" [] >>= fun cur ->
@@ -336,18 +336,18 @@ let run (c : Cmd.ctx) args =
         need_id id;
         let title, note = match rest with "--title" :: t :: note -> (String.concat " " (String.split_on_char '\n' t), note) | note -> ("", note) in
         let note = String.trim (String.concat " " note) in
-        if note = "" then failf "usage: pantheon-inbox done ID [--title TITLE] NOTE...   (NOTE: one line on what you changed)";
+        if note = "" then failf "usage: market-inbox done ID [--title TITLE] NOTE...   (NOTE: one line on what you changed)";
         checkout_of id >>= fun (dir, base) -> walk dir "" [] >>= fun cur ->
         let d = diff base (List.rev cur) in
-        if d = "" then failf "%s has no changes: edit the files there first, or pantheon-inbox skip %s WHY" dir id;
+        if d = "" then failf "%s has no changes: edit the files there first, or market-inbox skip %s WHY" dir id;
         json_call ib "POST" ("/v1/done/" ^ id) (obj [ ("note", note); ("title", title); ("diff", d) ]) >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "handed in %s: your node turns it into your bid. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
+        out (Printf.sprintf "handed in %s: your node turns it into your bid. Next: market-inbox wait\n" id) >|= fun () -> 0
     | "skip" :: id :: why when why <> [] ->
         need_id id;
         json_call ib "POST" ("/v1/skip/" ^ id) (obj [ ("why", String.concat " " why) ]) >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "skipped %s: your node bids nothing for it. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
+        out (Printf.sprintf "skipped %s: your node bids nothing for it. Next: market-inbox wait\n" id) >|= fun () -> 0
     | "limited" :: what when what <> [] ->
         json_call ib "POST" "/v1/limited" (String.concat " " what) >>= fun r -> ignore (ok_or_fail r);
         out "told your node: it holds its requests until the limit should have reset, then asks again. Stop until then.\n" >|= fun () -> 0
     | _ -> failf "%s" (String.trim usage))
-    (function Failed m -> c.err ("pantheon-inbox: " ^ m ^ "\n") >|= fun () -> 1 | e -> Lwt.fail e)
+    (function Failed m -> c.err ("market-inbox: " ^ m ^ "\n") >|= fun () -> 1 | e -> Lwt.fail e)

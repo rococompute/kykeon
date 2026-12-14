@@ -65,7 +65,7 @@ Definition lost_finished {I J F} (native : intrinsics J F) inbox limit deadline 
 Definition request_finished {I J F} (native : intrinsics J F) inbox limit deadline (finished : bool) : waiting I J F :=
  if finished then Wait_out ("the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here." ++ newline) 0%uint63
  else Wait_clock (fun now => if greater_equal native now deadline then
-   Wait_out ("no request in " ++ format_limit native limit ++ "s. Run pantheon-inbox wait again." ++ newline) 0%uint63
+   Wait_out ("no request in " ++ format_limit native limit ++ "s. Run market-inbox wait again." ++ newline) 0%uint63
    else Wait_loop inbox limit deadline).
 Definition poll_received {I J F} (native : intrinsics J F) inbox limit deadline result : waiting I J F := match result with
  | inr message => Wait_bad message
@@ -83,8 +83,8 @@ Definition begin_wait {I J F} (native : intrinsics J F) inbox limit : waiting I 
 Definition start {I J F} (native : intrinsics J F) inbox args : waiting I J F := match args with
  | [] => begin_wait native inbox (seconds native 300%uint63)
  | first::_ => match parse_limit native first with
-   | None => Wait_bad "usage: pantheon-inbox wait [SECONDS]"
-   | Some limit => if nonnegative native limit then begin_wait native inbox limit else Wait_bad "usage: pantheon-inbox wait [SECONDS]" end end.
+   | None => Wait_bad "usage: market-inbox wait [SECONDS]"
+   | Some limit => if nonnegative native limit then begin_wait native inbox limit else Wait_bad "usage: market-inbox wait [SECONDS]" end end.
 Definition step {I J F} (native : intrinsics J F) (action : waiting I J F) := match action with
  | Wait_loop inbox limit deadline => Wait_clock (fun now =>
    let count := clamp_seconds (ceiling_integer native (subtract native deadline now)) in

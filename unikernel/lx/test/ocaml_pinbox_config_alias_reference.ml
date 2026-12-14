@@ -7,14 +7,18 @@ let read_file=Pinbox.read_file
 let resolve=Pinbox.resolve
 type inbox={host:string;addr:string;port:int;token:string}
 let configured env =
-  read_file config_file >>= fun conf ->
+  read_file config_file >>= (function
+    | None -> read_file "/home/agent/.config/pantheon/inbox"
+    | found -> Lwt.return found) >>= fun conf ->
   let conf = List.filter_map (fun l -> match String.index_opt l ' ' with
     | Some i -> Some (String.sub l 0 i, String.trim (String.sub l i (String.length l - i))) | None -> None)
     (String.split_on_char '\n' (Option.value conf ~default:"")) in
+  let legacy key = Option.value (List.assoc_opt ("PANTHEON_INBOX_" ^ key) env) ~default:"" in
+  let env = env @ ["MARKET_INBOX_URL", legacy "URL"; "MARKET_INBOX_TOKEN", legacy "TOKEN"] in
   let get e k = match List.assoc_opt e env with Some v when v <> "" -> Some v | _ -> List.assoc_opt k conf in
-  match get "PANTHEON_INBOX_URL" "url", get "PANTHEON_INBOX_TOKEN" "token" with
+  match get "MARKET_INBOX_URL" "url", get "MARKET_INBOX_TOKEN" "token" with
   | None, _ | _, None ->
-      failf "this VM has no Pantheon inbox: it was started without one (scripts/agent.sh --pantheon-inbox HOST:PORT --pantheon-token-file FILE), so there is no market to talk to"
+      failf "this VM has no Market inbox: it was started without one (scripts/agent.sh --market-inbox HOST:PORT --market-inbox-token-file FILE), so there is no market to talk to"
   | Some url, Some token ->
       let rest = if Cmd.starts_with "http://" url then String.sub url 7 (String.length url - 7)
         else failf "the inbox URL %s is not http://HOST:PORT" url in

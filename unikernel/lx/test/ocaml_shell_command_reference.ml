@@ -7,7 +7,7 @@ let classify has_jj name args =
   | "false" -> "Builtin_false"
   | "builtin" -> "Builtin_builtin"
   | "git" when path_lookup "jj" <> None -> "Builtin_git"
-  | "pantheon-inbox" -> "Builtin_pantheon_inbox"
+  | "pantheon-inbox" | "market-inbox" -> "Builtin_pantheon_inbox"
   | "eval" -> "Builtin_eval"
   | "source" | "." -> "Builtin_source"
   | "unset" -> "Builtin_unset"

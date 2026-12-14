@@ -85,7 +85,7 @@ privileged-only mapping, lower-EL trap and timer work in verification gap 7.
 
 The provider broker and its login/refresh path hold credentials, bind tokens to
 routes and scrub server-side tools. They are trusted host code; their current
-Python implementation remains to be replaced and proved. Pantheon's inbox HTTP
+Python implementation remains to be replaced and proved. Market's inbox HTTP
 service, CI admission and gradual market/agent state, and Agora's provisioning,
 workspace/checkpoint transport and lifecycle controller are also trusted for the
 end-to-end marketplace operation. Kykeon's own theorem receipts do not verify

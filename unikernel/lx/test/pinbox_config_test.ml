@@ -13,7 +13,8 @@ let capture conv f = try match Lwt.state(f()) with
 let old_tuple (ib:R.inbox) = ib.host,ib.addr,ib.port,ib.token
 let new_tuple (ib:P.inbox) = ib.host,ib.addr,ib.port,ib.token
 let fixtures conf hosts path =
- if path="/home/agent/.config/pantheon/inbox" then Lwt.return conf
+ if path="/home/agent/.config/market/inbox" then Lwt.return conf
+ else if path="/home/agent/.config/pantheon/inbox" then Lwt.return_none
  else if path="/etc/hosts" then Lwt.return hosts else failwith("unexpected file "^path)
 let setup conf hosts fault =
  R.calls:=[];R.fault_after:=fault;R.read:=fixtures conf hosts
@@ -47,7 +48,7 @@ let resolve ?fault host hosts =
  old_calls
 let () =
  let hosts=Some("bad.ip.v4.1 host\n1.2.3.4 host alias\n\t127.0.0.1\tlocal\n5.6.7.8 host\n"^"9.8.7.6 # commented") in
- let env url token=["PANTHEON_INBOX_URL",url;"PANTHEON_INBOX_TOKEN",token] in
+ let env url token=["MARKET_INBOX_URL",url;"MARKET_INBOX_TOKEN",token] in
  let urls=["";"http://host";"http://host:80";"http://host:80/path:3";"http://1.2.3.4";
  "http://host:-1";"http://host:65536";"http://host:0xff";"http://host:";"http://host:3:4";
  "http://:80";"http://";"http:///path";"https://host:80";"HTTP://host";"http://local: 80 ";
@@ -71,8 +72,8 @@ let () =
  for _=1 to 15000 do
   let url=if Random.State.bool rng then "http://"^random_string 45 else random_string 40 in
   let token=random_string 15 in
-  let fields=["PANTHEON_INBOX_URL",url;"PANTHEON_INBOX_TOKEN",token;
-   "PANTHEON_INBOX_URL","http://local"] in
+  let fields=["MARKET_INBOX_URL",url;"MARKET_INBOX_TOKEN",token;
+   "MARKET_INBOX_URL","http://local"] in
   let env=if Random.State.bool rng then fields else List.tl fields in
   let conf=if Random.State.bool rng then Some("url "^url^"\ntoken "^token^"\n"^random_string 90) else None in
   ignore(config env conf (Some(random_string 100)));
@@ -119,7 +120,7 @@ let () =
     check "delayed frozen configuration" frozen current;
     check "delayed configuration promise phase/scope/trace" old current)
     (None::List.init count(fun n->Some n))) [false;true])
-   ["/home/agent/.config/pantheon/inbox";"/etc/hosts"]) configs;
+   ["/home/agent/.config/market/inbox";"/etc/hosts"]) configs;
  List.iter(fun(host,hosts)->
   let count=List.length(resolve host hosts) in
   List.iter(fun rejected->List.iter(fun fault->

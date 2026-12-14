@@ -92,7 +92,7 @@ working tree and records the image hash.
 These results cover the supported headless profiles and the synthetic workspace
 protocol. OpenCode's interactive TUI remains unresolved; Prime's interactive
 TUI, daemon/attach and ACP modes remain unvalidated. They do not certify Agora
-or Pantheon orchestration, arbitrary host commands, every model provider, or
+or Market orchestration, arbitrary host commands, every model provider, or
 tools outside the staged guest runtime.
 
 <a id="validation-2026-11-24"></a>

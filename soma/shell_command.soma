@@ -148,6 +148,7 @@ Definition command_declarations : list (string * builtin_kind) := [
   ("ln", Builtin_ln);
   ("local", Builtin_export);
   ("ls", Builtin_ls);
+  ("market-inbox", Builtin_pantheon_inbox);
   ("md5sum", Builtin_md5sum);
   ("mkdir", Builtin_mkdir);
   ("mktemp", Builtin_mktemp);
@@ -325,7 +326,9 @@ Definition commands := (Command_node "mv" Builtin_cp
   Command_empty)
   (Command_node "ls" Builtin_ls
   Command_empty
-  Command_empty))
+  (Command_node "market-inbox" Builtin_pantheon_inbox
+  Command_empty
+  Command_empty)))
   (Command_node "mktemp" Builtin_mktemp
   (Command_node "mkdir" Builtin_mkdir
   Command_empty

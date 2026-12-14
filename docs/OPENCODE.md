@@ -88,11 +88,11 @@ persisting/restoring its data directory.
 
 ## Remaining integration work outside Kykeon (not changed)
 
-Direct `scripts/agent.sh opencode ... run ...` needs no Soma, Solo5, Pantheon or
+Direct `scripts/agent.sh opencode ... run ...` needs no Soma, Solo5, Market or
 Agora changes. The current Agora orchestration adapter, however, does not yet
 select OpenCode automatically:
 
-- `../agora/lib/pantheon.ml`, `participant_pairs`, must accept `opencode` in its
+- `../agora/lib/market.ml`, `participant_pairs`, must accept `opencode` in its
   provider allowlist. It currently also omits `pi`.
 - `../agora/core/policy.soma`, `guest_args`, needs an `opencode` case producing
   `run --format json PROMPT` (the existing request-file prompt can be reused),

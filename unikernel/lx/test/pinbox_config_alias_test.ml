@@ -16,6 +16,6 @@ let ()=
  if expected<>actual then begin
  let show(h,a,p,t)=Printf.sprintf"%s/%s:%d token=%s"h a p t in
  Printf.eprintf"old=%s current=%s\n"(show expected)(show actual);failwith "public config_file alias mutation changed behavior"end
- )[[];["PANTHEON_INBOX_TOKEN","ENV"];["PANTHEON_INBOX_URL","http://127.0.0.3:82"];
- ["PANTHEON_INBOX_TOKEN","ENV";"PANTHEON_INBOX_URL","http://127.0.0.3:82"]];
+ )[[];["MARKET_INBOX_TOKEN","ENV"];["MARKET_INBOX_URL","http://127.0.0.3:82"];
+ ["MARKET_INBOX_TOKEN","ENV";"MARKET_INBOX_URL","http://127.0.0.3:82"]];
  Printf.printf"PASS: public Pinbox.config_file alias mutation and environment precedence match exact b10edaf.\n"

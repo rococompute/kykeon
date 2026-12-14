@@ -29,8 +29,8 @@ not close the broader build, semantics or security requirements.
   assumptions are only `PrimInt63.int` and `Sint63Axioms.leb_spec`.
 - **No gradual `Any`.** Kykeon's Soma never uses the gradual unknown type.
   The only `Any` is a constructor name for `find -perm /mode`, in
-  `find_entry.definition` and `find_predicate.soma`. Pantheon is different;
-  see [Pantheon](#pantheon-separate-repository).
+  `find_entry.definition` and `find_predicate.soma`. Market is different;
+  see [Market](#market-separate-repository).
 
 The first half of the goal is therefore essentially met for kykeon's own
 code. The verification half is not.
@@ -231,7 +231,7 @@ The broker is security-critical, dynamically typed and unverified.
 
 ### 5. Adjacent Python in the trust path
 
-- **Pantheon's `scripts/inbox-http.py`** is the endpoint VMs reach for
+- **Market's `scripts/inbox-http.py`** is the endpoint VMs reach for
   market bids. It lives outside this repo.
 - **Payload fetchers.** `scripts/jj-payload.py`, `pi-payload.py`,
   `opencode-payload.py`, `prime-payload.py` and `fetch-pi-runtime.py` pin
@@ -246,9 +246,9 @@ The broker is security-critical, dynamically typed and unverified.
 - **Prime Agent's in-guest Python REPL.** It belongs to the agent payload,
   not to kykeon.
 
-## Pantheon (separate repository)
+## Market (separate repository)
 
-Pantheon (`~/rococompute/pantheon`, at `a28a448`) is the market that
+Market (`~/rococompute/market`, at `a28a448`) is the market that
 kykeon agents bid into. It is about 18.7k lines of Soma, with 368 theorems
 and no `Admitted`. Its core state machines rest on the gradual `Any` type.
 
@@ -313,20 +313,20 @@ The bid prompts present untyped code as acceptable:
 - `prompts/pick.soma` only weighs "how much of its code is typed precisely
   rather than Any".
 
-Agents working on kykeon or Pantheon through the market are thus told that
+Agents working on kykeon or Market through the market are thus told that
 `Any` is fine. That pulls against the goal.
 
 **To close:** let the operator's policy reject new `Any` in verified areas,
 such as kernel, consensus and market state, and say so in the prompts.
 
-### 3. Pantheon's critical Python
+### 3. Market's critical Python
 
 - **`deploy/ci-command.py`** (299 lines) builds the CI command that judges
   bids. It rejects new assumption declarations and escape hatches. Its
   docstring calls this "a lexical guard, not a semantic audit". It is the
   market's proof gate, and it is Python.
 - **`scripts/inbox-http.py`** (308 lines) is the inbox HTTP API that
-  kykeon VMs reach, through `pantheon-inbox` in the guest.
+  kykeon VMs reach, through `market-inbox` in the guest.
 - **Not critical:** `integrations/cmux/events.py` and
   `integrations/c11/plan-html.py` are UI, and `test/*.py` are tests.
 
@@ -353,7 +353,7 @@ kykeon gate should (Python gap 1), instead of scanning tokens. Port
 6. Port the broker to Soma.
 7. Report trace equations separately from invariants, and require an
    invariant in every module.
-8. In Pantheon:
+8. In Market:
    - replace `obj = list (string * Any)` with typed market and agent records;
    - stop rewarding `Any` in bid prompts;
    - move CI's assumption check and `inbox-http.py` into Soma.

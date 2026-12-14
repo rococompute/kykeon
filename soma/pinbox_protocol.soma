@@ -86,7 +86,7 @@ Definition query_step {B A} (native : intrinsics B) (action : query B A) := matc
 | _ => action end.
 Definition request {B} (native : intrinsics B) meth path host port token body :=
  meth ++ " " ++ path ++ " HTTP/1.1" ++ crlf ++ "Host: " ++ host ++ ":" ++ native_decimal native port ++
- crlf ++ "Authorization: Bearer " ++ token ++ crlf ++ "User-Agent: kykeon-pantheon-inbox" ++ crlf ++
+ crlf ++ "Authorization: Bearer " ++ token ++ crlf ++ "User-Agent: kykeon-market-inbox" ++ crlf ++
  "Accept: */*" ++ crlf ++ "Connection: close" ++ crlf ++
  (if String.eqb body "" then "" else "Content-Type: application/json" ++ crlf) ++
  "Content-Length: " ++ native_decimal native (native_length native body) ++ crlf ++ crlf ++ body.

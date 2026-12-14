@@ -3,7 +3,7 @@
 ## Goal and constraints
 
 Run the standard coding-agent CLIs (Claude Code, Codex, and later Grok
-Build and Muse, the ones Pantheon already drives) inside MirageOS
+Build and Muse, the ones Market already drives) inside MirageOS
 unikernels:
 
 - **Faithfully.** The agent's own binary runs inside the unikernel. No
@@ -359,13 +359,13 @@ which fits the parts of this system that are policy rather than plumbing:
   full coding-agent image is not yet formally verified. The migration scope,
   proof assumptions and build gate are recorded in [soma/README.md](../soma/README.md).
 
-## Pantheon integration (proposed)
+## Market integration (proposed)
 
-Pantheon already drives these CLIs through their terminals. A Pantheon
+Market already drives these CLIs through their terminals. A Market
 backend would:
 - build the rootfs per task: binary, config, project tar;
 - start the broker and `solo5-vmnet`;
-- attach Pantheon's terminal driver to the unikernel console
+- attach Market's terminal driver to the unikernel console
   (`--console=raw`), or use `--keys` for scripted turns.
 
 The dummy filesystem would be replaced by the task's project, either a

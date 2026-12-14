@@ -1,5 +1,5 @@
 Theorem configuration_reads_file_first : forall parse env,
- configured parse env = Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env).
+ configured parse env = Read_file "/home/agent/.config/market/inbox" (configured_file parse env).
 Proof. reflexivity. Qed.
 Theorem literal_quad_skips_hosts : forall A parse host (finish : string -> A),
  quad parse host = true -> resolve parse host finish = Return (finish host).
@@ -29,7 +29,7 @@ Proof. reflexivity. Qed.
 Theorem config_key_requires_space : config_line "url" = None.
 Proof. reflexivity. Qed.
 Theorem configured_reads_canonical_file : forall parse env,
- configured parse env=Read_file config_file(configured_after parse env).
+ configured parse env=Read_file config_file(configured_file parse env).
 Proof. reflexivity. Qed.
 
 Theorem run_exports_the_checked_effect : forall (A : Type) read failure (action : effect A),

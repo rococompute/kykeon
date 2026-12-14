@@ -1,4 +1,4 @@
-// Keep the VM and its terminal, but give each Pantheon request a new model
+// Keep the VM and its terminal, but give each Market request a new model
 // conversation. Only the supervisor waits for work. A completed or expired
 // inbox request ends its CLI even when that CLI stays at an interactive prompt.
 #include <ctype.h>
@@ -19,7 +19,7 @@ static int valid_id(const char *s) {
 
 // Return 1 for a request, 0 on an empty wait and 2 on market completion.
 static int next(char *id, char *kind) {
-    FILE *pipe = popen("pantheon-inbox wait 30", "r");
+    FILE *pipe = popen("market-inbox wait 30", "r");
     if (!pipe) return -1;
     char line[1024];
     int result = 0;
@@ -34,7 +34,7 @@ static int next(char *id, char *kind) {
 }
 
 static int still_open(const char *id) {
-    FILE *pipe = popen("pantheon-inbox list", "r");
+    FILE *pipe = popen("market-inbox list", "r");
     if (!pipe) return -1;
     char line[256];
     int open = 0;
@@ -58,11 +58,11 @@ int main(int argc, char **argv) {
         if (result == 2) { puts("Market finished."); for (;;) pause(); }
         if (result != 1) { if (result < 0) sleep(3); continue; }
         const char *role = !strcmp(kind, "patch") ? "implementer" : "leader";
-        printf("\r\n[Pantheon] %s session for %s\r\n", role, id);
+        printf("\r\n[Market] %s session for %s\r\n", role, id);
         fflush(stdout);
         snprintf(prompt, sizeof prompt,
             "You are the monopoly %s. Read /home/agent/work/INSTRUCTIONS.md and run "
-            "pantheon-inbox request %s. Handle only that request. Return after handing it in.",
+            "market-inbox request %s. Handle only that request. Return after handing it in.",
             role, id);
         struct termios saved;
         int terminal = tcgetattr(STDIN_FILENO, &saved) == 0;
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
             int open;
             while ((open = still_open(id)) < 0) sleep(2);
             if (open) {
-                fprintf(stderr, "[Pantheon] role session ended while %s is open; rechecking in %us\n",
+                fprintf(stderr, "[Market] role session ended while %s is open; rechecking in %us\n",
                         id, retry_delay);
                 sleep(retry_delay);
                 while ((open = still_open(id)) < 0) sleep(2);

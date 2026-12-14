@@ -373,13 +373,13 @@ checksum_status=$?
 set -e
 test "$checksum_status" -eq 1
 test "$checksum_output" = '/tmp/checksum-absent: FAILED open or read'
-unset PANTHEON_INBOX_URL PANTHEON_INBOX_TOKEN
+unset MARKET_INBOX_URL MARKET_INBOX_TOKEN
 set +e
-pantheon-inbox status > /tmp/pinbox-out 2> /tmp/pinbox-err
+market-inbox status > /tmp/pinbox-out 2> /tmp/pinbox-err
 pinbox_status=$?
 set -e
 test "$pinbox_status" -eq 1
-grep -qF 'pantheon-inbox: this VM has no Pantheon inbox' /tmp/pinbox-err
+grep -qF 'market-inbox: this VM has no Market inbox' /tmp/pinbox-err
 # Exercise newly migrated simple-command, launch, input and patch policies.
 scoped_launch=outside
 scoped_launch=inside sh -c 'test "$scoped_launch" = inside'

@@ -9,7 +9,7 @@ source = Path(__file__).resolve().parents[1] / "scripts/inbox-tui.c"
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     subprocess.run(["cc", "-Wall", "-Werror", str(source), "-o", "supervisor"], cwd=root, check=True)
-    inbox = root / "pantheon-inbox"
+    inbox = root / "market-inbox"
     inbox.write_text("""#!/bin/sh
 n=$(cat round)
 case $1 in

@@ -23,7 +23,7 @@ let tar name data=
  let set off count text=String.iteri(fun i c->if i<count then Bytes.set h(off+i)c)text in
  set 0 100 name;set 100 8 "0000755";set 124 12(Printf.sprintf "%011o"(String.length data));Bytes.set h 156 '0';set 257 5 "ustar";
  Bytes.to_string h^data^String.make((512-String.length data mod 512)mod 512)'\000'
-let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?(frozen_command=false) ?times ?(responses=[]) ?change_seen ?fail_event ?(fail_delayed=false) ?(environment=["PANTHEON_INBOX_URL","http://127.0.0.1:80";"PANTHEON_INBOX_TOKEN","token"]) original args=
+let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?(frozen_command=false) ?times ?(responses=[]) ?change_seen ?fail_event ?(fail_delayed=false) ?(environment=["MARKET_INBOX_URL","http://127.0.0.1:80";"MARKET_INBOX_TOKEN","token"]) original args=
  setup ~files();O.reset ?at:fault ~async();
  (match times with None->()|Some values->let remaining=ref values and last=ref 0. in
  Vfs.now:=(fun()->O.emit "clock"[];match !remaining with []-> !last|value::rest->remaining:=rest;last:=value;value));
@@ -80,7 +80,7 @@ let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(fil
    } (fun message -> Pinbox.Failed message) O.usage c.cwd ib args
  |_->A.run_with native ops(fun m->Pinbox.Failed m)O.usage c.cwd ib args in
  let promise()=if public then (if original then O.run else Pinbox.run)c args else Lwt.catch(fun()->if original then O.run_configured c ib args else engine())
-  (function O.Failed message|Pinbox.Failed message->c.err("pantheon-inbox: "^message^"\n")>|=fun()->1|exn->Lwt.fail exn)in
+  (function O.Failed message|Pinbox.Failed message->c.err("market-inbox: "^message^"\n")>|=fun()->1|exn->Lwt.fail exn)in
  let invoked=try `Promise(promise())with exn->`Throw(show exn)in
  let result=match invoked with `Throw e->`Throw e|`Promise promise->`Promise(try `Value(Lwt_main.run promise)with exn->`Error(show exn))in
  let events=List.rev !(O.events)in
@@ -141,7 +141,7 @@ let ()=
  List.iter(fun response->inspect ~status:404 ~response["checkout";identifier;"newdir"])
  ["invalid";"{}";"{\"error\":\"bad\",\"next\":\"try later\"}"];
  List.iter(fun args->inspect args)[["diff";identifier];["done";identifier];["done";identifier;"changed"]];
- let stored=["/home/agent/.pantheon/"^identifier^"/dir","/work/checkout\n";"/home/agent/.pantheon/"^identifier^"/checkout.tar",archive;"/work/checkout/file","changed\n"]in
+ let stored=["/home/agent/.market/"^identifier^"/dir","/work/checkout\n";"/home/agent/.market/"^identifier^"/checkout.tar",archive;"/work/checkout/file","changed\n"]in
  List.iter(fun args->inspect ~files:stored args)
  [["diff";identifier];["done";identifier;"changed"];["done";identifier;"--title";"first\nsecond";"note"];["done";identifier;" \t"]];
  let unchanged=List.map(fun(p,d)->if p="/work/checkout/file"then p,"base\n"else p,d)stored in inspect ~files:unchanged["done";identifier;"note"];
