@@ -200,7 +200,12 @@ umask 077
 # A capability token for this run, bound to the one model route its agent
 # needs: the broker refuses it on any other route (broker/README.md)
 case "$agent" in
-  codex|mini-soma-agent) route=chatgpt ;;
+  codex|mini-soma-agent)
+    route=chatgpt
+    if [ "$restricted_mini" = 1 ]; then
+      route=${KYKEON_GREMLIN_PROVIDER:-chatgpt}
+      case "$route" in chatgpt|deepseek) ;; *) echo "unknown restricted gremlin broker route" >&2; exit 2 ;; esac
+    fi ;;
   claude) route=$claude_provider ;;
   grok) route=grok ;;
   muse) route=meta ;;
@@ -263,7 +268,10 @@ case "$agent" in
              "$project_rootfs/etc/kykeon/gremlin.json=/etc/kykeon/gremlin.json")
       project_rootfs=""
       workspace_dir=""
-      envs="$envs MINI_SOMA_TRUST=untrusted"
+      if [ "$route" = deepseek ]; then
+        envs="KYKEON_DEEPSEEK_BROKER=http://$gw:$port OCAMLRUNPARAM=d=1"
+      fi
+      envs="$envs MINI_SOMA_PROVIDER=$route MINI_SOMA_TRUST=untrusted"
       cmd="/usr/bin/mini-soma-restricted --restricted-v1"
       set --
     fi
