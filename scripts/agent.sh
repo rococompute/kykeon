@@ -154,7 +154,8 @@ fi
 case "$agent" in
   mini-soma-agent)
     mini_build=${MINI_SOMA_BUILD:-$here/../mini-soma-agent/_build}
-    KYKEON_IMAGE=$mini_build/mini-soma-agent.hvt
+    KYKEON_IMAGE=$mini_build/mini-soma-agent-compact.hvt
+    if [ ! -f "$KYKEON_IMAGE" ]; then KYKEON_IMAGE=$mini_build/mini-soma-agent.hvt; fi
     [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
       echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
     }
@@ -230,6 +231,7 @@ case "$agent" in
     if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files="$files $mini_build/soma-check-root=/"; fi
     cmd=mini-soma-agent
     envs="MINI_SOMA_BROKER=http://$gw:$port"
+    guest_env_defaults OCAMLRUNPARAM=d=1
     ;;
   codex)
     bin=$here/payloads/dl/codex-aarch64-unknown-linux-musl
@@ -696,7 +698,11 @@ if [ -d "/Library/Application Support/Solo5Compute" ]; then
   tender="/Library/Application Support/Solo5Compute/solo5-hvt"
 fi
 tender=${AGORA_COMPUTE_HVT:-$tender}
-guest_mib=${KYKEON_AGENT_MEMORY_MIB:-4096}
+agent_default_mib=4096
+if [ "$agent" = mini-soma-agent ] && [ "${KYKEON_IMAGE##*/}" = mini-soma-agent-compact.hvt ]; then
+  agent_default_mib=512
+fi
+guest_mib=${KYKEON_AGENT_MEMORY_MIB:-$agent_default_mib}
 if [ "$agent" = sh ]; then guest_mib=${KYKEON_BUILD_MEMORY_MIB:-$guest_mib}; fi
 set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:rootfs="$rootfs" --block-sector-size:rootfs=32768 -- \
   "${KYKEON_IMAGE:-$here/unikernel/dist/agent.hvt}" --ipv4-only="$ipv4_only" --broker="$gw" $allow_uk \

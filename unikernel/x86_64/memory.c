@@ -70,10 +70,14 @@ static void *frames(size_t bytes)
 
 void *alloc_frame(void) { return frames(PAGE); }
 
-// The agent HVT image links at 1 GiB. Its supervisor mappings live above a
-// separate low window for fixed-address Linux executables (notably Bun).
+// The low user window ends at the kernel link address.
 #define FIXED_START (2UL << 20)
+#ifndef FIXED_END
 #define FIXED_END (1UL << 30)
+#endif
+#define LOW_USER_PDES (FIXED_END / (2UL << 20))
+_Static_assert(FIXED_END % (2UL << 20) == 0 && LOW_USER_PDES <= 512 && LOW_USER_PDES > 1,
+               "low ELF window must fit in the first page directory");
 extern char _stext[];
 int user_range(uintptr_t va,size_t size)
 {
@@ -90,8 +94,13 @@ static int setup_low_window(struct address_space *space)
         return 0;
     }
     // HVT bootstrap page tables from hvt_cpu_x86_64.h. Retain its first
-    // supervisor-only 2 MiB and the three identity-mapped supervisor GiBs.
+    // supervisor-only 2 MiB and the supervisor identity mappings above the window.
     pd[0]=0x8000|3;
+    // Bootstrap tables themselves are unmapped. Recreate the supervisor-only
+    // 2 MiB identity entries for the kernel, heap and tender I/O above it.
+    // Physical memory is bounded independently by the HVT host mappings.
+    for (unsigned i=LOW_USER_PDES;i<512;++i)
+        pd[i]=((uint64_t)i<<21)|0x83;
     pdpt[0]=(uintptr_t)pd|7;
     for (unsigned i=1;i<4;++i) pdpt[i]=(0x4000+i*PAGE)|3;
     space->pml4[0]=(uintptr_t)pdpt|7;
@@ -694,7 +703,8 @@ void release_address_space(struct address_space *s)
     if (s->pml4[0]&4) {
         uint64_t *pdpt=(void *)(s->pml4[0]&ADDRESS_MASK);
         uint64_t *pd=(void *)(pdpt[0]&ADDRESS_MASK);
-        pd[0]=0; // exclude the borrowed supervisor page table
+        pd[0]=0; // exclude the borrowed supervisor mappings
+        for (unsigned i=LOW_USER_PDES;i<512;++i) pd[i]=0;
         release_branch(pd,2);
         release_frame(pd);
         release_frame(pdpt);
@@ -756,7 +766,7 @@ struct address_space *fork_address_space(void)
     if (root[0]&4) {
         uint64_t *from=(void *)(root[0]&ADDRESS_MASK), *to=(void *)(child->pml4[0]&ADDRESS_MASK);
         uint64_t *src=(void *)(from[0]&ADDRESS_MASK), *dest=(void *)(to[0]&ADDRESS_MASK);
-        for (unsigned i=1;i<512;++i) if (src[i]) {
+        for (unsigned i=1;i<LOW_USER_PDES;++i) if (src[i]) {
             uint64_t *pt=alloc_frame();
             if (!pt) { release_address_space(child); return 0; }
             dest[i]=(uintptr_t)pt|7;

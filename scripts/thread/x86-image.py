@@ -76,6 +76,9 @@ def launch(scratch, original):
         return [v[len(prefix):] for v in guest if v.startswith(prefix)]
     services = values('--allow=')
     kernel = images / ('agent.hvt' if services else 'agent-offline.hvt')
+    gremlin_kernel = images / ('gremlin.hvt' if services else 'gremlin-offline.hvt')
+    if profile == 'mini-soma-agent' and gremlin_kernel.is_file():
+        kernel = gremlin_kernel
     if not kernel.is_file() or not base.is_file():
         return None
     arm_disk = Path(next(v.split('=', 1)[1] for v in options if v.startswith('--block:rootfs=')))
@@ -149,11 +152,9 @@ def launch(scratch, original):
     (scratch / 'agent-base.json').write_text(json.dumps([profile + '.tar', base_length]))
     tender = []
     for opt in options:
-        if (profile == 'mini-soma-agent' and opt == '--mem=4096' and
+        if (profile == 'mini-soma-agent' and opt.startswith('--mem=') and
                 not os.environ.get('KYKEON_AGENT_MEMORY_MIB')):
-            # The x86 kernel links at 1 GiB. Two GiB leaves room for the agent
-            # and its shell while fitting beside a 4 GiB guest on a 6 GiB runner.
-            opt = '--mem=2048'
+            opt = '--mem=384' if kernel == gremlin_kernel else '--mem=2048'
         elif opt.startswith('--block:rootfs='):
             opt = '--block:rootfs=' + str(disk)
         elif opt.startswith('--block-sector-size:rootfs='):

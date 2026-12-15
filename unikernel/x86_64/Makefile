@@ -123,13 +123,27 @@ $(OUT)/agent-offline.hvt: $(LOADER_OBJS)
 $(OUT)/agent.hvt: $(NET_OBJS) $(OUT)/cpu.o
 	$(SOLO5_CC) -z solo5-abi=hvt -z solo5-text-start=0x40000000 -Wl,-z,noexecstack $^ -o $@
 
+# Gremlins need the Go thread client at 64 MiB, but no large fixed-address CLI.
+GREMLIN_TEXT = 0x08000000
+$(OUT)/gremlin-memory.o: memory.c Makefile layout.h ipc.h process.h rootfs.h memfile.h task.h | $(OUT)
+	$(SOLO5_CC) -DFIXED_END=$(GREMLIN_TEXT) -I$(SOLO5)/include -O2 -Wall -Wextra -Werror -c $< -o $@
+
+$(OUT)/gremlin-offline.hvt: $(subst $(OUT)/memory.o,$(OUT)/gremlin-memory.o,$(LOADER_OBJS))
+	$(SOLO5_CC) -z solo5-abi=hvt -z solo5-text-start=$(GREMLIN_TEXT) -Wl,-z,noexecstack $^ -o $@
+
+$(OUT)/gremlin.hvt: $(subst $(OUT)/memory.o,$(OUT)/gremlin-memory.o,$(NET_OBJS)) $(OUT)/cpu.o
+	$(SOLO5_CC) -z solo5-abi=hvt -z solo5-text-start=$(GREMLIN_TEXT) -Wl,-z,noexecstack $^ -o $@
+
+.PHONY: gremlin-kernels
+gremlin-kernels: $(OUT)/gremlin.hvt $(OUT)/gremlin-offline.hvt
+
 AGENT_PROFILES = sh codex claude grok muse opencode pi prime
 AGENT_DISKS = $(addprefix $(OUT)/,$(addsuffix .tar,$(AGENT_PROFILES)))
 AGENT_BUILDER = ../../scripts/build-x86-agent.py
 AGENT_SYSROOT ?= /
 
 .PHONY: agent-images
-agent-images: $(OUT)/agent.hvt $(OUT)/agent-offline.hvt $(AGENT_DISKS)
+agent-images: gremlin-kernels $(OUT)/agent.hvt $(OUT)/agent-offline.hvt $(AGENT_DISKS)
 
 $(AGENT_DISKS): $(OUT)/%.tar: $(AGENT_BUILDER) ../../scripts/pack-x86-agent.py | $(OUT)
 	python3 $(AGENT_BUILDER) $* --sysroot "$(AGENT_SYSROOT)" --output "$@"
