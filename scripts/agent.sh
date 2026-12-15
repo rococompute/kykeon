@@ -145,7 +145,10 @@ if [ "$restricted_mini" = 1 ]; then
     exit 2
   fi
   for setting in $extra_envs; do
-    [ "$setting" = MINI_SOMA_TRUST=untrusted ] || { echo "restricted guest environment is fixed" >&2; exit 2; }
+    case "$setting" in
+      MINI_SOMA_TRUST=untrusted|MINI_SOMA_TURNS=*) ;;
+      *) echo "restricted guest environment is fixed" >&2; exit 2 ;;
+    esac
   done
   extra_envs=""
 fi
