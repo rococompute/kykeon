@@ -56,12 +56,18 @@ Definition header_fields {N} (node : N) (text : string) : parse_action N :=
  let meta := Metadata etype entry offset stride count in
  let required := add offset (mul count stride) in
  if le required length then Parse_cached meta text else Parse_again node required meta)))))).
-Definition machine {N} (node : N) (text : string) : parse_action N :=
- Parse_byte text 4%uint63 (fun class => if negb (eq class 2%uint63) then Parse_fail "not ELF64 aarch64" else
- Parse_u16 text 18%uint63 (fun machine => if negb (eq machine 183%uint63) then Parse_fail "not ELF64 aarch64" else header_fields node text)).
-Definition parse_header {N} (node : N) (text : string) : parse_action N :=
+Inductive architecture := Aarch64 | X86_64.
+Definition machine_id arch := match arch with
+ | Aarch64 => 183%uint63 | X86_64 => 62%uint63 end.
+Definition machine_error arch := match arch with
+ | Aarch64 => "not ELF64 aarch64" | X86_64 => "not ELF64 x86_64" end.
+Definition machine {N} arch (node : N) (text : string) : parse_action N :=
+ Parse_byte text 4%uint63 (fun class => if negb (eq class 2%uint63) then Parse_fail (machine_error arch) else
+ Parse_u16 text 18%uint63 (fun id => if negb (eq id (machine_id arch)) then Parse_fail (machine_error arch) else header_fields node text)).
+Definition parse_header_for {N} arch (node : N) (text : string) : parse_action N :=
  Parse_length text (fun length => if lt length 64%uint63 then Parse_fail "not an ELF file" else
- Parse_sub text 0%uint63 4%uint63 (fun magic => if String.eqb magic (String.String (Ascii.ascii_of_nat 127) "ELF") then machine node text else Parse_fail "not an ELF file")).
+ Parse_sub text 0%uint63 4%uint63 (fun magic => if String.eqb magic (String.String (Ascii.ascii_of_nat 127) "ELF") then machine arch node text else Parse_fail "not an ELF file")).
+Definition parse_header {N} := @parse_header_for N Aarch64.
 Definition start {N} (node : N) : parse_action N := Parse_first node 4096%uint63.
 Inductive table_action H :=
  | Table_next (meta : metadata) (text : string) (index : PrimInt63.int) (before : list H)
@@ -184,7 +190,7 @@ Definition map_table {N H} (ops : operations N H) meta pending :=
   Native.Promise_map (fun _ => pending)
     (fun text => Native.Export (table_program ops meta text)).
 
-Definition parse_program {N H} (ops : operations N H) (bad : string -> exception_value)
+Definition parse_program {N H} arch (ops : operations N H) (bad : string -> exception_value)
     (self : Native.callback (parse_action N) (promise (parsed_tuple H))) current :=
   let advance (before : unit -> PrimInt63.int) next :=
     Native.Borrowed_scope current (Native.Invoke before Native.Return)
@@ -192,7 +198,7 @@ Definition parse_program {N H} (ops : operations N H) (bad : string -> exception
   match current with
   | Parse_first node count =>
     Native.Promise_bind_borrowed current (fun _ => head ops node count)
-      (fun text => Native.Export (Native.Call_callback self (parse_header node text)))
+      (fun text => Native.Export (Native.Call_callback self (parse_header_for arch node text)))
   | Parse_length text next => advance (fun _ => length ops text) next
   | Parse_sub text offset count next =>
     Native.Borrowed_scope current (Native.Invoke (fun _ => slice ops text offset count) Native.Return)
@@ -208,11 +214,13 @@ Definition parse_program {N H} (ops : operations N H) (bad : string -> exception
   | Parse_fail message => Native.Invoke (fun _ => bad message) Native.Promise_fail
   end.
 
-Definition parse_with {N H} (ops : operations N H) bad node :=
-  Native.Export (Native.Bind (Native.New_callback (parse_program ops bad))
+Definition parse_for {N H} arch (ops : operations N H) bad node :=
+  Native.Export (Native.Bind (Native.New_callback (parse_program arch ops bad))
     (fun parse => Native.Call_callback parse (start node))).
 
-Definition main := (policy_entries, @head_with, @window_with, @parse_with).
+Definition parse_with {N H} := @parse_for N H Aarch64.
+
+Definition main := (policy_entries, @head_with, @window_with, @parse_with, @parse_for).
 
 Verification Properties "absent_disk_fails; completed_table_stable; disk_head_returns_provider_promise; initial_read_size; memory_length_uses_signed_minimum; other_backing_fails; parsed_table_preserves_flat_result_and_header_list; zero_headers_complete"
   Invariants "actual_table_row_reads_are_in_bounds; table_index_advances_without_wrap"

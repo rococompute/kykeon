@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # agent.sh AGENT [options] [-- AGENT ARGS...]
 #
 # Boot a coding-agent CLI inside a MirageOS unikernel, with credentials lent
@@ -67,11 +67,13 @@
 # effort; KYKEON_GROK_MODEL picks another model (grok-4.7-build-fast is the
 # faster, twice-priced serving tier). Grok's own default, high, spent 10-15
 # minutes on a chess patch turn that low finished in about 4-5.
+[ -n "${BASH_VERSION:-}" ] || exec /bin/bash "$0" "$@"
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd -P)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
+market_database="" market_token_file=""
 market_inbox="" inbox_token_file="" thread_inbox="" thread_token_file=""
 project_rootfs="" loopback=0
 browser=0
@@ -104,6 +106,8 @@ parse_options() {
       --browser-log-dir) export KYKEON_BROWSER_LOG_DIR="${2:?expected host log directory}"; shift ;;
       --browser-preview) browser=1; export KYKEON_BROWSER_PREVIEW="${2:?expected IPv4:PORT}"; shift ;;
       --loopback) loopback=1 ;;
+      --market-database) market_database=$2; shift ;;
+      --market-token-file) market_token_file=$2; shift ;;
       --thread-inbox) thread_inbox=$2; shift ;;
       --thread-token-file) thread_token_file=$2; shift ;;
       --market-inbox|--pantheon-inbox) market_inbox=$2; shift ;;
@@ -152,7 +156,7 @@ shift "$option_count"
 . "$here/scripts/guest-network.sh"
 if [ -n "$project_rootfs" ]; then
   [ -d "$project_rootfs" ] || { echo 'agent.sh: --rootfs-dir requires an existing directory' >&2; exit 2; }
-  case $project_rootfs in *=*|*' '*) echo 'agent.sh: --rootfs-dir cannot contain spaces or =' >&2; exit 2 ;; esac
+  case $project_rootfs in *=*) echo 'agent.sh: --rootfs-dir cannot contain =' >&2; exit 2 ;; esac
 fi
 case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
 claude_plan=${KYKEON_CLAUDE_PLAN:-}
@@ -257,8 +261,8 @@ case "$agent" in
     bin=$mini_build/image/root/usr/bin/mini-soma-effect
     mkdir -p "$stage/home/agent/work"
     printf '%s\n' "$token" >"$stage/mini-soma.cap"
-    files="$mini_build/image/root=/ $stage/mini-soma.cap=/etc/mini-soma.cap"
-    if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files="$files $mini_build/soma-check-root=/"; fi
+    files=("$mini_build/image/root=/" "$stage/mini-soma.cap=/etc/mini-soma.cap")
+    if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files+=("$mini_build/soma-check-root=/"); fi
     cmd=mini-soma-agent
     envs="MINI_SOMA_BROKER=http://$gw:$port"
     guest_env_defaults OCAMLRUNPARAM=d=1
@@ -306,10 +310,10 @@ requires_openai_auth = false
 [projects."/home/agent/work"]
 trust_level = "trusted"
 EOF
-    files="$bin=/usr/bin/codex"
+    files=("$bin=/usr/bin/codex")
     # codex runs tool calls through this helper (shipped beside codex)
     cmh=$here/payloads/dl/code-mode-host/codex-code-mode-host-aarch64-unknown-linux-musl
-    [ -f "$cmh" ] && files="$files $cmh=/usr/bin/codex-code-mode-host"
+    [ -f "$cmh" ] && files+=("$cmh=/usr/bin/codex-code-mode-host")
     cmd="codex --no-daemon"
     ;;
   claude)
@@ -358,7 +362,7 @@ EOF
 { "hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true, "hasSeenAutoDefaultNudge": true,
   "projects": { "/home/agent/work": { "hasTrustDialogAccepted": true } }$account }
 EOF
-    files="$bin=/usr/bin/claude $musl=/lib/ld-musl-aarch64.so.1 $musl=/lib/libc.musl-aarch64.so.1"
+    files=("$bin=/usr/bin/claude" "$musl=/lib/ld-musl-aarch64.so.1" "$musl=/lib/libc.musl-aarch64.so.1")
     cmd="claude"
     ;;
   grok)
@@ -389,7 +393,7 @@ permission_mode = "always-approve"
 privacy_banner_acked = "2026-01-01T00:00:00Z"
 EOF
     envs="GROK_CLI_CHAT_PROXY_BASE_URL=$base/grok/v1"
-    files="$bin=/usr/bin/grok"
+    files=("$bin=/usr/bin/grok")
     # no web tools (the broker strips them from requests anyway)
     grok_effort=${KYKEON_GROK_EFFORT:-low} grok_model=${KYKEON_GROK_MODEL:-}
     case $grok_effort in low|medium|high|xhigh) ;; *) echo "agent.sh: KYKEON_GROK_EFFORT wants low, medium, high or xhigh, not $grok_effort" >&2; exit 2 ;; esac
@@ -409,7 +413,7 @@ EOF
   "tools": { "web_fetch": { "enabled": false }, "web_search": { "mode": "off" } } }
 EOF
     envs="META_API_KEY=$token"
-    files="$bin=/usr/bin/muse"
+    files=("$bin=/usr/bin/muse")
     # the workspace is this run's scratch copy: trust it (else the TUI stops
     # at its trust dialog and exec turns delegation off).  The VM is the
     # sandbox: Muse's own needs a local network proxy (a listening socket,
@@ -463,13 +467,16 @@ EOF
   prime)
     profile_token_var=KYKEON_PRIME_RUN_TOKEN
     envs="PI_PACKAGE_DIR=/opt/prime PRIME_AGENT_CODING_AGENT_DIR=/home/agent/.prime/agent PRIME_AGENT_KERNEL_PYTHON=/opt/prime/python/bin/python3.11 PRIME_AGENT_BASH_SHELL=/bin/sh PI_OFFLINE=1 PRIME_AGENT_TELEMETRY=0 DO_NOT_TRACK=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1"
-    # Print/JSON mode owns its Python kernel directly; it needs no daemon
-    # listener or interactive client. Keep all runtime assets inside the guest.
-    cmd="/opt/prime/prime-agent --mode json --no-session --no-skills --no-prompt-templates --no-context-files"
+    # Goal threads use Prime's native terminal. Batch jobs keep their JSON stream.
+    cmd="/opt/prime/prime-agent"
+    if [ -z "$thread_inbox" ] || [ "${AGORA_THREAD_GOAL:-}" != 1 ]; then
+      cmd="$cmd --mode json"
+    fi
+    cmd="$cmd --no-session --no-skills --no-prompt-templates --no-context-files"
     ;;
   sh)
     # just the dummy shell: agent.sh sh -- -c 'git status; node -v'
-    bin=/dev/null files="" cmd="sh"
+    bin=/dev/null; files=(); cmd="sh"
     ;;
   *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, sh)" >&2; exit 2 ;;
 esac
@@ -485,15 +492,15 @@ case "$agent" in
     # Each profile places its large executable first in the layer list.
     if [ "$disjoint_overlay" = 1 ] && [ "$workspace_root" = /home/agent/work ]; then
       rootfs_packer=$here/scripts/pack-agent-root.py
-      files="--archive-tree $files"
+      files=("--archive-tree" "${files[@]}")
     fi
     ;;
   pi|opencode|prime)
     rootfs_packer=$here/scripts/pack-agent-root.py
     if [ "$disjoint_overlay" = 1 ] && [ "$workspace_root" = /home/agent/work ]; then
-      files="--archive-profile $agent $base"
+      files=("--archive-profile" "$agent" "$base")
     else
-      files="--merged-profile $agent $base"
+      files=("--merged-profile" "$agent" "$base")
     fi
     ;;
 esac
@@ -501,7 +508,7 @@ if [ -z "$profile_token_var" ] && { [ -z "$bin" ] || [ ! -e "$bin" ]; }; then
   if [ -n "${KYKEON_THREAD_VARIANT:-}" ]; then
     # Stage configuration and workspace even on a coordinator that only has
     # this provider's x86 disk. Never boot that layer as an ARM agent.
-    files=""
+    files=()
     rootfs_packer=$here/scripts/mkrootfs.sh
     export KYKEON_NATIVE_PROFILE_MISSING=1
   else
@@ -509,12 +516,29 @@ if [ -z "$profile_token_var" ] && { [ -z "$bin" ] || [ ! -e "$bin" ]; }; then
     exit 2
   fi
 fi
-if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
+if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files+=("$stage/etc/kykeon=/etc/kykeon"); fi
+chat_view=""
+if [ -n "$thread_inbox" ] && [ "${AGORA_THREAD_GOAL:-}" = 1 ]; then
+  case "$agent:${1:-}" in
+    opencode:run) chat_view=OpenCode ;;
+    prime:*) chat_view=Prime ;;
+  esac
+fi
+guest_helper() {
+  if [ -n "${KYKEON_RUNTIME_BIN:-}" ]; then
+    cp "$here/libexec/aarch64/${2##*/}" "$2"
+  else
+    zig cc -target aarch64-linux-musl -Os -static -s "-Wl,--image-base=$3" "$1" -o "$2"
+  fi
+}
+if [ -n "$chat_view" ]; then
+  guest_helper "$here/scripts/thread/chat-view.c" "$stage/chat-view" 0x400000
+  files+=("$stage/chat-view=/usr/bin/chat-view")
+fi
 if [ "$inbox_tui" = 1 ]; then
   [ -n "$market_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Market inbox and its own terminal" >&2; exit 2; }
-  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x400000 \
-    "$here/scripts/inbox-tui.c" -o "$stage/inbox-tui"
-  files="$files $stage/inbox-tui=/usr/bin/inbox-tui"
+  guest_helper "$here/scripts/inbox-tui.c" "$stage/inbox-tui" 0x400000
+  files+=("$stage/inbox-tui=/usr/bin/inbox-tui")
   cmd="/usr/bin/inbox-tui $cmd"
 fi
 # Disposable native terminals end at the provider's turn-complete hook.
@@ -531,16 +555,15 @@ if [ "$turn_tui" = 1 ]; then
       ;;
     *) echo "--turn-tui requires codex or claude" >&2; exit 2 ;;
   esac
-  zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x400000 \
-    "$here/scripts/turn-tui.c" -o "$stage/turn-tui"
-  files="$files $stage/turn-tui=/usr/bin/turn-tui"
+  guest_helper "$here/scripts/turn-tui.c" "$stage/turn-tui" 0x400000
+  files+=("$stage/turn-tui=/usr/bin/turn-tui")
   cmd="/usr/bin/turn-tui $cmd"
 fi
 # jj in every image (scripts/jj-payload.py fetch; KYKEON_JJ=0 leaves it out).
 # The dummy shell runs it as a guest program and answers `git` with "Use
 # `jj` not `git`"; --jj-init makes the workspace a jj repo at boot.
 if [ "${KYKEON_JJ:-1}" != 0 ]; then
-  files="$files --agent-jj"
+  files+=("--agent-jj")
   rootfs_packer=$here/scripts/pack-agent-root.py
 fi
 mkdir -p "$stage/home/agent/work"
@@ -550,17 +573,17 @@ if [ "$open" = 0 ]; then
   mkdir -p "$stage/offline-etc"
   printf 'hosts: files\n' > "$stage/offline-etc/nsswitch.conf"
   printf 'options timeout:0 attempts:1\n' > "$stage/offline-etc/resolv.conf"
-  files="$stage/offline-etc=/etc $files"
+  files=("$stage/offline-etc=/etc" ${files[@]+"${files[@]}"})
 fi
-if [ -n "$project_rootfs" ]; then files="$files $project_rootfs=/"; fi
+if [ -n "$project_rootfs" ]; then files+=("$project_rootfs=/"); fi
 if [ "$browser" = 1 ]; then
-  files="$files $KYKEON_BROWSER_CONFIG=/etc/kykeon/browser $KYKEON_BROWSER_CLIENT=/usr/bin/browser"
+  files+=("$KYKEON_BROWSER_CONFIG=/etc/kykeon/browser" "$KYKEON_BROWSER_CLIENT=/usr/bin/browser")
   browser_script=${KYKEON_BROWSER_SCRIPT:-$here/../browser-script/target/aarch64-unknown-linux-musl/release/bs}
   if [ -z "${KYKEON_BROWSER_SCRIPT:-}" ] && [ ! -x "$browser_script" ] && [ -f "$here/../browser-script/Makefile" ]; then
     make -C "$here/../browser-script" guest >&2
   fi
   if [ -x "$browser_script" ]; then
-    files="$files $browser_script=/usr/bin/bs"
+    files+=("$browser_script=/usr/bin/bs")
   elif [ -n "${KYKEON_BROWSER_SCRIPT:-}" ]; then
     echo "agent.sh: missing BrowserScript executable: $browser_script" >&2
     exit 1
@@ -579,7 +602,7 @@ if [ -n "$thread_inbox" ]; then
   if [ "$gizmo_rpc" != 1 ]; then
     python3 "$here/scripts/thread/configure-hook.py" "$stage" "$agent"
     case $agent in
-      codex) files="$files $stage/thread-etc/codex=/etc/codex" ;;
+      codex) files+=("$stage/thread-etc/codex=/etc/codex") ;;
       # Interactive Grok gates even guest-home hooks on trust in the checkout.
       grok) set -- --trust "$@" ;;
     esac
@@ -594,23 +617,28 @@ if [ -n "$thread_inbox" ]; then
   # the inbox refuses them for an ordinary thread.
   ln -s thread "$stage/thread-bin/save"
   ln -s thread "$stage/thread-bin/agora"
-  files="$files $stage/thread.conf=/etc/kykeon/thread $stage/thread-bin=/usr/bin"
+  files+=("$stage/thread.conf=/etc/kykeon/thread" "$stage/thread-bin=/usr/bin")
   if [ "$agent" = sh ] && [ "$#" = 0 ]; then
-    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x2000000 \
-      "$here/scripts/thread/shell.c" -o "$stage/thread-shell"
-    files="$files $stage/thread-shell=/usr/bin/thread-shell"
+    guest_helper "$here/scripts/thread/shell.c" "$stage/thread-shell" 0x2000000
+    files+=("$stage/thread-shell=/usr/bin/thread-shell")
     cmd=/usr/bin/thread-shell
   fi
   if [ "$gizmo_rpc" = 1 ]; then
-    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
-      "$here/scripts/thread/gizmo-rpc.c" -o "$stage/thread-bin/gizmo-rpc"
+    guest_helper "$here/scripts/thread/gizmo-rpc.c" "$stage/thread-bin/gizmo-rpc" 0x3000000
     cmd="/usr/bin/gizmo-rpc $cmd"
     keys=""
   elif [ "$agent" != mini-soma-agent ]; then
-    zig cc -target aarch64-linux-musl -Os -static -s -Wl,--image-base=0x3000000 \
-      "$here/scripts/thread/input.c" -o "$stage/thread-bin/thread-input"
+    guest_helper "$here/scripts/thread/input.c" "$stage/thread-bin/thread-input" 0x3000000
     keys=thread-input
   fi
+fi
+if [ -n "$market_database" ]; then
+  [ -s "$market_token_file" ] || { echo "missing market participant capability" >&2; exit 2; }
+  printf '%s' "$market_database" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
+    { echo "invalid market database endpoint" >&2; exit 2; }
+  { printf '%s ' "$market_database"; cat "$market_token_file"; } >"$stage/market-db.conf"
+  python3 "$here/scripts/thread/build.py" "$stage/market-agora"
+  files+=("$stage/market-db.conf=/etc/kykeon/market-db" "$stage/market-agora=/usr/bin/agora")
 fi
 if [ -n "$market_inbox" ]; then
   # the guest's market-inbox command reads this (unikernel/lx/pinbox.ml)
@@ -626,19 +654,19 @@ if [ -n "$market_inbox" ]; then
   # resolve market-inbox as a builtin before searching the guest PATH.
   printf '#!/bin/sh\npantheon-inbox "$@"\n' > "$stage/market-inbox"
   chmod 755 "$stage/market-inbox"
-  files="$files $stage/market-inbox=/usr/bin/market-inbox"
+  files+=("$stage/market-inbox=/usr/bin/market-inbox")
   # Older guest kernels read the original path.
   mkdir -p "$stage/home/agent/.config/pantheon"
   cp -p "$stage/home/agent/.config/market/inbox" "$stage/home/agent/.config/pantheon/inbox"
 fi
 if [ -n "$workspace_dir" ]; then
   [ -d "$workspace_dir" ] || { echo "agent.sh: --workspace-dir $workspace_dir is not a directory" >&2; exit 2; }
-  case $workspace_dir in *=*|*' '*) echo "agent.sh: --workspace-dir cannot contain '=' or spaces" >&2; exit 2 ;; esac
+  case $workspace_dir in *=*) echo "agent.sh: --workspace-dir cannot contain '='" >&2; exit 2 ;; esac
   # copied after /home/agent, so its files land in the workspace as they are
-  workspace_files="$workspace_dir=$workspace_root"
+  workspace_files=("$workspace_dir=$workspace_root")
 else
   printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
-  workspace_files=""
+  workspace_files=()
 fi
 rootfs=$run_dir/$agent-run.tar
 # Package the disk and register its token with the host environment in which
@@ -650,14 +678,16 @@ rootfs=$run_dir/$agent-run.tar
   esac
   if [ -n "$profile_token_var" ]; then export "$profile_token_var=$token"; fi
   # shellcheck disable=SC2086
-  "$rootfs_packer" "$stage/rootfs.tar" $files "$stage/home/agent=/home/agent" $workspace_files >/dev/null
+  "$rootfs_packer" "$stage/rootfs.tar" ${files[@]+"${files[@]}"} "$stage/home/agent=/home/agent" ${workspace_files[@]+"${workspace_files[@]}"} >/dev/null
   if [ -n "$profile_token_var" ]; then unset "$profile_token_var"; fi
   # Existing VMs can keep reading the previous inode while a new image is built.
   mv -f "$stage/rootfs.tar" "$rootfs"
   # KYKEON_BROKER_HOME shares the broker of another checkout (its build/
   # directory): a git worktree then adds its run tokens to the broker already
   # serving that port instead of replacing it
+  [ "$route" != none ] || exit 0
   broker_home=${KYKEON_BROKER_HOME:-$build}
+  mkdir -p "$broker_home"
   tokens=$broker_home/broker.tokens
   : >>"$tokens"
   # Existing brokers need only an identity check. The locked helper rechecks
@@ -681,6 +711,12 @@ if [ -n "${KYKEON_THREAD_VARIANT:-}" ]; then
   KYKEON_THREAD_ARGV=$(python3 -c 'import json,shlex,sys; print(json.dumps(shlex.split(sys.argv[1])+sys.argv[2:]))' "$cmd" "$@")
   export KYKEON_THREAD_ARGV
 fi
+# The ARM Prime daemon needs a listening Unix socket. Use its daemonless
+# turn for this image; the x86 image receives the original native CLI argv.
+if [ -n "$chat_view" ]; then
+  if [ "$agent" = prime ]; then cmd="$cmd --print"; fi
+  cmd="/usr/bin/chat-view $chat_view $cmd"
+fi
 # Boot: escape spaces for the solo5 command line
 for a in "$@"; do
   case $a in
@@ -700,6 +736,10 @@ if [ -n "$workspace_backend" ]; then
   ws_host=${workspace_backend%:*} ws_port=${workspace_backend##*:}
   allow_vmnet="$allow_vmnet --allow=$ws_host/32:$ws_port"
   allow_uk="$allow_uk --allow=$workspace_backend"
+fi
+if [ -n "$market_database" ] && [ "$market_database" != "$workspace_backend" ] && [ "$open" = 0 ]; then
+  allow_vmnet="$allow_vmnet --allow=${market_database%:*}/32:${market_database##*:}"
+  allow_uk="$allow_uk --allow=$market_database"
 fi
 if [ -n "$thread_inbox" ] && [ "$open" = 0 ]; then
   allow_vmnet="$allow_vmnet --allow=${thread_inbox%:*}/32:${thread_inbox##*:}"
@@ -743,7 +783,13 @@ fi
 if [ -d "/Library/Application Support/Solo5Compute" ]; then
   tender="/Library/Application Support/Solo5Compute/solo5-hvt"
 fi
-tender=${AGORA_COMPUTE_HVT:-$tender}
+if [ -n "${AGORA_PLACEMENT_FILE:-}" ] && [ -z "${AGORA_COMPUTE_HVT:-}" ] && [ -x "${AGORA_SOURCE:-}/scripts/compute-hvt" ]; then
+  # Record the actual local tender lifetime even in a registry without runners.
+  export AGORA_DIRECT_TENDER="$tender"
+  tender="$AGORA_SOURCE/scripts/compute-hvt"
+else
+  tender=${AGORA_COMPUTE_HVT:-$tender}
+fi
 agent_default_mib=4096
 if [ "$agent" = mini-soma-agent ] && [ "${KYKEON_IMAGE##*/}" = mini-soma-agent-compact.hvt ]; then
   agent_default_mib=512

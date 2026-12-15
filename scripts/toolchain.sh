@@ -2,6 +2,15 @@
 # solo5 (solo5-hvt, solo5-vmnet, the cross toolchain), ocaml-solo5 and
 # mirage from the rococompute/mirage-mac overlay. scripts/setup-toolchain.sh
 # creates it. KYKEON_SWITCH names another switch with the same packages.
+# Remotely placed guests consume a coordinator network slot too. Use the
+# supported pool range for Agora so local slots can serve remote admissions.
+if [ -n "${AGORA_COMPUTE_HVT:-}" ]; then
+  export SOLO5_VMNET_POOL_SIZE=${SOLO5_VMNET_POOL_SIZE:-32}
+fi
+if [ -n "${KYKEON_RUNTIME_BIN:-}" ]; then
+  export PATH="$KYKEON_RUNTIME_BIN:$PATH"
+  return 0
+fi
 : "${KYKEON_SWITCH:=kykeon}"
 if ! kykeon_switch_env=$(opam env --switch "$KYKEON_SWITCH" --set-switch); then
   echo "kykeon: could not enter opam switch '$KYKEON_SWITCH'." >&2

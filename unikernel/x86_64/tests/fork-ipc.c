@@ -131,6 +131,13 @@ static int check_stream(void)
     long listener = SC(41,1,1,0,0,0);
     if (listener < 0 || SC(49,listener,&addr,sizeof addr,0,0) ||
         SC(50,listener,2,0,0,0)) return 34;
+    word st[18];
+    int pipefd[2];
+    if (SC(5,listener,st,0,0,0) || (st[3] & 0170000) != 0140000 ||
+        SC(22,pipefd,0,0,0,0) || SC(5,pipefd[0],st,0,0,0) ||
+        (st[3] & 0170000) != 0010000) return 34;
+    SC(3,pipefd[0],0,0,0,0);
+    SC(3,pipefd[1],0,0,0,0);
     long child = SC(57,0,0,0,0,0);
     if (child < 0) return 35;
     if (!child) {
@@ -195,9 +202,34 @@ static int check_parent_exit(void)
     return SC(11,ready,4096,0,0,0) ? 84 : 0;
 }
 
+static int check_terminal(void)
+{
+    long keys = SC(2,"/dev/kykeon-keyboard",1,0,0,0);
+    long tty = SC(2,"/dev/tty",0x802,0,0,0);
+    long ep = SC(291,0,0,0,0,0);
+    struct { unsigned mask; word data; } __attribute__((packed)) event = {1,77};
+    unsigned short size[4] = {31,109,0,0}, observed[4] = {0};
+    unsigned char mode[36], key;
+    word metadata[18];
+    char path[16] = {0};
+    if (SC(5,1,metadata,0,0,0) || (metadata[3]&0170000)!=0020000 ||
+        SC(4,"/dev/tty",metadata,0,0,0) || (metadata[3]&0170000)!=0020000 ||
+        SC(89,"/proc/self/fd/0",path,sizeof path,0,0)!=8 ||
+        __builtin_memcmp(path,"/dev/tty",8)) return 80;
+    if (keys<0 || tty<0 || ep<0 || SC(16,1,0x5401,mode,0,0) ||
+        SC(16,tty,0x5414,size,0,0) || SC(16,0,0x5413,observed,0,0) ||
+        observed[0]!=31 || observed[1]!=109) return 81;
+    if (SC(233,ep,1,tty,&event,0) || SC(0,tty,&key,1,0,0)!=-11 ||
+        SC(232,ep,&event,1,0,0) || SC(1,keys,"x",1,0,0)!=1 ||
+        SC(232,ep,&event,1,0,0)!=1 || !(event.mask&1) || event.data!=77 ||
+        SC(0,0,&key,1,0,0)!=1 || key!='x' || SC(232,ep,&event,1,0,0)) return 82;
+    return 0;
+}
+
 static int run(word *stack)
 {
     char **argv = (char **)(stack + 1);
+    if (stack[0]==2 && argv[1][0]=='T') return check_terminal();
     if (argv[0][0] == '-') return SC(39,0,0,0,0,0) > 1 && private_word == 23 ? 41 : 2;
     long event = SC(290,0,0x800,0,0,0), ep = SC(291,0,0,0,0,0);
     struct { unsigned mask; word data; } __attribute__((packed)) interest = {0x80000001,77}, ready;

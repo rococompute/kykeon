@@ -146,9 +146,14 @@ programs. Regular Python file operations stay in the guest filesystem.
 Workspace checkpoints preserve project files; they do not preserve live Python
 objects, Prime session/harness state outside the workspace, or the running VM.
 
-The interactive TUI, daemon/attach, ACP, persistent shells, MCP, autonomous
-scheduling and subagent behavior have not been validated. No daemon/socket
-rewrite was needed for headless turns. Full daemon operation would require
+Agora goal threads can start Prime's native terminal with its daemon. The
+Windows/WSL2 x86_64 runner has displayed the initial prompt and live Python
+tool calls. ARM goal threads use daemonless print mode in a read-only chat
+view. The Asahi Linux runner displayed the prompt and the final assistant reply.
+Standalone print jobs continue to use the daemonless JSON mode.
+ACP, persistent shells, MCP, autonomous scheduling, and subagent behavior
+are outside this validation. No daemon/socket
+rewrite was needed for headless turns. Full daemon operation on the ARM personality would require
 implementing filesystem Unix sockets, listening/accept and named-socket peer credentials
 inside Kykeon, then validating the worker/client lifecycle. The current guest
 supports socket pairs, not the complete Unix-domain socket API. Keeping a

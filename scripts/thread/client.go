@@ -4,12 +4,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -229,6 +232,22 @@ func settleStatus(r Reply) error {
 func land(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
 	defer cancel()
+	if len(args) == 1 && args[0] == "--status" {
+		var items []struct {
+			Reply
+			Title string
+		}
+		if err := requestContext(ctx, "GET", "/land", nil, &items); err != nil {
+			return err
+		}
+		if len(items) == 0 {
+			fmt.Println("No landings recorded.")
+		}
+		for _, item := range items {
+			fmt.Printf("land/%d %s %s %s\n", item.ID, item.State, item.Commit, item.Title)
+		}
+		return nil
+	}
 	if len(args) == 2 && args[0] == "--status" {
 		var r Reply
 		if e := requestContext(ctx, "GET", "/land/"+args[1], nil, &r); e != nil {
@@ -305,11 +324,11 @@ func land(args []string) error {
 		return remember(latest)
 	}
 	if len(args) != 3 || args[0] != "--title" {
-		return errors.New("usage: land --title TITLE NOTE | --refresh | --status N")
+		return errors.New("usage: land --title TITLE NOTE | --refresh | --status [N]")
 	}
 	var r Reply
 	if e = requestContext(ctx, "POST", "/land", map[string]any{"base": old.Base, "changes": delta(old.Files, local), "title": args[1], "note": args[2]}, &r); e != nil {
-		return fmt.Errorf("land: %w; if a landing was recorded, land --status N reports it. Do not submit that change again", e)
+		return fmt.Errorf("land: %w; run land --status to check for a recorded landing before resubmitting", e)
 	}
 	return settleLanding(r, local)
 }
@@ -472,9 +491,129 @@ func keep(args []string) error {
 	return nil
 }
 
+// Market guests use the same authenticated length-prefixed workspace service
+// for both durable and per-turn participants. Only the query verb is exposed.
+func marketDatabase(config []byte, args []string) error {
+	if len(args) != 4 || args[0] != "db" || args[1] != "query" || len(args[3]) > 65536 {
+		return errors.New("usage: agora db query NAME SQL")
+	}
+	fields := strings.Fields(string(config))
+	if len(fields) != 2 {
+		return errors.New("invalid market database configuration")
+	}
+	conn, err := net.DialTimeout("tcp", fields[0], 5*time.Second)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err = conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		return err
+	}
+	var payload bytes.Buffer
+	put := func(n int) { payload.Write(binary.BigEndian.AppendUint32(nil, uint32(n))) }
+	values := []string{"db", fields[1], "query", args[2], args[3]}
+	put(len(values))
+	for _, value := range values {
+		put(len(value))
+		payload.WriteString(value)
+	}
+	frame := binary.BigEndian.AppendUint32(nil, uint32(payload.Len()))
+	if _, err = conn.Write(append(frame, payload.Bytes()...)); err != nil {
+		return err
+	}
+	var size uint32
+	if err = binary.Read(conn, binary.BigEndian, &size); err != nil {
+		return err
+	}
+	if size > 2<<20 {
+		return errors.New("oversized database reply")
+	}
+	data := make([]byte, size)
+	if _, err = io.ReadFull(conn, data); err != nil {
+		return err
+	}
+	if len(data) < 4 || binary.BigEndian.Uint32(data) != 2 {
+		return errors.New("invalid database reply")
+	}
+	data = data[4:]
+	var reply []string
+	for i := 0; i < 2; i++ {
+		if len(data) < 4 {
+			return errors.New("short database reply")
+		}
+		n := int(binary.BigEndian.Uint32(data))
+		data = data[4:]
+		if n > len(data) {
+			return errors.New("short database field")
+		}
+		reply = append(reply, string(data[:n]))
+		data = data[n:]
+	}
+	if len(data) != 0 || reply[0] != "ok" {
+		return errors.New(reply[1])
+	}
+	fmt.Println(strings.TrimSpace(reply[1]))
+	return nil
+}
+
 // agora asks the host to run one orchestration command. The host decides
 // what is allowed; this side only carries guest files the command names.
+func mailCommand(args []string) error {
+	const usage = "usage: agora mail notifications [on|off] | inbox | read TURN | arrival"
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	operation := args[0]
+	data := map[string]any{}
+	switch operation {
+	case "notifications":
+		if len(args) == 2 && (args[1] == "on" || args[1] == "off") {
+			data["enabled"] = args[1] == "on"
+		} else if len(args) != 1 {
+			return errors.New(usage)
+		}
+	case "inbox", "arrival":
+		if len(args) != 1 {
+			return errors.New(usage)
+		}
+	case "read", "ack-arrival":
+		if len(args) != 2 {
+			return errors.New(usage)
+		}
+		data["turn"] = args[1]
+	default:
+		return errors.New(usage)
+	}
+	var result map[string]any
+	ctx, cancel := context.WithTimeout(context.Background(), controlTimeout)
+	defer cancel()
+	if err := requestContext(ctx, "POST", "/pi-mail/"+operation, data, &result); err != nil {
+		return err
+	}
+	if operation == "arrival" {
+		if len(result) == 0 {
+			return nil
+		}
+		turn, ok := result["turn"].(string)
+		if !ok || len(turn) != 32 || strings.Trim(turn, "0123456789abcdef") != "" {
+			return errors.New("invalid arrival ID")
+		}
+		fmt.Println(turn)
+	}
+	return json.NewEncoder(os.Stdout).Encode(result)
+}
+
 func agora(args []string) error {
+	config, err := os.ReadFile("/etc/kykeon/market-db")
+	if err == nil {
+		return marketDatabase(config, args)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(args) > 0 && args[0] == "mail" {
+		return mailCommand(args[1:])
+	}
 	payload := map[string]any{"args": args}
 	for i := 0; i+1 < len(args); i++ {
 		switch args[i] {
@@ -518,6 +657,20 @@ func run(args []string) error {
 		return errors.New("usage: thread plan|land|done|save|agora ...")
 	}
 	switch args[0] {
+	case "run-kept":
+		if len(args) < 2 {
+			return errors.New("missing kept workspace command")
+		}
+		child := exec.Command(args[1], args[2:]...)
+		child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+		err := child.Run()
+		if child.ProcessState == nil {
+			return err
+		}
+		if saveErr := keep(nil); saveErr != nil {
+			return fmt.Errorf("workspace checkpoint: %w", saveErr)
+		}
+		return err
 	case "stop-hook":
 		return stopHook(os.Stdin, os.Stdout)
 	case "gremlin-submit":

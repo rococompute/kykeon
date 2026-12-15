@@ -150,7 +150,30 @@ let table_resource_contract()=
  contract"flat five-field result borrows each native header callback payload"(verify original&&verify current);
  contract"unbounded table traversal adds only fixed allocation"(abs_float(generated-.raw)<65536.);
  Printf.printf "ELF header table %d entries: frozen %.0f B Source %.0f B\n%!" count raw generated
+let architecture_contract arch other text =
+ let ops = { (operations_source ops) with
+   P.head = (fun _ n -> Lwt.return (String.sub text 0 (min n (String.length text)))) } in
+ let parse target = Lwt.state (P.parse_for target ops bad ()) in
+ let count = String.get_uint16_le text 56 in
+ let entry = Int64.to_int (String.get_int64_le text 24) in
+ contract "matching target preserves ELF entry point and program headers"
+   (match parse arch with
+    | Lwt.Return (_, pc, _, n, headers) -> pc = entry && n = count && List.length headers = n
+    | _ -> false);
+ contract "foreign target rejected"
+   (match parse other with Lwt.Fail (O.Bad _) -> true | _ -> false)
+
 let ()=
+ let arm = elf () in
+ let x86 = Bytes.of_string arm in Bytes.set_uint16_le x86 18 62;
+ architecture_contract P.Aarch64 P.X86_64 arm;
+ architecture_contract P.X86_64 P.Aarch64 (Bytes.to_string x86);
+ (match Array.to_list Sys.argv with
+  | [_; arm_path; x86_path] ->
+    architecture_contract P.Aarch64 P.X86_64 (In_channel.with_open_bin arm_path In_channel.input_all);
+    architecture_contract P.X86_64 P.Aarch64 (In_channel.with_open_bin x86_path In_channel.input_all)
+  | [_] -> ()
+  | _ -> failwith "usage: elf_header_test [AARCH64_ELF X86_64_ELF]");
  let modes=[[];[O.Throw];[O.Reject];[O.Later];[O.Later_reject];[O.Pending];[O.Later;O.Throw];[O.Value;O.Later];[O.Value;O.Throw];[O.Value;O.Reject];[O.Value;O.Pending];[O.Later;O.Pending];[O.Later;O.Reject];[O.Later;O.Later_reject]]in
  List.iter(fun text->List.iter(fun task->List.iter(fun backing->List.iter(fun disk->inspect ~disk text backing task)[None;Some 7])
  [`Memory(String.length text);`Memory(-1);`Memory(String.length text+1);`Disk(123,String.length text);`Other])

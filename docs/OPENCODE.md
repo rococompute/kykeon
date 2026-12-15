@@ -64,6 +64,11 @@ The profile uses `--pure`, disables project config, model catalog downloads,
 updates, external plugins, file watching, FFF native search, LSP, formatters,
 Git snapshots, sharing, remote search/fetch and delegated subagents. Custom
 model entries permit offline startup without fetching the model catalog.
+Agora goal threads use a read-only chat pane. It shows the user prompt, the
+formatted output from `opencode run`, tool activity, and the assistant reply.
+The view keeps the final turn visible after OpenCode exits. This path was
+verified in Windows/WSL2 x86_64 and Asahi Linux ARM64 guests.
+
 OpenCode's own standard coding tools remain active; shell commands use
 Kykeon's `/bin/sh`, stubs and optional workspace backend (files only; it runs no commands). Installing
 OpenCode does not supply compilers, Git, Node, Python or arbitrary host tools.

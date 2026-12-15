@@ -99,7 +99,7 @@ class OpenCodeSupport(unittest.TestCase):
         repo = self.root / 'kykeon'
         for name in ('scripts', 'broker', 'bin'):
             (repo / name).mkdir(parents=True)
-        for name in ('agent.sh', 'toolchain.sh', 'guest-network.sh', 'mkrootfs.sh', 'pack-agent-root.py', 'archive-tree.py', 'opencode-payload.py', 'linux_payload.py'):
+        for name in ('agent.sh', 'align-tar.py', 'toolchain.sh', 'guest-network.sh', 'mkrootfs.sh', 'pack-agent-root.py', 'archive-tree.py', 'opencode-payload.py', 'linux_payload.py'):
             shutil.copy2(HERE / 'scripts' / name, repo / 'scripts' / name)
         stubs = {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',

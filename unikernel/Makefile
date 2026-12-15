@@ -30,7 +30,13 @@ config.ml: soma.toml | soma-products
 mirage/main.ml: config.ml dune-project dune.build | soma-products
 	$(OPAM_EXEC) mirage configure -t hvt
 
-dist/agent.hvt: soma-products mirage/main.ml
+# Apply the guest DHCP lifecycle fix to the fetched Mirage dependency.
+# A changed upstream source must either contain the patch or accept it cleanly.
+dhcp-client: mirage/main.ml
+	@cd duniverse/charrua && { patch -p1 -Rf --dry-run < ../../patches/charrua-lease.patch >/dev/null 2>&1 || \
+	  { patch -p1 -f --dry-run < ../../patches/charrua-lease.patch && patch -p1 -f < ../../patches/charrua-lease.patch; }; }
+
+dist/agent.hvt: soma-products dhcp-client
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
@@ -56,4 +62,4 @@ audit-soma:
 clean:
 	rm -rf _build dist/agent.hvt mirage .extract .receipts .lock build-info lx/.extract lx/.products lx/.receipts lx/.lock lx/native_modules.sexp lx/build-info
 
-.PHONY: all clean test test-soma audit-soma soma-products soma-allocator soma-shell soma-kernel soma-shell-catalog
+.PHONY: dhcp-client all clean test test-soma audit-soma soma-products soma-allocator soma-shell soma-kernel soma-shell-catalog

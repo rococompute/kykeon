@@ -6,14 +6,14 @@
 # GNU mv's first renameat2(RENAME_NOREPLACE) replaced /tmp with a file.
 #
 # Needs an ARM64 glibc sysroot that has bash and coreutils. The default is
-# soma-builder's toolchain overlay; set KYKEON_GNU_SYSROOT to use another.
+# the Soma builder overlay; set KYKEON_GNU_SYSROOT to use another.
 # Exits 77 (skipped) when there is none.
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-sysroot=${KYKEON_GNU_SYSROOT:-$here/../soma-builder/_build/overlay}
+sysroot=${KYKEON_GNU_SYSROOT:-$here/../soma/builder/_build/overlay}
 if [ ! -f "$sysroot/bin/bash" ] || [ ! -f "$sysroot/usr/bin/mv" ]; then
   echo "gnu-fs-semantics: skipped: no ARM64 sysroot with bash and coreutils at $sysroot" >&2
-  echo "gnu-fs-semantics: build soma-builder's toolchain overlay or set KYKEON_GNU_SYSROOT" >&2
+  echo "gnu-fs-semantics: build the Soma builder overlay or set KYKEON_GNU_SYSROOT" >&2
   exit 77
 fi
 run=$here/build/gnu-fs-semantics

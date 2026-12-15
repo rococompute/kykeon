@@ -180,7 +180,7 @@ class PrimeSupport(unittest.TestCase):
         repo = self.root / 'kykeon'
         for name in ('scripts', 'broker', 'bin'):
             (repo / name).mkdir(parents=True)
-        for name in ('agent.sh', 'toolchain.sh', 'guest-network.sh', 'mkrootfs.sh', 'archive-tree.py', 'pack-agent-root.py', 'prime-payload.py', 'prime-requirements.txt', 'linux_payload.py'):
+        for name in ('agent.sh', 'align-tar.py', 'toolchain.sh', 'guest-network.sh', 'mkrootfs.sh', 'archive-tree.py', 'pack-agent-root.py', 'prime-payload.py', 'prime-requirements.txt', 'linux_payload.py'):
             shutil.copy2(HERE / 'scripts' / name, repo / 'scripts' / name)
         for name, body in {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',

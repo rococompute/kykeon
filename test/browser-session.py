@@ -10,10 +10,12 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts/browser'))
 from relay import Relay
-from session import Browser
+from session import AllocationPending, Browser
 from viewer import Viewer
 
 
@@ -97,6 +99,39 @@ class BrowserBudget(unittest.TestCase):
             self.assertEqual(watcher.wait(8), 0)
             with self.assertRaises(ProcessLookupError):
                 os.kill(child_pid, 0)
+
+    def test_late_browser_records_wait_until_reacquired(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            wait = repo / 'browser-wait'
+            (repo / 'scripts').mkdir()
+            launcher = repo / 'scripts/run'
+            launcher.write_text(f'''#!/bin/sh
+while [ ! -f "{repo}/release" ]; do sleep 0.05; done
+echo "CDP endpoint: http://192.168.105.7:$2"
+echo "DevTools listening on ws://127.0.0.1:$2/devtools/browser/abc"
+exec sleep 60
+''')
+            launcher.chmod(0o700)
+            env = dict(AGORA_COMPUTE_HVT='1', AGORA_BROWSER_WAIT_FILE=str(wait),
+                       KYKEON_BROWSER_LOG_DIR=directory, BROWSER_HOST_ACCESS='agent')
+            with patch.dict(os.environ, env), patch('session.ALLOCATION_WAIT_SECONDS', 0.05):
+                browser = Browser(repo, ipaddress.ip_network('192.168.105.0/24'))
+                try:
+                    for _ in range(2):
+                        with self.assertRaises(AllocationPending):
+                            browser.allocate('192.168.105.8', 9090)
+                    self.assertEqual([p.stem for p in repo.glob('*.log')], [wait.read_text()])
+                    (repo / 'release').touch()
+                    deadline = time.monotonic() + 5
+                    while browser.uri is None and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue(wait.exists())
+                    self.assertEqual(browser.allocate('192.168.105.8', 9090),
+                                     'ws://192.168.105.7:9090/devtools/browser/abc')
+                    self.assertFalse(wait.exists())
+                finally:
+                    browser.close()
 
     def test_lifetime(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,0 +1,198 @@
+--- a/client/lwt/dhcp_client_lwt.ml
++++ b/client/lwt/dhcp_client_lwt.ml
+@@ -32,92 +32,50 @@
+ 
+     let cond = Lwt_condition.create () in
+ 
++    (* The stack configures a static IPv4/ARP instance from the first ACK.
++       End this boot when that address is lost; Agora restarts durable guests. *)
++    let relinquish reason =
++      Log.warn (fun f -> f "DHCP address relinquished: %s" reason);
++      exit 75
++    in
+     let rec do_renew lease =
+-      let renewal =
+-        Dhcp_wire.find_renewal_t1 lease.Dhcp_wire.options
+-        |> Option.value ~default:1800l
+-        |> Int32.unsigned_to_int
+-        |> Option.value ~default:Int.max_int
++      let seconds default = function
++        | None -> default
++        | Some n -> Int32.unsigned_to_int n |> Option.value ~default:Int.max_int
+       in
+-      let t2 (* rebinding *) =
+-        Dhcp_wire.find_rebinding_t2 lease.Dhcp_wire.options
+-        |> Option.value ~default:75600l (* 21h = (7/8)*24h *)
+-        |> Int32.unsigned_to_int
+-        |> Option.value ~default:Int.max_int
++      let options = lease.Dhcp_wire.options in
++      let duration = seconds 86400 (Dhcp_wire.find_ip_lease_time options) in
++      let sleep s = Mirage_sleep.ns (Duration.of_sec s) in
++      let t2_default = duration * 7 / 8 in
++      let t2 = seconds t2_default (Dhcp_wire.find_rebinding_t2 options) in
++      let t2 = if t2 > 0 && t2 < duration then t2 else t2_default in
++      let t1_default = min (duration / 2) t2 in
++      let t1 = seconds t1_default (Dhcp_wire.find_renewal_t1 options) in
++      let t1 = if t1 > 0 && t1 < t2 then t1 else t1_default in
++      let rec retry request =
++        (match request !c with
++         | `Noop -> Lwt.return_unit
++         | `Response (next, pkt) ->
++           c := next;
++           Net.write net ~size (Dhcp_wire.pkt_into_buf pkt) >|= function
++           | Ok () -> ()
++           | Error e -> Log.warn (fun f -> f "DHCP write: %a" Net.pp_error e))
++        >>= fun () ->
++        Mirage_sleep.ns sleep_interval >>= fun () -> retry request
+       in
+-      let expiry =
+-        Dhcp_wire.find_ip_lease_time lease.Dhcp_wire.options
+-        |> Option.value ~default:86400l (* 24h *)
+-        |> Int32.unsigned_to_int
+-        |> Option.value ~default:Int.max_int
++      (* Each deadline is relative to the ACK. Only a fresh ACK cancels
++         expiration, even if a transmission fails or stalls. *)
++      let requests =
++        Lwt.pick [ (sleep t1 >>= fun () -> retry Dhcp_client.renew); sleep t2 ]
++        >>= fun () -> retry Dhcp_client.rebind
+       in
+-      let t2 = Mirage_sleep.ns @@ Duration.of_sec t2 in
+-      let expiry = Mirage_sleep.ns @@ Duration.of_sec expiry in
+-      let new_lease = Lwt_condition.wait cond >|= fun lease -> `Lease lease in
+-      Mirage_sleep.ns @@ Duration.of_sec renewal >>= fun () ->
+-      let rec send_renewal () =
+-        match Dhcp_client.renew !c with
+-        | `Noop -> 
+-          Lwt.return `Can't_renew
+-        | `Response (updated_c, pkt) ->
+-          c := updated_c;
+-          Log.debug (fun f -> f "attempted to renew lease: %a" Dhcp_client.pp updated_c);
+-          Net.write net ~size (Dhcp_wire.pkt_into_buf pkt) >>= function
+-          | Error e ->
+-            Lwt.return (`Failed_to_write e)
+-          | Ok () ->
+-            Mirage_sleep.ns sleep_interval >>= send_renewal
++      let deadline =
++        if Dhcp_wire.find_ip_lease_time options = Some Int32.minus_one
++        then fst (Lwt.task ())
++        else sleep duration >|= fun () -> relinquish "lease expired"
+       in
+-      Lwt.pick [
+-        new_lease;
+-        send_renewal ();
+-        (t2 >|= fun () -> `T2_rebinding);
+-        (expiry >|= fun () -> `Expired);
+-      ] >>= function
+-      | `Lease lease ->
+-        do_renew lease
+-      | `Can't_renew ->
+-        Log.debug (fun f -> f "Can't renew this lease; won't try");
+-        Lwt.return_unit
+-      | `T2_rebinding ->
+-        do_rebind expiry
+-      | `Expired ->
+-        Log.warn (fun f -> f "Lease expired before we could renew");
+-        failwith "DHCP lease expired"
+-      | `Failed_to_write e ->
+-        Log.err (fun f -> f "Failed to write lease renewal request: %a" Net.pp_error e);
+-        Lwt.return_unit
+-    and do_rebind expiry =
+-      let new_lease = Lwt_condition.wait cond >|= fun lease -> `Lease lease in
+-      let rec send_rebind () =
+-        match Dhcp_client.rebind !c with
+-        | `Noop ->
+-          Lwt.return `Can't_renew
+-        | `Response (updated_c, pkt) ->
+-          c := updated_c;
+-          Log.debug (fun f -> f "attempted to rebind lease: %a" Dhcp_client.pp updated_c);
+-          Net.write net ~size (Dhcp_wire.pkt_into_buf pkt) >>= function
+-          | Error e ->
+-            Lwt.return (`Failed_to_write e)
+-          | Ok () ->
+-            Mirage_sleep.ns sleep_interval >>= send_rebind
+-      in
+-      Lwt.pick [
+-        new_lease;
+-        send_rebind ();
+-        (expiry >|= fun () -> `Expired);
+-      ] >>= function
+-      | `Lease lease ->
+-        do_renew lease
+-      | `Can't_renew ->
+-        Log.debug (fun f -> f "Can't renew this lease; won't try");
+-        Lwt.return_unit
+-      | `Expired ->
+-        Log.warn (fun f -> f "Lease expired before we could renew");
+-        failwith "DHCP lease expired"
+-      | `Failed_to_write e ->
+-        Log.err (fun f -> f "Failed to write lease renewal request: %a" Net.pp_error e);
+-        Lwt.return_unit
++      Lwt.pick [ Lwt_condition.wait cond; deadline;
++                 (requests >>= fun () -> fst (Lwt.task ())) ] >>= do_renew
+     in
+     let rec get_lease cond dhcpdiscover =
+       Log.debug (fun f -> f "Sending DHCPDISCOVER...");
+@@ -150,6 +108,8 @@
+         | `Not_dhcp ->
+           t.listen buf
+         | `Response (s, action) -> begin
++            if Option.is_some (Dhcp_client.lease !c) && Option.is_none (Dhcp_client.lease s)
++            then relinquish "server revoked lease";
+             Net.write net ~size (Dhcp_wire.pkt_into_buf action) >>= function
+             | Error e ->
+               Log.err (fun f -> f "Failed to write lease transaction response: %a" Net.pp_error e);
+@@ -161,6 +121,10 @@
+         end
+         | `New_lease (s, l) ->
+           let open Dhcp_wire in
++          (match Dhcp_client.lease !c with
++           | Some old when Ipaddr.V4.compare old.yiaddr l.yiaddr <> 0 ->
++             relinquish "server changed address"
++           | _ -> ());
+           (* a lease is obtained! Note it, and replace the current listener *)
+           Log.info (fun f -> f "Lease obtained! IP: %a, routers: %a"
+                        Ipaddr.V4.pp l.yiaddr
+--- a/client/dhcp_client.ml
++++ b/client/dhcp_client.ml
+@@ -169,9 +169,8 @@
+    - 'server identifier' MUST NOT be filled in
+    - 'requested IP address' option MUST NOT be filled in
+    - 'ciaddr' MUST be filled in with client's IP address
+-   - for RENEWING we fill siaddr and unicast, for REBINDING we broadcast
+-*)
+-let renew_request ?siaddr (t : t) ~ciaddr ~xid ~chaddr =
++   - renewing requests target the server, rebinding requests are broadcast. *)
++let renew_request ?server (t : t) ~ciaddr ~xid ~chaddr =
+   let open Dhcp_wire in
+   let options = [
+     Message_type DHCPREQUEST;
+@@ -181,16 +180,8 @@
+     | [] -> options
+     | _::_ -> (Parameter_requests t.request_options) :: options
+   in
+-  let dstip, siaddr =
+-    (* [siaddr] being [Some _] signals we are renewing. When renewing:
+-       - fill siaddr and unicast to the DHCP server
+-       when rebinding:
+-       - leave siaddr all zeroes and broadcast to any DHCP server *)
+-    match siaddr with
+-    | None -> None, Ipaddr.V4.any
+-    | Some siaddr -> Some siaddr, siaddr
+-  in
+-  make_request ~srcip:ciaddr ?dstip ~ciaddr ~xid ~chaddr ~srcmac:t.srcmac ~siaddr ~options ()
++  make_request ~srcip:ciaddr ?dstip:server ~ciaddr ~xid ~chaddr
++    ~srcmac:t.srcmac ~siaddr:Ipaddr.V4.any ~options ()
+ 
+ (* make a new DHCP client. allow the user to request a specific xid, any
+    requests, and the MAC address to use as the source for Ethernet messages and
+@@ -287,7 +278,9 @@
+   | Selecting _ | Requesting _ | Rebinding _ -> `Noop
+   | Renewing (_lease, request) -> `Response (t, request)
+   | Bound lease ->
+-    let request = renew_request t ~ciaddr:lease.yiaddr ~xid:lease.xid ~chaddr:lease.chaddr ~siaddr:lease.siaddr in
++    let server = Dhcp_wire.find_server_identifier lease.options in
++    let request = renew_request ?server t ~ciaddr:lease.yiaddr
++        ~xid:lease.xid ~chaddr:lease.chaddr in
+     let state = Renewing (lease, request) in
+     `Response ({t with state = state}, request)
+ 

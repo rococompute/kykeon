@@ -74,6 +74,16 @@ static struct task tasks[TASK_COUNT] = {{
 }};
 static struct task *current = tasks;
 static uint64_t running_since;
+/* One controlling console per interactive guest. The authenticated keyboard
+ * poller owns the other end of this stream for the lifetime of PID 1. */
+static struct endpoint *terminal_input;
+static struct fs_node tty_node = {.path="/dev/tty", .mode=0020666, .ino=0x400001};
+static uint16_t terminal_size[4] = {24, 80, 0, 0};
+static struct {
+    uint32_t input, output, control, local;
+    unsigned char line, cc[19];
+} terminal_mode = {0x500, 5, 0xbf, 0x8a3b, 0, {3,28,127,21,4,0,1,0,17,19,26}};
+
 
 static void account_cpu(void)
 {
@@ -187,6 +197,8 @@ static unsigned readiness(const struct descriptor *fd)
 #ifdef KYKEON_NETWORK
     if (fd->inet) return inet_poll(fd->inet);
 #endif
+    if (terminal_input && fd->console)
+        return (fd->write_only ? 0 : ipc_poll(terminal_input) & 1) | (fd->read_only ? 0 : 4);
     if (fd->timer) return fd->counter ? 1 : 0;
     if (fd->process_id) {
         for (unsigned i = 0; i < TASK_COUNT; ++i)
@@ -636,6 +648,27 @@ static long open_file(int dirfd, uintptr_t address, unsigned flags, unsigned mod
         if ((flags & 3) || (flags & 65536)) return -13;
         return new_fd((struct descriptor){.random_device=1,.read_only=1},!!(flags & 0x80000));
     }
+    if (string_equal(path, "/dev/kykeon-keyboard") && current->pid==1 && !terminal_input &&
+        string_equal(current->executable,"/usr/bin/kykeon-terminal")) {
+        struct endpoint *writer;
+        int error = ipc_pair(1, &terminal_input, &writer);
+        if (error) return error;
+        int fd = new_fd((struct descriptor){.socket=writer, .write_only=1}, 1);
+        if (fd < 0) {
+            ipc_close(writer);
+            ipc_close(terminal_input);
+            terminal_input = 0;
+        } else {
+            for (unsigned i=0; i<3; ++i) descriptions[i].node=&tty_node;
+            descriptions[0].null=0;
+            descriptions[0].console=1;
+            descriptions[1].write_only=descriptions[2].write_only=1;
+        }
+        return fd;
+    }
+    if (terminal_input && string_equal(path, "/dev/tty"))
+        return new_fd((struct descriptor){.node=&tty_node, .console=1, .read_only=(flags&3)==0,
+                      .write_only=(flags&3)==1, .nonblock=!!(flags&0x800)}, !!(flags&0x80000));
     if (string_equal(path, "/dev/null"))
         return new_fd((struct descriptor){.null=1, .read_only=!(flags & 3)}, !!(flags & 0x80000));
     struct fs_node *node = lookup_path(path);
@@ -716,6 +749,16 @@ static long file_stat(struct disk_file f, struct fs_node *node, uintptr_t addres
         st[8] = (st[6]+511)/512;
     }
     return user_copy(address, st, sizeof st, 1) ? 0 : -14;
+}
+
+static long descriptor_stat(struct descriptor *fd, uintptr_t dest)
+{
+    if (fd->socket || fd->inet) {
+        struct fs_node stream = {0};
+        stream.mode = (fd->pipe ? 0010000 : 0140000) | 0600;
+        return file_stat((struct disk_file){0}, &stream, dest);
+    }
+    return file_stat(fd_stat(fd), fd->node, dest);
 }
 
 static long ns_stat(struct user_ns *ns, unsigned pid_inode, uintptr_t dest)
@@ -879,7 +922,8 @@ static long epoll_ctl(struct descriptor *ep, unsigned op, int number, uintptr_t 
     struct descriptor *target=descriptor(number);
     if (!ep || !target) return -9;
     if (!ep->epoll || ep==target) return -22;
-    if (!target->socket && !target->inet && !target->timer && !target->eventfd && !target->process_id) return -1;
+    if (!target->socket && !target->inet && !target->timer && !target->eventfd && !target->process_id
+        && !(terminal_input && target->console)) return -1;
     unsigned i=0;
     while (i<watch_count && !(watches[i].ep==ep && watches[i].target==target &&
            watches[i].number==number)) ++i;
@@ -1092,6 +1136,13 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
         if (fd->proc_fds || (fd->node && ((fd->node->mode & 0170000) == 0040000))) return -21;
         if (fd->socket) return nr == 0 ? ipc_read(fd->socket, b, c) : -29;
         if (fd->null) return 0;
+        if (terminal_input && fd->console) {
+            if (nr==17) return -29;
+            long n=ipc_read(terminal_input,b,c);
+            if (n==-11 && !fd->nonblock) current->state=io_wait;
+            if (n>0) wake_io();
+            return n;
+        }
         if (fd->console) return -9;
         long n = read_fd(fd, b, c, nr == 0 ? fd->pos : more->fourth);
         if (nr == 0 && n > 0) fd->pos += n;
@@ -1100,7 +1151,17 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
     case 16: {
         struct descriptor *fd=descriptor(a);
         if (!fd) return -9;
-        if ((fd->inet || fd->socket) && b==0x5421) {
+        if (terminal_input && fd->console) {
+            switch (b) {
+            case 0x5401: return user_copy(c,&terminal_mode,sizeof terminal_mode,1) ? 0 : -14;
+            case 0x5402: case 0x5403: case 0x5404:
+                return user_copy(c,&terminal_mode,sizeof terminal_mode,0) ? 0 : -14;
+            case 0x5413: return user_copy(c,terminal_size,sizeof terminal_size,1) ? 0 : -14;
+            case 0x5414: return user_copy(c,terminal_size,sizeof terminal_size,0) ? 0 : -14;
+            case 0x540f: return user_copy(c,&tasks[0].pgid,sizeof(int),1) ? 0 : -14;
+            }
+        }
+        if ((fd->inet || fd->socket || (terminal_input && fd->console)) && b==0x5421) {
             int nonblock;
             if (!user_copy(c,&nonblock,sizeof nonblock,0)) return -14;
             fd->nonblock=!!nonblock;
@@ -1303,7 +1364,7 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
     case 53: return socket_pair(a, b, c, more->fourth, 0);
     case 5:
         if (descriptor(a) && descriptor(a)->ns_handle) return ns_stat(descriptor(a)->ns,descriptor(a)->pid_inode,b);
-        return descriptor(a) ? file_stat(fd_stat(descriptor(a)), descriptor(a)->node, b) : -9;
+        return descriptor(a) ? descriptor_stat(descriptor(a), b) : -9;
     case 9: {
         struct descriptor *fd = descriptor(more->fifth);
         return mmap_user(a, b, c, more->fourth, fd && !fd->ram ? &fd->file : 0,
@@ -1503,7 +1564,7 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
             if (!user_copy(b, &first, 1, 0)) return -14;
             if (!first) {
                 struct descriptor *fd = descriptor(a);
-                return fd ? file_stat(fd_stat(fd), fd->node, c) : -9;
+                return fd ? descriptor_stat(fd, c) : -9;
             }
         }
         int error = resolve_at(at ? (int)a : -100, at ? b : a, path, nr==4 || nr==21 || (nr==262 && !(more->fourth & 256)));
@@ -1521,8 +1582,8 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
         }
         struct descriptor *held=descriptor(proc_fd(path));
         if (held && (nr==4 || (nr==262 && !(more->fourth & 256))))
-            return file_stat(fd_stat(held),held->node,at ? c : b);
-        node = lookup_path(path);
+            return descriptor_stat(held, at ? c : b);
+        node = terminal_input && string_equal(path,"/dev/tty") ? &tty_node : lookup_path(path);
         if (!node) return -2;
         if (nr == 21) return b & ~7u ? -22 : (b & ~fs_permissions(node)) ? -13 : 0;
         return file_stat(node->disk, node, at ? c : b);
@@ -1835,6 +1896,7 @@ static long dispatch(uint64_t nr, uintptr_t a, uintptr_t b, size_t c, const stru
     case 2: return open_file(-100, a, b, c);
     case 257: return open_file(a, b, c, more->fourth);
     default:
+        if (terminal_input && !trace_syscalls) return -38;
         guest_log("Kykeon x86_64: unimplemented syscall ");
         log_number(nr);
         guest_log("\n");

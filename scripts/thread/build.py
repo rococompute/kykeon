@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -30,6 +31,9 @@ def arm64_overlay(directory):
 
 
 def build(output, arch="aarch64"):
+    if os.environ.get("KYKEON_RUNTIME_BIN"):
+        shutil.copy2(Path(__file__).resolve().parents[2] / "libexec" / arch / "thread", output)
+        return
     goarch = {"aarch64": "arm64", "x86_64": "amd64"}[arch]
     with tempfile.TemporaryDirectory() as directory:
         options = ["-overlay", str(arm64_overlay(Path(directory)))] if arch == "aarch64" else []

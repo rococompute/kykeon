@@ -36,36 +36,62 @@ def access_mode():
     return mode
 
 
-def prepare_tools(*, client_required=True):
+def prepare_client():
     source = HERE / 'scripts/browser/client.c'
     cache = HERE / 'build/browser'
     cache.mkdir(parents=True, exist_ok=True)
     client = cache / 'client'
     with (cache / 'build.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if client_required and (not client.exists() or source.stat().st_mtime_ns > client.stat().st_mtime_ns):
+        if not client.exists() or source.stat().st_mtime_ns > client.stat().st_mtime_ns:
             staged = cache / 'client.tmp'
             subprocess.run(['zig', 'cc', '-target', 'aarch64-linux-musl', '-Os', '-static',
                             '-s', '-Wl,--image-base=0x400000', source, '-o', staged], check=True)
             staged.replace(client)
-        if access_mode() == 'agent':
-            return client
-        source_dir = source.parent / 'watch'
-        watcher = cache / 'browser-watch'
-        inputs = [Path(__file__), source_dir / 'Cargo.toml', source_dir / 'Cargo.lock', source_dir / 'src/main.rs']
+    return client
+
+
+def prepare_watcher(architecture):
+    if architecture not in ('aarch64', 'x86_64'):
+        raise ValueError(f'unsupported browser architecture: {architecture}')
+    cache = HERE / 'build/browser'
+    if architecture != 'aarch64':
+        cache /= architecture
+    cache.mkdir(parents=True, exist_ok=True)
+    source = HERE / 'scripts/browser/watch'
+    watcher = cache / 'browser-watch'
+    inputs = [Path(__file__), source / 'Cargo.toml', source / 'Cargo.lock', source / 'src/main.rs']
+    with (cache / 'build.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
         if not watcher.exists() or any(p.stat().st_mtime_ns > watcher.stat().st_mtime_ns for p in inputs):
-            target = 'aarch64-unknown-linux-musl'
+            target = f'{architecture}-unknown-linux-musl'
             artifacts = cache / 'cargo'
             env = dict(os.environ, CARGO_TARGET_DIR=str(artifacts),
-                       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER='rust-lld',
-                       RUSTFLAGS='-C linker-flavor=ld.lld -C relocation-model=static -C link-arg=--image-base=0x400000')
+                       RUSTFLAGS='-C linker-flavor=ld.lld ' + (
+                           '-C relocation-model=pic -C target-feature=+crt-static' if architecture == 'x86_64'
+                           else '-C relocation-model=static -C link-arg=--image-base=0x400000'))
+            env['CARGO_TARGET_' + target.upper().replace('-', '_') + '_LINKER'] = 'rust-lld'
             subprocess.run(['cargo', 'build', '--locked', '--release', '--target', target],
-                           cwd=source_dir, env=env, check=True)
+                           cwd=source, env=env, check=True)
             staged = watcher.with_suffix('.tmp')
             shutil.copy2(artifacts / target / 'release' / watcher.name, staged)
             staged.touch()
             staged.replace(watcher)
-    return client
+    return watcher
+
+
+def browser_architecture(rootfs):
+    with tarfile.open(rootfs, 'r:') as archive:
+        for member in archive:
+            if member.name.removeprefix('./') == 'opt/chromium/chrome' and member.isfile():
+                with archive.extractfile(member) as chrome:
+                    header = chrome.read(20)
+                if len(header) == 20 and header[:6] == b'\x7fELF\x02\x01':
+                    architecture = {183: 'aarch64', 62: 'x86_64'}.get(int.from_bytes(header[18:20], 'little'))
+                    if architecture:
+                        return architecture
+                break
+    raise ValueError(f'no supported Chromium executable in {rootfs}')
 
 
 def watch_disk(rootfs, watcher):
@@ -142,6 +168,13 @@ def watch_browser(argv):
         telemetry(os.environ.get('KYKEON_BROWSER_LOG'), f'Browser launcher stopped (status {child.returncode})')
 
 
+class AllocationPending(RuntimeError):
+    pass
+
+
+ALLOCATION_WAIT_SECONDS = 35
+
+
 class Browser:
     def __init__(self, repository, network, *, standalone=False):
         self.standalone = standalone
@@ -152,6 +185,8 @@ class Browser:
         self.viewer = None
         self.owner = None
         self.uri = None
+        wait_file = os.environ.get("AGORA_BROWSER_WAIT_FILE")
+        self.wait_file = Path(wait_file) if wait_file else None
         self.closed = False
         self.console = None
 
@@ -166,12 +201,23 @@ class Browser:
             if self.child is not None:
                 if self.child.poll() is None:
                     if self.uri is None:
-                        raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
+                        raise AllocationPending('browser is waiting for compute or starting; retry browser allocation')
+                    if self.wait_file:
+                        self.wait_file.unlink(missing_ok=True)
                     return self.uri
                 self.child.stdin.close()
                 self.console.join()
                 self.child = self.viewer = self.uri = None
+                if self.wait_file:
+                    self.wait_file.unlink(missing_ok=True)
             env = dict(os.environ, KYKEON=str(HERE), KYKEON_VMNET_PEER=peer, KYKEON_CDP_PORT=str(port))
+            env.pop("AGORA_REQUIRED_HOST", None)  # Only the orchestrator VM holds the host lease.
+            if browser_host := env.pop("AGORA_BROWSER_HOST", None):
+                env["AGORA_TARGET_HOST"] = browser_host
+            # A viewer may replace the native disk with a watched copy below.
+            # Only the standard image pair can be substituted during placement.
+            if not env.get('BROWSER_IMAGE') and not env.get('BROWSER_ROOTFS'):
+                env['AGORA_IMAGE_ID'] = 'unikernel-browser'
             if self.standalone:
                 env["KYKEON_STANDALONE_ACCESS"] = "1"
             env.pop("AGORA_PLACEMENT_FILE", None)  # a browser has its own lifetime and placement
@@ -189,7 +235,7 @@ class Browser:
                     scratch = tempfile.TemporaryDirectory(prefix='browser-access-')
                     log_file = Path(scratch.name) / (secrets.token_hex(16) + '.log')
                 rootfs = Path(env.get('BROWSER_ROOTFS', self.repository / '_build/rootfs.tar'))
-                env['BROWSER_ROOTFS'] = str(watch_disk(rootfs, HERE / 'build/browser/browser-watch'))
+                env['BROWSER_ROOTFS'] = str(watch_disk(rootfs, prepare_watcher(browser_architecture(rootfs))))
                 self.viewer = Viewer(log_file)
                 env['KYKEON_BROWSER_WATCH'] = '1'
 
@@ -264,7 +310,12 @@ class Browser:
                         if line.strip() == 'AGORA_HTTP 429':
                             telemetry(log_file, 'Page rate limited (HTTP 429)')
                             continue
-                        log.append(line.strip())
+                        line = line.strip()
+                        if (line.startswith('Agora: waiting for a compatible host') or
+                                re.fullmatch(r'Agora: [0-9]+ MiB guest assigned to [^\s]+', line) or
+                                line == 'DHCP timed out'):
+                            telemetry(log_file, line)
+                        log.append(line)
                         endpoint = re.fullmatch(r'CDP endpoint: http://([0-9.]+):' + str(port), line.strip())
                         devtools = re.fullmatch(r'DevTools listening on ws://127\.0\.0\.1:' + str(port)
                                                 + r'(/devtools/browser/[0-9a-fA-F-]+)', line.strip())
@@ -281,13 +332,21 @@ class Browser:
 
             self.console = threading.Thread(target=read_console, daemon=True)
             self.console.start()
-            if ready.wait(35):
+            if ready.wait(ALLOCATION_WAIT_SECONDS):
                 if self.uri:
                     return self.uri
             elif env.get('AGORA_COMPUTE_HVT') and child.poll() is None:
                 # A pool can queue or stage a guest longer than one CDP request.
                 # Keep this allocation; the same caller can reconnect when ready.
-                raise RuntimeError('browser is waiting for compute or starting; retry browser allocation')
+                if self.wait_file and log_file:
+                    staged = self.wait_file.with_suffix(".tmp")
+                    staged.write_text(log_file.stem)
+                    staged.replace(self.wait_file)
+                    if self.uri:
+                        self.wait_file.unlink(missing_ok=True)
+                        return self.uri
+                    telemetry(log_file, 'Browser request pending; waiting for Chromium readiness')
+                raise AllocationPending('browser is waiting for compute or starting; retry browser allocation')
             telemetry(log_file, 'Chromium startup failed')
             print('browser startup:', *list(log), sep='\n', file=sys.stderr)
             child.stdin.close()
@@ -314,14 +373,17 @@ def standalone(repository, args):
         sys.exit('browser: CDP port must be between 1 and 65535')
     if sys.platform != 'darwin':
         sys.exit('standalone host access requires macOS vmnet')
-    prepare_tools(client_required=False)
     browser = Browser(Path(repository), network, standalone=True)
     def stop(signum, frame):
         raise SystemExit(128 + signum)
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, stop)
     try:
-        browser.allocate(gateway, port, args)
+        try:
+            browser.allocate(gateway, port, args)
+        except AllocationPending:
+            # Standalone owns this allocation until signalled, including staging time.
+            pass
         return browser.child.wait()
     finally:
         browser.close()
@@ -350,7 +412,7 @@ def main(argv):
                                                   ipaddress.IPv4Address(gateway))
                 or not re.fullmatch('[1-9][0-9]{0,4}', port) or int(port) > 65535):
             sys.exit('browser: preview must be a guest IPv4:PORT on the vmnet subnet')
-    client = prepare_tools()
+    client = prepare_client()
     browser = Browser(repository, network)
     token = secrets.token_hex(32)
 
@@ -389,6 +451,12 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == '--watch-disk':
+        print(watch_disk(Path(sys.argv[3]), prepare_watcher(sys.argv[2])))
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--build-watcher':
+        print(prepare_watcher(sys.argv[2]))
+        sys.exit(0)
     if sys.argv[1:2] == ['--watch-browser']:
         sys.exit(watch_browser(sys.argv[2:]))
     try:

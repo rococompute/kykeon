@@ -35,6 +35,15 @@ def add_program(archive, source, path):
         archive.addfile(entry, program)
 
 
+def guest_tool(name, source, dest, *flags):
+    if os.environ.get('KYKEON_RUNTIME_BIN'):
+        import shutil
+        shutil.copy2(HERE / 'libexec/x86_64' / name, dest)
+    else:
+        subprocess.run(['zig', 'cc', '-target', 'x86_64-linux-musl', '-Os', '-static', '-s',
+                        *flags, HERE / 'scripts' / source, '-o', dest], check=True)
+
+
 def add_tools(out, scratch, browser_script, restricted=False):
     thread = scratch / 'thread'
     subprocess.run([sys.executable, HERE / 'scripts/thread/build.py', '--arch', 'x86_64', thread], check=True)
@@ -47,8 +56,7 @@ def add_tools(out, scratch, browser_script, restricted=False):
         out.addfile(entry)
     if browser_script:
         client = scratch / 'browser'
-        subprocess.run(['zig', 'cc', '-target', 'x86_64-linux-musl', '-Os', '-static', '-s',
-                        HERE / 'scripts/browser/client.c', '-o', client], check=True)
+        guest_tool('browser', 'browser/client.c', client)
         add_program(out, client, 'usr/bin/browser')
         add_program(out, browser_script, 'usr/bin/bs')
 
@@ -107,6 +115,12 @@ def launch(scratch, original):
                 executable = '/usr/bin/mini-soma-restricted'
                 if args != [executable, '--restricted-v1'] or executable[1:] not in built.getnames():
                     raise ValueError('x86 guest lacks the restricted gremlin entry')
+            kept = os.environ.get('KYKEON_KEPT_SNAPSHOT') == '1'
+            rpc = args[0] == '/usr/bin/gizmo-rpc'
+            if rpc:
+                args[1] = executable
+            elif not (kept and args[0] == '/usr/bin/thread-shell'):
+                args[0] = executable
             env = dict(item.split('=', 1) for item in get('etc/kykeon/env'))
         with tarfile.open(disk, 'a', format=tarfile.USTAR_FORMAT) as out:
             base_length = out.offset
@@ -115,22 +129,54 @@ def launch(scratch, original):
                 env['PI_PACKAGE_DIR'] = '/opt/pi/pi'
             if 'etc/kykeon/thread' in names:
                 add_tools(out, scratch, browser_script, restricted)
-                # The x86 kernel exposes a console stream. Use the CLI's prompt
-                # mode for an Agora goal rather than its terminal UI.
-                if os.environ.get('AGORA_THREAD_GOAL') == '1':
+                goal = os.environ.get('AGORA_THREAD_GOAL') == '1'
+                if goal and profile == 'opencode' and 'run' in args[1:]:
+                    view = scratch / 'chat-view'
+                    guest_tool('chat-view', 'thread/chat-view.c', view)
+                    add_program(out, view, 'usr/bin/chat-view')
+                    args[:0] = ['/usr/bin/chat-view', 'OpenCode']
+                if kept:
+                    if rpc or args[0] == '/usr/bin/thread-shell':
+                        name = args[0].split('/')[-1]
+                        tool = scratch / name
+                        guest_tool(name, 'thread/' + ('shell.c' if name == 'thread-shell' else 'gizmo-rpc.c'), tool)
+                        add_program(out, tool, 'usr/bin/' + name)
+                    args[:0] = ['/usr/bin/thread', 'run-kept']
+                explicit_exec = profile == 'codex' and 'exec' in args[1:]
+                # Older kernels lack the keyboard device opened by this entry point.
+                interactive = (goal and profile not in ('sh', 'mini-soma-agent') and not explicit_exec and services
+                               and b'/usr/bin/kykeon-terminal\0' in kernel.read_bytes())
+                if interactive or (kept and not rpc):
+                    wrapper = scratch / 'kykeon-terminal'
+                    guest_tool('kykeon-terminal', 'thread/input.c', wrapper, '-DKYKEON_TERMINAL')
+                    add_program(out, wrapper, 'usr/bin/kykeon-terminal')
+                    args.insert(0, '/usr/bin/kykeon-terminal')
+                    env['TERM'] = 'xterm-256color'
+                elif goal and not explicit_exec:
                     modes = {'codex': ['exec', '--skip-git-repo-check'], 'claude': ['-p'],
                              'grok': ['-p'], 'muse': ['exec'], 'pi': ['--print']}
-                    args[1:1] = modes.get(profile, [])
+                    if profile == 'prime':
+                        args[1:1] = ['--mode', 'json', '--print']
+                    else:
+                        args[1:1] = modes.get(profile, [])
                     if profile == 'codex':
                         if '--no-daemon' in args:
                             args.remove('--no-daemon')
                         args[1:1] = ['--no-daemon', '--disable', 'plugins', '--disable', 'remote_plugin']
+            if 'etc/kykeon/market-db' in names:
+                client = scratch / 'market-agora'
+                subprocess.run([sys.executable, HERE / 'scripts/thread/build.py', '--arch', 'x86_64', client], check=True)
+                add_program(out, client, 'usr/bin/agora')
             gateway = next(iter(values('--broker=')), None)
-            configs = {'home/agent', 'etc/kykeon/browser', 'etc/kykeon/thread'}
+            configs = {'etc/kykeon/browser', 'etc/kykeon/thread', 'etc/kykeon/market-db'}
             if profile == 'mini-soma-agent':
                 configs.update(('etc/mini-soma.cap', 'etc/kykeon/gremlin.json'))
+            if profile == 'pi' and 'etc/kykeon/thread' in names:
+                configs.add('etc/agora-sonic.mjs')
+            if kept:
+                configs.update(('etc/kykeon/gizmo-system.md', 'etc/agora-mail.mjs', 'etc/agora-mail.send'))
             for name, entry in members:
-                if name.startswith('home/agent/') or name in configs:
+                if name.startswith('home/agent/') or name == 'home/agent' or name in configs:
                     entry.name = name
                     entry.uid = entry.gid = 1000
                     if name == 'home/agent/.claude/settings.json' and profile == 'claude' and entry.isfile():
@@ -150,7 +196,7 @@ def launch(scratch, original):
                 for key, value in env.items():
                     env[key] = value.replace('http://broker.internal:', f'http://{gateway}:')
                 add_bytes(out, 'etc/hosts', f'127.0.0.1 localhost\n{gateway} broker.internal\n'.encode(), 0o644)
-            add_bytes(out, 'etc/kykeon/argv', vector([executable, *args[1:]]))
+            add_bytes(out, 'etc/kykeon/argv', vector(args))
             add_bytes(out, 'etc/kykeon/env', vector([f'{k}={v}' for k, v in env.items()]))
     with disk.open('ab') as stream:
         stream.write(bytes(-stream.tell() % 4096))

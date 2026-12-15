@@ -299,6 +299,16 @@ test/prime-python.sh                      # real Python imports, REPL and shell
 python3 test/agents-guest.py --live        # real model calls; synthetic files only
 ```
 
+The ARM64 Mirage image renews its DHCP lease using the server's lease
+duration. When the lease expires, is revoked, or changes address, the guest
+exits with status 75. Agora can then restart the thread with a fresh lease.
+To exercise renewal, expiry, address reuse, and revocation on isolated Ethernet
+links, run the following with the same tender used to launch Kykeon:
+
+```sh
+python3 test/dhcp-lease.py /path/to/solo5-hvt unikernel/dist/agent.hvt
+```
+
 Pass agent names to select a subset, for example
 `python3 test/agents-guest.py codex muse --live`. Live checks use each original
 agent's configured provider; Pi, OpenCode and Prime default to xAI `grok-4`

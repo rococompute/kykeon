@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as directory:
                     "-Os", fixture, "-o", exe], check=True)
     disk = Path(directory) / "root.tar"
     with tarfile.open(disk, "w", format=tarfile.USTAR_FORMAT) as tar:
-        for path in ("./", "./tmp/", "./opt/", "./opt/chromium/"):
+        for path in ("./", "./tmp/", "./opt/", "./opt/chromium/", "./dev/", "./usr/", "./usr/bin/", "./etc/", "./etc/kykeon/"):
             entry = tarfile.TarInfo(path)
             entry.type = tarfile.DIRTYPE
             entry.mode = 0o1777 if path == "./tmp/" else 0o755
@@ -27,15 +27,23 @@ with tempfile.TemporaryDirectory() as directory:
         entry.uid = entry.gid = 1000
         entry.size = 3
         tar.addfile(entry, io.BytesIO(b"abc"))
-        for path in ("./opt/chromium/chrome", "./child"):
+        for name, data in [("argv", b"/usr/bin/kykeon-terminal\0Terminal fixture\0"), ("env", b"")]:
+            entry = tarfile.TarInfo("./etc/kykeon/" + name)
+            entry.size = len(data)
+            tar.addfile(entry, io.BytesIO(data))
+        for path in ("./opt/chromium/chrome", "./child", "./usr/bin/kykeon-terminal"):
             tar.add(exe, arcname=path)
-    result = subprocess.run(["qemu-system-x86_64", "-machine", "pc,accel=tcg", "-cpu", "max",
-                             "-m", "96", "-display", "none", "-serial", "stdio", "-monitor", "none",
-                             "-no-reboot", "-nodefaults", "-kernel", image, "-append", "chrome-version",
-                             "-drive", f"file={disk},format=raw,if=none,id=d,snapshot=on",
-                             "-device", "virtio-blk-pci,drive=d,disable-modern=on"],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, timeout=20, check=True)
-    print(result.stdout, end="")
-    if "x86_64 process, namespace, IPC and filesystem checks passed" not in result.stdout or "solo5_exit(0)" not in result.stdout:
-        sys.exit(1)
+    for command in ("chrome-version", "agent"):
+        result = subprocess.run(
+            ["qemu-system-x86_64", "-machine", "pc,accel=tcg", "-cpu", "max",
+             "-m", "96", "-display", "none", "-serial", "stdio", "-monitor", "none",
+             "-no-reboot", "-nodefaults", "-kernel", image, "-append", command,
+             "-drive", f"file={disk},format=raw,if=none,id=d,snapshot=on",
+             "-device", "virtio-blk-pci,drive=d,disable-modern=on"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=20, check=True)
+        print(result.stdout, end="")
+        if "solo5_exit(0)" not in result.stdout:
+            sys.exit(1)
+        if command == "chrome-version" and "x86_64 process, namespace, IPC and filesystem checks passed" not in result.stdout:
+            sys.exit(1)
