@@ -1,14 +1,14 @@
 # Kernel behaviors to fix
 
-These are behaviors of the shipping guest kernel in `unikernel/lx`. They apply to every application that boots on it: coding agents, gremlins, and the browser. The browser kernel already carries a separate EL0 patch. The agent kernel does not.
+These are behaviors of the shipping guest kernel in `unikernel/lx`. They apply to every application that boots on it: coding agents, gremlins, and the browser.
 
-## The application runs at the personality's privilege
+## The application runs at EL0, the personality at EL1
 
-`lx_stubs.c` runs the unikernel at EL1 on Solo5's identity map. The application runs at EL1t, with `SP_EL0`, in that same exception level. It can write unikernel memory and system registers, including `TTBR0`. An in-guest check, such as the network allow-list at `connect`, holds for a cooperating program. It does not hold for a program that writes the personality.
+`lx_stubs.c` runs the unikernel at EL1 on Solo5's identity map. The application runs at EL0t, with `SP_EL0`, and its traps arrive through the lower-EL AArch64 vector. The guest's page tables grant EL0 access (AP=0b01) only to guest memory; the personality and the tender's identity map stay EL1-only, so a guest can no longer write unikernel memory or system registers such as `TTBR0`. An in-guest check, such as the network allow-list at `connect`, is still defense in depth for a cooperating program, but the inner boundary now holds against a hostile one. `lx_enter_space` refuses to return if the guest somehow changed its exception level.
 
 A synchronous exception from the application (a system call, a data abort, an undefined instruction) returns from `lx_enter` into the personality. A fault in the personality itself takes another vector and reaches Solo5's panic. The VM ends. The tender can snapshot RAM and registers, and the first snapshot refuses a guest with a block device or a network. Every application guest has both, so a panicked VM cannot be restored to an earlier image.
 
-Run application code at EL0. Map the personality privileged-only, and take its traps from the lower exception level. A fault in one process then stays in that process. A fault in the personality still ends the VM, and the tender has to keep a snapshot from before that fault, including guests that have a disk and a network.
+A fault in one process stays in that process. A fault in the personality still ends the VM, and the tender has to keep a snapshot from before that fault, including guests that have a disk and a network.
 
 ## A thread that does not call the kernel stalls the guest
 
@@ -18,7 +18,7 @@ The HVT tender leaves the virtual timer masked. Nothing preempts a thread that s
 
 The main application stays on Solo5's identity map. Helper processes can have their own page tables, and those flush the TLB on every switch. A fork child copies a low page on its first write and a high page on its first touch, so until that copy it sees writes the parent makes later. Its own writes do not reach the parent. `vfork` and `posix_spawn` match the usual behavior. A child that forks again before `exec`, or a fork that cannot allocate the copy, still runs in the parent's memory for the wait.
 
-The browser kernel adds the EL0 split and private frames, and Chromium's zygote, user namespace, and PID namespaces run there. Renderer isolation is still short two kernel behaviors: the remaining low identity mappings are not owned by the process that uses them, and there are no network namespaces. A sandboxed child can still observe memory and traffic that a Linux network namespace would hide.
+The agent and browser kernels both add the EL0 split. The browser additionally carries private frames, and Chromium's zygote, user namespace, and PID namespaces run there. Renderer isolation is still short two kernel behaviors: the remaining low identity mappings are not owned by the process that uses them, and there are no network namespaces. A sandboxed child can still observe memory and traffic that a Linux network namespace would hide.
 
 Give each process a table that names only its own frames. A fork child must not observe a parent write that happens after the fork. A network namespace must confine a child's sockets to that namespace.
 
