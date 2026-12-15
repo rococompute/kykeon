@@ -611,8 +611,8 @@ if [ "$browser" = 1 ]; then
     extra_envs="$extra_envs BROWSER_PREVIEW_URL=http://$KYKEON_BROWSER_PREVIEW/"
   fi
 fi
-if [ "$gizmo_rpc" = 1 ] && { [ "$agent" != pi ] || [ -z "$thread_inbox" ]; }; then
-  echo "--gizmo-rpc requires Pi and a thread inbox" >&2; exit 2
+if [ "$gizmo_rpc" = 1 ] && { { [ "$agent" != pi ] && [ "$agent" != gremlin ]; } || [ -z "$thread_inbox" ]; }; then
+  echo "--gizmo-rpc requires Pi or Gremlin and a thread inbox" >&2; exit 2
 fi
 if [ -n "$thread_inbox" ]; then
   printf '%s' "$thread_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
@@ -644,6 +644,7 @@ if [ -n "$thread_inbox" ]; then
   fi
   if [ "$gizmo_rpc" = 1 ]; then
     guest_helper "$here/scripts/thread/gizmo-rpc.c" "$stage/thread-bin/gizmo-rpc" 0x3000000
+    if [ "$agent" = gremlin ]; then cmd=/usr/bin/mini-soma-effect; fi
     cmd="/usr/bin/gizmo-rpc $cmd"
     keys=""
   elif [ "$agent" != gremlin ]; then

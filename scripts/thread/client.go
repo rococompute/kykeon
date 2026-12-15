@@ -559,7 +559,7 @@ func marketDatabase(config []byte, args []string) error {
 // agora asks the host to run one orchestration command. The host decides
 // what is allowed; this side only carries guest files the command names.
 func mailCommand(args []string) error {
-	const usage = "usage: agora mail notifications [on|off] | inbox | read TURN | arrival"
+	const usage = "usage: agora mail notifications [on|off] | inbox | read TURN | arrival | send RECIPIENT SUBJECT BODY REQUEST_ID [IN_REPLY_TO]"
 	if len(args) == 0 {
 		return errors.New(usage)
 	}
@@ -575,6 +575,14 @@ func mailCommand(args []string) error {
 	case "inbox", "arrival":
 		if len(args) != 1 {
 			return errors.New(usage)
+		}
+	case "send":
+		if len(args) != 5 && len(args) != 6 {
+			return errors.New(usage)
+		}
+		data["recipient"], data["subject"], data["body"], data["request_id"] = args[1], args[2], args[3], args[4]
+		if len(args) == 6 {
+			data["in_reply_to"] = args[5]
 		}
 	case "read", "ack-arrival":
 		if len(args) != 2 {
