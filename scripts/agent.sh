@@ -188,11 +188,17 @@ case "$agent" in
     [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
       echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
     }
+    # The restricted gremlin's check/status/log verbs need the Soma checker
+    # and jj in the guest; the full agent keeps the minimal disk unless opted in.
+    if [ "$restricted_mini" = 1 ]; then
+      MINI_SOMA_CHECK=${MINI_SOMA_CHECK:-1}
+      KYKEON_JJ=${KYKEON_JJ:-1}
+    else
+      KYKEON_JJ=${KYKEON_JJ:-0}
+    fi
     if [ "${MINI_SOMA_CHECK:-0}" = 1 ] && [ ! -x "$mini_build/soma-check-root/usr/bin/soma" ]; then
       echo "Build the guest checker with mini-soma-agent/scripts/build-soma-tools first" >&2; exit 2
     fi
-    # Keep the minimal disk by default; market operators can enable the pinned jj.
-    KYKEON_JJ=${KYKEON_JJ:-0}
     ;;
 esac
 gw=${KYKEON_GATEWAY:-192.168.105.1}
@@ -272,7 +278,8 @@ case "$agent" in
       cp "$project_rootfs/etc/kykeon/gremlin.json" "$stage/review-layer/etc/kykeon/gremlin.json"
       cp "$stage/mini-soma.cap" "$stage/review-layer/etc/mini-soma.cap"
       unset files
-      files="$mini_build/image/root=/"
+      files=("$mini_build/image/root=/")
+      if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files+=("$mini_build/soma-check-root=/"); fi
       project_rootfs="$stage/review-layer"
       workspace_dir=""
       if [ "$route" = deepseek ]; then
