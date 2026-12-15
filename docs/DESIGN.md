@@ -226,7 +226,7 @@ has touched. Two tender features (solo5 `user-memory-map`) keep that down:
   (`lx_release_pages`; MADV_ZERO alone keeps pages resident). It never
   writes the range itself: the allocator zeroes it again on reuse, and a
   memset fallback would make never-touched pages resident (a build against
-  the opam switch's older ABI header did, tripling mini-soma-agent). A process that dirtied 320 MiB and exited used to leave the
+  the opam switch's older ABI header did, tripling gremlin). A process that dirtied 320 MiB and exited used to leave the
   guest at 279 MB; it now returns to 22 MB. The early zero makes the
   fork deviation above a little sharper: a fork child that hasn't
   exec'd reads zeros, not stale data, from memory its parent freed.

@@ -3,7 +3,7 @@
 #
 # Boot a coding-agent CLI inside a MirageOS unikernel, with credentials lent
 # by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
-# muse, pi, opencode or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
+# muse, pi, opencode, gremlin or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
 #   --inbox-tui       start a fresh interactive CLI for each Market inbox request
 #   --turn-tui        run a native Claude/Codex terminal until its completion hook
@@ -70,7 +70,8 @@
 [ -n "${BASH_VERSION:-}" ] || exec /bin/bash "$0" "$@"
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd -P)
-agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
+agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|gremlin|sh [options] [-- args]}; shift
+if [ "$agent" = mini-soma-agent ]; then agent=gremlin; fi
 keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 market_database="" market_token_file=""
@@ -125,7 +126,7 @@ parse_options() {
 }
 parse_options "$@"
 restricted_mini=0
-if [ "$agent" = mini-soma-agent ]; then
+if [ "$agent" = gremlin ]; then
   check_mini_trust() {
     case "$1" in
       trusted) ;;
@@ -184,12 +185,19 @@ if [ -n "${AGORA_COMPUTE_HVT:-}" ] && [ -n "$workspace_dir" ] && [ -z "${KYKEON_
   export KYKEON_THREAD_VARIANT KYKEON_THREAD_PROFILE
 fi
 case "$agent" in
-  mini-soma-agent)
-    mini_build=${MINI_SOMA_BUILD:-$here/../mini-soma-agent/_build}
-    KYKEON_IMAGE=$mini_build/mini-soma-agent-compact.hvt
-    if [ ! -f "$KYKEON_IMAGE" ]; then KYKEON_IMAGE=$mini_build/mini-soma-agent.hvt; fi
+  gremlin)
+    mini_build=${MINI_SOMA_BUILD:-$here/../gremlin/_build}
+    if [ ! -d "$mini_build" ] && [ -z "${MINI_SOMA_BUILD:-}" ]; then mini_build=$here/../mini-soma-agent/_build; fi
+    gremlin_entry=gremlin
+    for image in gremlin-compact.hvt gremlin.hvt mini-soma-agent-compact.hvt mini-soma-agent.hvt; do
+      KYKEON_IMAGE=$mini_build/$image
+      if [ -f "$KYKEON_IMAGE" ]; then
+        case "$image" in mini-soma-agent*) gremlin_entry=mini-soma-agent ;; esac
+        break
+      fi
+    done
     [ -f "$KYKEON_IMAGE" ] && [ -f "$mini_build/image/root/usr/bin/mini-soma-effect" ] || {
-      echo "Build mini-soma-agent with ./build image first" >&2; exit 2;
+      echo "Build gremlin with ./build image first" >&2; exit 2;
     }
     # The restricted gremlin's check/status/log verbs need the Soma checker
     # and jj in the guest; the full agent keeps the minimal disk unless opted in.
@@ -200,7 +208,7 @@ case "$agent" in
       KYKEON_JJ=${KYKEON_JJ:-0}
     fi
     if [ "${MINI_SOMA_CHECK:-0}" = 1 ] && [ ! -x "$mini_build/soma-check-root/usr/bin/soma" ]; then
-      echo "Build the guest checker with mini-soma-agent/scripts/build-soma-tools first" >&2; exit 2
+      echo "Build the guest checker with gremlin/scripts/build-soma-tools first" >&2; exit 2
     fi
     ;;
 esac
@@ -213,7 +221,7 @@ umask 077
 # A capability token for this run, bound to the one model route its agent
 # needs: the broker refuses it on any other route (broker/README.md)
 case "$agent" in
-  codex|mini-soma-agent)
+  codex|gremlin)
     route=chatgpt
     if [ "$restricted_mini" = 1 ]; then
       route=${KYKEON_GREMLIN_PROVIDER:-chatgpt}
@@ -266,13 +274,13 @@ latest_payload() {
   fi
 }
 case "$agent" in
-  mini-soma-agent)
+  gremlin)
     bin=$mini_build/image/root/usr/bin/mini-soma-effect
     mkdir -p "$stage/home/agent/work"
     printf '%s\n' "$token" >"$stage/mini-soma.cap"
     files=("$mini_build/image/root=/" "$stage/mini-soma.cap=/etc/mini-soma.cap")
     if [ "${MINI_SOMA_CHECK:-0}" = 1 ]; then files+=("$mini_build/soma-check-root=/"); fi
-    cmd=mini-soma-agent
+    cmd=$gremlin_entry
     envs="MINI_SOMA_BROKER=http://$gw:$port"
     guest_env_defaults OCAMLRUNPARAM=d=1
     if [ "$restricted_mini" = 1 ]; then
@@ -488,7 +496,7 @@ EOF
     # just the dummy shell: agent.sh sh -- -c 'git status; node -v'
     bin=/dev/null; files=(); cmd="sh"
     ;;
-  *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, sh)" >&2; exit 2 ;;
+  *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, gremlin, sh)" >&2; exit 2 ;;
 esac
 # A thread overlay containing only home and etc is disjoint from the
 # immutable vendor executable and library layers.
@@ -549,7 +557,7 @@ if [ "$inbox_tui" = 1 ]; then
   [ -n "$market_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Market inbox and its own terminal" >&2; exit 2; }
   guest_helper "$here/scripts/inbox-tui.c" "$stage/inbox-tui" 0x400000
   files+=("$stage/inbox-tui=/usr/bin/inbox-tui")
-  if [ "$agent" = mini-soma-agent ]; then cmd="/usr/bin/mini-soma-effect --market-request"; fi
+  if [ "$agent" = gremlin ]; then cmd="/usr/bin/mini-soma-effect --market-request"; fi
   cmd="/usr/bin/inbox-tui $cmd"
 fi
 # Disposable native terminals end at the provider's turn-complete hook.
@@ -638,7 +646,7 @@ if [ -n "$thread_inbox" ]; then
     guest_helper "$here/scripts/thread/gizmo-rpc.c" "$stage/thread-bin/gizmo-rpc" 0x3000000
     cmd="/usr/bin/gizmo-rpc $cmd"
     keys=""
-  elif [ "$agent" != mini-soma-agent ]; then
+  elif [ "$agent" != gremlin ]; then
     guest_helper "$here/scripts/thread/input.c" "$stage/thread-bin/thread-input" 0x3000000
     keys=thread-input
   fi
@@ -802,7 +810,7 @@ else
   tender=${AGORA_COMPUTE_HVT:-$tender}
 fi
 agent_default_mib=4096
-if [ "$agent" = mini-soma-agent ] && [ "${KYKEON_IMAGE##*/}" = mini-soma-agent-compact.hvt ]; then
+if [ "$agent" = gremlin ] && [[ "${KYKEON_IMAGE##*/}" == *-compact.hvt ]]; then
   agent_default_mib=512
 fi
 guest_mib=${KYKEON_AGENT_MEMORY_MIB:-$agent_default_mib}

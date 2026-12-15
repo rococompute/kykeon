@@ -70,14 +70,20 @@ BROKER_CONFIGS = {
 
 def launch(scratch, original):
     profile = os.environ['KYKEON_THREAD_PROFILE']
+    if profile == 'mini-soma-agent':
+        profile = 'gremlin'
     images = Path(os.environ.get('KYKEON_X86_AGENT_IMAGES', HERE / 'build/x86_64'))
-    if profile not in ('claude', 'codex', 'grok', 'muse', 'pi', 'opencode', 'prime', 'mini-soma-agent', 'sh'):
+    if profile not in ('claude', 'codex', 'grok', 'muse', 'pi', 'opencode', 'prime', 'gremlin', 'sh'):
         return None
-    if profile == 'mini-soma-agent' and os.environ.get('MINI_SOMA_CHECK') == '1':
+    if profile == 'gremlin' and os.environ.get('MINI_SOMA_CHECK') == '1':
         return None  # This image does not bundle an x86 Soma checker.
     base = images / (profile + '.tar')
     if not base.exists():
         base = base.with_suffix('.tar.gz')
+    if profile == 'gremlin' and not base.is_file():
+        base = images / 'mini-soma-agent.tar'
+        if not base.is_file():
+            base = base.with_suffix('.tar.gz')
     split = original.index('--')
     options = original[:split]
     guest = original[split+2:]
@@ -87,7 +93,7 @@ def launch(scratch, original):
     services = values('--allow=')
     kernel = images / ('agent.hvt' if services else 'agent-offline.hvt')
     gremlin_kernel = images / ('gremlin.hvt' if services else 'gremlin-offline.hvt')
-    if profile == 'mini-soma-agent' and gremlin_kernel.is_file():
+    if profile == 'gremlin' and gremlin_kernel.is_file():
         kernel = gremlin_kernel
     if not kernel.is_file() or not base.is_file():
         return None
@@ -110,7 +116,7 @@ def launch(scratch, original):
                 return built.extractfile(path).read().rstrip(b'\0').decode().split('\0')
             args = json.loads(os.environ['KYKEON_THREAD_ARGV'])
             executable = '/bin/sh' if profile == 'sh' else get('etc/kykeon/argv')[0]
-            restricted = profile == 'mini-soma-agent' and 'MINI_SOMA_TRUST=untrusted' in values('--env=')
+            restricted = profile == 'gremlin' and 'MINI_SOMA_TRUST=untrusted' in values('--env=')
             if restricted:
                 executable = '/usr/bin/mini-soma-restricted'
                 if args != [executable, '--restricted-v1'] or executable[1:] not in built.getnames():
@@ -144,7 +150,7 @@ def launch(scratch, original):
                     args[:0] = ['/usr/bin/thread', 'run-kept']
                 explicit_exec = profile == 'codex' and 'exec' in args[1:]
                 # Older kernels lack the keyboard device opened by this entry point.
-                interactive = (goal and profile not in ('sh', 'mini-soma-agent') and not explicit_exec and services
+                interactive = (goal and profile not in ('sh', 'gremlin') and not explicit_exec and services
                                and b'/usr/bin/kykeon-terminal\0' in kernel.read_bytes())
                 if interactive or (kept and not rpc):
                     wrapper = scratch / 'kykeon-terminal'
@@ -169,7 +175,7 @@ def launch(scratch, original):
                 add_program(out, client, 'usr/bin/agora')
             gateway = next(iter(values('--broker=')), None)
             configs = {'etc/kykeon/browser', 'etc/kykeon/thread', 'etc/kykeon/market-db'}
-            if profile == 'mini-soma-agent':
+            if profile == 'gremlin':
                 configs.update(('etc/mini-soma.cap', 'etc/kykeon/gremlin.json'))
             if profile == 'pi' and 'etc/kykeon/thread' in names:
                 configs.add('etc/agora-sonic.mjs')
@@ -202,10 +208,10 @@ def launch(scratch, original):
         stream.write(bytes(-stream.tell() % 4096))
     # Only this prefix came from the immutable vendor image. The append
     # contains this run's credentials, workspace and thread tools.
-    (scratch / 'agent-base.json').write_text(json.dumps([profile + '.tar', base_length]))
+    (scratch / 'agent-base.json').write_text(json.dumps([base.name.removesuffix('.gz'), base_length]))
     tender = []
     for opt in options:
-        if (profile == 'mini-soma-agent' and opt.startswith('--mem=') and
+        if (profile == 'gremlin' and opt.startswith('--mem=') and
                 not os.environ.get('KYKEON_AGENT_MEMORY_MIB')):
             opt = '--mem=384' if kernel == gremlin_kernel else '--mem=2048'
         elif opt.startswith('--block:rootfs='):

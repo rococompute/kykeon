@@ -58,7 +58,7 @@ def serve(root, provider):
                 if not pending:
                     (root / "passed").touch()
                 return
-            route = "chatgpt" if provider == "mini-soma-agent" else "anthropic"
+            route = "chatgpt" if provider == "gremlin" else "anthropic"
             token = self.headers.get("x-api-key") or self.headers["Authorization"].split()[-1]
             assert token + " " + route in (root / "broker.tokens").read_text().splitlines()
             history = data.get("input", data.get("messages"))
@@ -126,7 +126,7 @@ def check(provider):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("provider", choices=["pi","mini-soma-agent"])
+    parser.add_argument("provider", choices=["pi","gremlin"])
     parser.add_argument("--tokens", type=Path)
     args = parser.parse_args()
     if args.tokens: serve(args.tokens.parent, args.provider)
