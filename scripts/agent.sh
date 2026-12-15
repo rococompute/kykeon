@@ -120,6 +120,19 @@ parse_options() {
   option_count=$((initial_count - $#))
 }
 parse_options "$@"
+if [ "$agent" = mini-soma-agent ]; then
+  check_mini_trust() {
+    case "$1" in
+      trusted) ;;
+      untrusted) echo "The restricted gremlin guest profile is not available yet." >&2; exit 2 ;;
+      *) echo "MINI_SOMA_TRUST must be trusted or untrusted." >&2; exit 2 ;;
+    esac
+  }
+  check_mini_trust "${MINI_SOMA_TRUST-trusted}"
+  for setting in $extra_envs; do
+    case "$setting" in MINI_SOMA_TRUST=*) check_mini_trust "${setting#*=}" ;; esac
+  done
+fi
 if [ "$browser" = 1 ] && [ -z "${KYKEON_BROWSER_CONFIG:-}" ]; then
   exec python3 "$here/scripts/browser/session.py" "$here/scripts/agent.sh" "$agent" "$@"
 fi
