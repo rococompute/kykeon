@@ -35,10 +35,12 @@ def add_program(archive, source, path):
         archive.addfile(entry, program)
 
 
-def add_tools(out, scratch, browser_script):
+def add_tools(out, scratch, browser_script, restricted=False):
     thread = scratch / 'thread'
     subprocess.run([sys.executable, HERE / 'scripts/thread/build.py', '--arch', 'x86_64', thread], check=True)
     add_program(out, thread, 'usr/bin/thread')
+    if restricted:
+        return
     for alias in ('plan', 'land', 'agora', 'save'):
         entry = tarfile.TarInfo('usr/bin/' + alias)
         entry.type, entry.mode, entry.linkname = tarfile.SYMTYPE, 0o755, '/usr/bin/thread'
@@ -100,7 +102,8 @@ def launch(scratch, original):
                 return built.extractfile(path).read().rstrip(b'\0').decode().split('\0')
             args = json.loads(os.environ['KYKEON_THREAD_ARGV'])
             executable = '/bin/sh' if profile == 'sh' else get('etc/kykeon/argv')[0]
-            if profile == 'mini-soma-agent' and 'MINI_SOMA_TRUST=untrusted' in values('--env='):
+            restricted = profile == 'mini-soma-agent' and 'MINI_SOMA_TRUST=untrusted' in values('--env=')
+            if restricted:
                 executable = '/usr/bin/mini-soma-restricted'
                 if args != [executable, '--restricted-v1'] or executable[1:] not in built.getnames():
                     raise ValueError('x86 guest lacks the restricted gremlin entry')
@@ -111,7 +114,7 @@ def launch(scratch, original):
             if profile == 'pi':
                 env['PI_PACKAGE_DIR'] = '/opt/pi/pi'
             if 'etc/kykeon/thread' in names:
-                add_tools(out, scratch, browser_script)
+                add_tools(out, scratch, browser_script, restricted)
                 # The x86 kernel exposes a console stream. Use the CLI's prompt
                 # mode for an Agora goal rather than its terminal UI.
                 if os.environ.get('AGORA_THREAD_GOAL') == '1':

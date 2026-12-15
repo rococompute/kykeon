@@ -589,7 +589,7 @@ if [ -n "$thread_inbox" ]; then
   mkdir "$stage/thread-bin"
   mv "$stage/thread" "$stage/thread-bin/"
   ln -s thread "$stage/thread-bin/plan"
-  ln -s thread "$stage/thread-bin/land"
+  if [ "$restricted_mini" = 0 ]; then ln -s thread "$stage/thread-bin/land"; fi
   # Kept workspaces (save) and the orchestrator (agora) are host decisions;
   # the inbox refuses them for an ordinary thread.
   ln -s thread "$stage/thread-bin/save"
