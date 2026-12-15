@@ -61,8 +61,10 @@ BROKER_CONFIGS = {
 def launch(scratch, original):
     profile = os.environ['KYKEON_THREAD_PROFILE']
     images = Path(os.environ.get('KYKEON_X86_AGENT_IMAGES', HERE / 'build/x86_64'))
-    if profile not in ('claude', 'codex', 'grok', 'muse', 'pi', 'opencode', 'prime', 'sh'):
+    if profile not in ('claude', 'codex', 'grok', 'muse', 'pi', 'opencode', 'prime', 'mini-soma-agent', 'sh'):
         return None
+    if profile == 'mini-soma-agent' and os.environ.get('MINI_SOMA_CHECK') == '1':
+        return None  # This image does not bundle an x86 Soma checker.
     base = images / (profile + '.tar')
     if not base.exists():
         base = base.with_suffix('.tar.gz')
@@ -114,8 +116,11 @@ def launch(scratch, original):
                             args.remove('--no-daemon')
                         args[1:1] = ['--no-daemon', '--disable', 'plugins', '--disable', 'remote_plugin']
             gateway = next(iter(values('--broker=')), None)
+            configs = {'home/agent', 'etc/kykeon/browser', 'etc/kykeon/thread'}
+            if profile == 'mini-soma-agent':
+                configs.add('etc/mini-soma.cap')
             for name, entry in members:
-                if name.startswith('home/agent/') or name in ('home/agent', 'etc/kykeon/browser', 'etc/kykeon/thread'):
+                if name.startswith('home/agent/') or name in configs:
                     entry.name = name
                     entry.uid = entry.gid = 1000
                     if name == 'home/agent/.claude/settings.json' and profile == 'claude' and entry.isfile():
@@ -144,7 +149,12 @@ def launch(scratch, original):
     (scratch / 'agent-base.json').write_text(json.dumps([profile + '.tar', base_length]))
     tender = []
     for opt in options:
-        if opt.startswith('--block:rootfs='):
+        if (profile == 'mini-soma-agent' and opt == '--mem=4096' and
+                not os.environ.get('KYKEON_AGENT_MEMORY_MIB')):
+            # The x86 kernel links at 1 GiB. Two GiB leaves room for the agent
+            # and its shell while fitting beside a 4 GiB guest on a 6 GiB runner.
+            opt = '--mem=2048'
+        elif opt.startswith('--block:rootfs='):
             opt = '--block:rootfs=' + str(disk)
         elif opt.startswith('--block-sector-size:rootfs='):
             opt = '--block-sector-size:rootfs=4096'
