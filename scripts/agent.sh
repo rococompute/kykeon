@@ -136,7 +136,7 @@ if [ "$agent" = mini-soma-agent ]; then
 fi
 if [ "$restricted_mini" = 1 ]; then
   if [ -z "$thread_inbox" ] || [ ! -f "$project_rootfs/etc/kykeon/gremlin.json" ] ||
-     [ "$open$browser$loopback$gizmo_rpc" != 0000 ] || [ -n "$stubs$keys$workspace_backend$market_inbox$market_database" ]; then
+     [ "$open$browser$loopback$gizmo_rpc" != 0000 ] || [ -n "$stubs$keys$workspace_backend$market_inbox${market_database:-}" ]; then
     echo "restricted gremlin requires an isolated Agora review workspace" >&2
     exit 2
   fi
