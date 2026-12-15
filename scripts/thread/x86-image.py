@@ -100,6 +100,10 @@ def launch(scratch, original):
                 return built.extractfile(path).read().rstrip(b'\0').decode().split('\0')
             args = json.loads(os.environ['KYKEON_THREAD_ARGV'])
             executable = '/bin/sh' if profile == 'sh' else get('etc/kykeon/argv')[0]
+            if profile == 'mini-soma-agent' and 'MINI_SOMA_TRUST=untrusted' in values('--env='):
+                executable = '/usr/bin/mini-soma-restricted'
+                if args != [executable, '--restricted-v1'] or executable[1:] not in built.getnames():
+                    raise ValueError('x86 guest lacks the restricted gremlin entry')
             env = dict(item.split('=', 1) for item in get('etc/kykeon/env'))
         with tarfile.open(disk, 'a', format=tarfile.USTAR_FORMAT) as out:
             base_length = out.offset
@@ -121,7 +125,7 @@ def launch(scratch, original):
             gateway = next(iter(values('--broker=')), None)
             configs = {'home/agent', 'etc/kykeon/browser', 'etc/kykeon/thread'}
             if profile == 'mini-soma-agent':
-                configs.add('etc/mini-soma.cap')
+                configs.update(('etc/mini-soma.cap', 'etc/kykeon/gremlin.json'))
             for name, entry in members:
                 if name.startswith('home/agent/') or name in configs:
                     entry.name = name

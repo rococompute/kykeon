@@ -120,11 +120,12 @@ parse_options() {
   option_count=$((initial_count - $#))
 }
 parse_options "$@"
+restricted_mini=0
 if [ "$agent" = mini-soma-agent ]; then
   check_mini_trust() {
     case "$1" in
       trusted) ;;
-      untrusted) echo "The restricted gremlin guest profile is not available yet." >&2; exit 2 ;;
+      untrusted) restricted_mini=1 ;;
       *) echo "MINI_SOMA_TRUST must be trusted or untrusted." >&2; exit 2 ;;
     esac
   }
@@ -132,6 +133,17 @@ if [ "$agent" = mini-soma-agent ]; then
   for setting in $extra_envs; do
     case "$setting" in MINI_SOMA_TRUST=*) check_mini_trust "${setting#*=}" ;; esac
   done
+fi
+if [ "$restricted_mini" = 1 ]; then
+  if [ -z "$thread_inbox" ] || [ ! -f "$project_rootfs/etc/kykeon/gremlin.json" ] ||
+     [ "$open$browser$loopback$gizmo_rpc" != 0000 ] || [ -n "$stubs$keys$workspace_backend$market_inbox$market_database" ]; then
+    echo "restricted gremlin requires an isolated Agora review workspace" >&2
+    exit 2
+  fi
+  for setting in $extra_envs; do
+    [ "$setting" = MINI_SOMA_TRUST=untrusted ] || { echo "restricted guest environment is fixed" >&2; exit 2; }
+  done
+  extra_envs=""
 fi
 if [ "$browser" = 1 ] && [ -z "${KYKEON_BROWSER_CONFIG:-}" ]; then
   exec python3 "$here/scripts/browser/session.py" "$here/scripts/agent.sh" "$agent" "$@"
@@ -245,6 +257,16 @@ case "$agent" in
     cmd=mini-soma-agent
     envs="MINI_SOMA_BROKER=http://$gw:$port"
     guest_env_defaults OCAMLRUNPARAM=d=1
+    if [ "$restricted_mini" = 1 ]; then
+      [ -x "$mini_build/image/root/usr/bin/mini-soma-restricted" ] || { echo "rebuild the restricted guest image" >&2; exit 2; }
+      files=("$mini_build/image/root=/" "$stage/mini-soma.cap=/etc/mini-soma.cap"
+             "$project_rootfs/etc/kykeon/gremlin.json=/etc/kykeon/gremlin.json")
+      project_rootfs=""
+      workspace_dir=""
+      envs="$envs MINI_SOMA_TRUST=untrusted"
+      cmd="/usr/bin/mini-soma-restricted --restricted-v1"
+      set --
+    fi
     ;;
   codex)
     bin=$here/payloads/dl/codex-aarch64-unknown-linux-musl

@@ -520,6 +520,18 @@ func run(args []string) error {
 	switch args[0] {
 	case "stop-hook":
 		return stopHook(os.Stdin, os.Stdout)
+	case "gremlin-submit":
+		var review struct {
+			Base  string            `json:"base"`
+			Files map[string]string `json:"files"`
+		}
+		if err := json.NewDecoder(io.LimitReader(os.Stdin, 4<<20)).Decode(&review); err != nil {
+			return err
+		}
+		var receipt map[string]any
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return requestContext(ctx, "POST", "/gremlin-submit", review, &receipt)
 	case "plan":
 		return plan(args[1:])
 	case "land":
