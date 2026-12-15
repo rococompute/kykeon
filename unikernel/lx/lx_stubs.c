@@ -234,6 +234,18 @@ static void lx_install(void)
     __asm__ __volatile__("mrs %0, vbar_el1" : "=r"(lx_saved_vbar));
     __asm__ __volatile__("msr vbar_el1, %0\n isb" ::"r"((uint64_t)lx_vectors)
                          : "memory");
+    /* AArch64 userspace reads the cache line sizes and synchronizes its own
+     * instructions by virtual address; EL0 translations still govern access. */
+    uint64_t sctlr;
+    __asm__ __volatile__("mrs %0, sctlr_el1" : "=r"(sctlr));
+    sctlr |= (UINT64_C(1) << 15) | (UINT64_C(1) << 26); /* UCT, UCI */
+    __asm__ __volatile__("msr sctlr_el1, %0\n isb" :: "r"(sctlr) : "memory");
+    /* EL0 may read the virtual and physical counters and the counter
+     * frequency without programming a timer. */
+    uint64_t counters;
+    __asm__ __volatile__("mrs %0, cntkctl_el1" : "=r"(counters));
+    counters |= (UINT64_C(1) << 0) | (UINT64_C(1) << 1); /* EL0PCTEN, EL0VCTEN */
+    __asm__ __volatile__("msr cntkctl_el1, %0\n isb" :: "r"(counters) : "memory");
     lx_installed = 1;
 }
 
@@ -518,6 +530,52 @@ value lx_space_unmap(value vpgd, value va)
     return Val_unit;
 }
 
+/* The guest runs at EL0, where reading EL1-only identification registers
+ * traps. glibc's ifunc resolvers read MIDR_EL1 and the ID_AA64* registers to
+ * pick CPU-specific routines, so answer those with the host's values and
+ * advance past the MRS.  Other trapped system instructions, such as the
+ * GCS/POR/RNG feature probes, stay faulted so the guest's own SIGILL handling
+ * observes the absence of those features. */
+static int lx_emulate_system(struct lx_ctx *ctx)
+{
+    if (((ctx->esr >> 26) & 0x3f) != 0x18) /* trapped MSR/MRS/system */
+        return 0;
+    uintptr_t pc = (uintptr_t)ctx->pc;
+    if (pc < lx_lo || !lx_hi || pc >= lx_hi)
+        return 0;
+    uint32_t insn;
+    memcpy(&insn, (const void *)pc, sizeof insn);
+    if ((insn & 0xffe00000u) != 0xd5200000u) /* mrs (not msr/sys) */
+        return 0;
+    unsigned op0 = (insn >> 19) & 0x3, op1 = (insn >> 16) & 0x7;
+    unsigned crn = (insn >> 12) & 0xf, crm = (insn >> 8) & 0xf;
+    unsigned op2 = (insn >> 5) & 0x7, rt = insn & 0x1f;
+    uint64_t value;
+    /* Read-only identification registers are safe to answer at EL0. */
+    if (op0 == 3 && op1 == 0 && crn == 0) {
+        switch ((crm << 3) | op2) {
+        case (0 << 3) | 0: __asm__ __volatile__("mrs %0, midr_el1" : "=r"(value)); break;
+        case (0 << 3) | 5: __asm__ __volatile__("mrs %0, mpidr_el1" : "=r"(value)); break;
+        case (0 << 3) | 6: __asm__ __volatile__("mrs %0, revidr_el1" : "=r"(value)); break;
+        case (4 << 3) | 4: __asm__ __volatile__("mrs %0, id_aa64pfr0_el1" : "=r"(value)); break;
+        case (4 << 3) | 5: __asm__ __volatile__("mrs %0, id_aa64pfr1_el1" : "=r"(value)); break;
+        case (5 << 3) | 0: __asm__ __volatile__("mrs %0, id_aa64dfr0_el1" : "=r"(value)); break;
+        case (5 << 3) | 1: __asm__ __volatile__("mrs %0, id_aa64dfr1_el1" : "=r"(value)); break;
+        case (6 << 3) | 0: __asm__ __volatile__("mrs %0, id_aa64isar0_el1" : "=r"(value)); break;
+        case (6 << 3) | 1: __asm__ __volatile__("mrs %0, id_aa64isar1_el1" : "=r"(value)); break;
+        case (6 << 3) | 2: __asm__ __volatile__("mrs %0, id_aa64isar2_el1" : "=r"(value)); break;
+        case (7 << 3) | 0: __asm__ __volatile__("mrs %0, id_aa64mmfr0_el1" : "=r"(value)); break;
+        case (7 << 3) | 1: __asm__ __volatile__("mrs %0, id_aa64mmfr1_el1" : "=r"(value)); break;
+        case (7 << 3) | 2: __asm__ __volatile__("mrs %0, id_aa64mmfr2_el1" : "=r"(value)); break;
+        default: return 0;
+        }
+        ctx->x[rt] = value;
+        ctx->pc += 4;
+        return 1;
+    }
+    return 0;
+}
+
 /* Run the guest on page table [ttbr] (0: the shared EL0 guest view). */
 value lx_enter_space(value c, value vttbr)
 {
@@ -552,7 +610,18 @@ value lx_enter_space(value c, value vttbr)
      * flags come from that state; select the exception level here. */
     context->pstate = (context->pstate & 0xf0000000UL) | 0x3c0;
     ttbr0_switch(t);
-    lx_enter_asm(context);
+    for (;;) {
+        lx_enter_asm(context);
+        if ((context->pstate & 0x1f) != 0)
+            break;
+        if (((context->esr >> 26) & 0x3f) != 0x18)
+            break; /* only trapped system accesses are emulated */
+        ttbr0_switch(lx_default_ttbr);
+        int emulated = lx_emulate_system(context);
+        if (!emulated)
+            break;
+        ttbr0_switch(t);
+    }
     ttbr0_switch(lx_default_ttbr);
     if ((context->pstate & 0x1f) != 0)
         caml_failwith("lx: unexpected guest exception level");
