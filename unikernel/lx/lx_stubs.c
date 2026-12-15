@@ -518,7 +518,7 @@ value lx_space_unmap(value vpgd, value va)
     return Val_unit;
 }
 
-/* Run the guest on page table [ttbr] (0: solo5's identity map). */
+/* Run the guest on page table [ttbr] (0: the shared EL0 guest view). */
 value lx_enter_space(value c, value vttbr)
 {
     uint64_t t = Long_val(vttbr);
