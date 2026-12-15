@@ -539,6 +539,7 @@ if [ "$inbox_tui" = 1 ]; then
   [ -n "$market_inbox" ] && [ "$turn_tui" = 0 ] || { echo "--inbox-tui requires a Market inbox and its own terminal" >&2; exit 2; }
   guest_helper "$here/scripts/inbox-tui.c" "$stage/inbox-tui" 0x400000
   files+=("$stage/inbox-tui=/usr/bin/inbox-tui")
+  if [ "$agent" = mini-soma-agent ]; then cmd="/usr/bin/mini-soma-effect --market-request"; fi
   cmd="/usr/bin/inbox-tui $cmd"
 fi
 # Disposable native terminals end at the provider's turn-complete hook.

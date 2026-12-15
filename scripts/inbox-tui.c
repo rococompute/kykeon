@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
         printf("\r\n[Market] %s session for %s\r\n", role, id);
         fflush(stdout);
         snprintf(prompt, sizeof prompt,
-            "You are the monopoly %s. Read /home/agent/work/INSTRUCTIONS.md and run "
+            "You are the participant handling this %s assignment. Read /home/agent/work/INSTRUCTIONS.md and run "
             "market-inbox request %s. Handle only that request. Return after handing it in.",
             role, id);
         struct termios saved;

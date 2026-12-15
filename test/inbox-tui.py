@@ -45,7 +45,7 @@ exec sleep 60
         calls = (root / "calls").read_text().splitlines()
         assert len(calls) == len({line.split()[0] for line in calls}) == 4, calls
         for index, role, line in zip([1, 2, 2, 3], ["leader", "implementer", "implementer", "leader"], calls):
-            assert f"monopoly {role}." in line and f"request 123-{index}." in line, line
+            assert f"this {role} assignment." in line and f"request 123-{index}." in line, line
         assert (root / "round").read_text().strip() == "4"
     finally:
         proc.terminate()
