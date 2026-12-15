@@ -264,9 +264,12 @@ case "$agent" in
     guest_env_defaults OCAMLRUNPARAM=d=1
     if [ "$restricted_mini" = 1 ]; then
       [ -x "$mini_build/image/root/usr/bin/mini-soma-restricted" ] || { echo "rebuild the restricted guest image" >&2; exit 2; }
-      files=("$mini_build/image/root=/" "$stage/mini-soma.cap=/etc/mini-soma.cap"
-             "$project_rootfs/etc/kykeon/gremlin.json=/etc/kykeon/gremlin.json")
-      project_rootfs=""
+      mkdir -p "$stage/review-layer/etc/kykeon"
+      cp "$project_rootfs/etc/kykeon/gremlin.json" "$stage/review-layer/etc/kykeon/gremlin.json"
+      cp "$stage/mini-soma.cap" "$stage/review-layer/etc/mini-soma.cap"
+      unset files
+      files="$mini_build/image/root=/"
+      project_rootfs="$stage/review-layer"
       workspace_dir=""
       if [ "$route" = deepseek ]; then
         envs="KYKEON_DEEPSEEK_BROKER=http://$gw:$port OCAMLRUNPARAM=d=1"
