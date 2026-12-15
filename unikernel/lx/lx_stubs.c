@@ -2,17 +2,19 @@
  * lx: run a Linux/aarch64 ELF inside a MirageOS (solo5 hvt) unikernel.
  *
  * The unikernel runs at EL1 with a flat identity map (solo5 hvt aarch64). The
- * guest program runs at EL1 too, but in "EL1t" mode, i.e. with SP_EL0 as its
- * stack pointer.  Any synchronous exception it takes (an `svc #0` system call,
- * a data abort, an undefined instruction) is therefore delivered to the
- * "current EL, SP0" vector, which only the guest can hit.  We install a vector
- * table whose SP0 entry saves the guest context and *returns from lx_enter()*
+ * guest program runs at EL0t, with SP_EL0 as its stack pointer.  Any
+ * synchronous exception it takes (an `svc #0` system call, a data abort, an
+ * undefined instruction) is therefore delivered to the "lower EL using
+ * AArch64" vector, which only the guest can hit.  We install a vector table
+ * whose lower-EL entry saves the guest context and *returns from lx_enter()*
  * to OCaml, like a coroutine switch.  OCaml then serves the system call (with
  * Lwt, so it may take as long as it likes) and calls lx_enter() again.
  *
- * All other vectors branch to solo5's own table (whose address we read from
- * VBAR_EL1 before replacing it), so the unikernel's own faults are reported as
- * before; x16 is clobbered on that path, which only leads to solo5's panic.
+ * The personality is mapped privileged-only: the guest's page tables grant EL0
+ * access only to guest memory. All other vectors branch to solo5's own table
+ * (whose address we read from VBAR_EL1 before replacing it), so the unikernel's
+ * own faults are reported as before; x16 is clobbered on that path, which only
+ * leads to solo5's panic.
  */
 #include <stdint.h>
 #include <string.h>
@@ -55,26 +57,23 @@ extern uint64_t lx_enter_asm(struct lx_ctx *ctx);
 
 /*
  * Vector table.  Each entry is 0x80 bytes; the table is 2 KiB aligned.
- *   0x000 sync  / current EL, SP0   <- the guest
- *   0x080 irq   / current EL, SP0
- *   0x100 fiq   / current EL, SP0
- *   0x180 error / current EL, SP0
- *   0x200..0x780 everything else    -> solo5
+ * Only synchronous exceptions from AArch64 EL0 enter the guest dispatcher.
+ * Forward all other vectors to Solo5, which owns exceptions taken at EL1.
  */
 __asm__(
 "   .text\n"
 "   .balign 2048\n"
 "   .globl lx_vectors\n"
 "lx_vectors:\n"
-"   b lx_guest_trap\n"                       /* 0x000 */
-"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x080 irq from guest */
-"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x100 fiq */
-"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x180 serror */
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x0\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x80\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x100\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x180\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x200\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x280\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x300\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x380\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
-"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x400\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  b lx_guest_trap\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x480\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x500\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
 "   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x580\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
@@ -157,7 +156,7 @@ __asm__(
 "   .size lx_enter_asm, .-lx_enter_asm\n"
 
 /*
- * A synchronous exception (or anything else) taken while the guest runs.
+ * A synchronous exception taken at EL0 while the guest runs.
  * We are on SP_EL1, which still holds the host's stack pointer from
  * lx_enter_asm (the guest only ever used SP_EL0).
  */
@@ -255,8 +254,8 @@ value lx_ctx_new(value unit)
     (void)unit;
     struct lx_ctx *c = ctx_alloc();
     memset(c, 0, sizeof *c);
-    /* EL1t (M=0b0100), DAIF masked. */
-    c->pstate = 0x3c4;
+    /* EL0t (M=0b0000), DAIF masked, including on the first entry. */
+    c->pstate = 0x3c0;
     return Val_long((uintptr_t)c);
 }
 
@@ -288,11 +287,11 @@ value lx_ctx_set(value c, value i, value v)
     return Val_unit;
 }
 
+value lx_enter_space(value c, value vttbr);
+
 value lx_enter(value c)
 {
-    lx_install();
-    lx_enter_asm(CTX(c));
-    return Val_unit;
+    return lx_enter_space(c, Val_long(0));
 }
 
 /* ---- per-process address spaces ---------------------------------------
@@ -306,6 +305,7 @@ value lx_enter(value c)
  * personality itself always runs on solo5's table and translates the
  * process's pointers explicitly (Guest.tr). */
 
+#define PG_EL0 (1UL << 6)
 #define PG_AF (1UL << 10)
 #define PG_NG (1UL << 11)
 #define PG_SH (3UL << 8)
@@ -318,6 +318,8 @@ value lx_enter(value c)
 #define PG_PAGE 3UL
 #define PG_BLOCK 1UL
 #define PG_ADDR_MASK 0x0000fffffffff000UL
+
+static uintptr_t lx_lo = 0x200000, lx_hi = 0;
 
 static uint64_t *pgt_page(void)
 {
@@ -381,6 +383,7 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
     uint64_t rlo = Long_val(vrlo), rhi = Long_val(vrhi);
     const uint64_t page_exec = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
     const uint64_t page_ro = PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
+    const uint64_t user = PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN;
     const uint64_t block_exec = PG_BLOCK | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
     uint64_t *pgd = pgt_page();
     if (!pgd)
@@ -398,8 +401,10 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
             uint64_t base = (gb << 30) | (i << 21), bend = base + (1UL << 21);
             int first = base == 0, remap = base < hi && bend > lo;
             int ro_all = base >= rlo && bend <= rhi, ro_some = base < rhi && bend > rlo;
-            if (!first && !remap && (ro_all || !ro_some)) {
-                pmd[i] = base | block_exec | (ro_all ? PG_RO : 0);
+            int user_all = base >= lx_lo && bend <= lx_hi;
+            int user_some = base < lx_hi && bend > lx_lo;
+            if (!first && !remap && (ro_all || !ro_some) && (user_all || !user_some)) {
+                pmd[i] = base | (user_all ? PG_BLOCK | user : block_exec) | (ro_all ? PG_RO : 0);
                 continue;
             }
             uint64_t *pte = pgt_page();
@@ -418,7 +423,9 @@ value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value v
                      * gets its own copy of the window there */
                     int private = va >= lo && va < hi;
                     uint64_t pa = private ? va - lo + priv : va;
-                    pte[j] = pa | page_exec | (!private && va >= rlo && va < rhi ? PG_RO : 0);
+                    uint64_t attrs = va >= lx_lo && va < lx_hi && pa >= lx_lo && pa < lx_hi
+                        ? PG_PAGE | user : page_exec;
+                    pte[j] = pa | attrs | (!private && va >= rlo && va < rhi ? PG_RO : 0);
                 }
             }
         }
@@ -477,10 +484,15 @@ static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
 /* Demand-paged high memory: map the page at [va] to frame [pa]. */
 value lx_space_map(value vpgd, value va, value pa)
 {
+    uint64_t address = Long_val(va), frame = Long_val(pa);
+    if ((address & 4095) || (frame & 4095) ||
+        !((address >= lx_lo && address < lx_hi) ||
+          (address >= (1ULL << 33) && address < (1ULL << 40))))
+        return Val_false;
     uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
-    uint64_t *slot = pgt_slot(pgd, Long_val(va), 0);
-    uint64_t entry = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) |
-                     PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_UXN;
+    uint64_t *slot = pgt_slot(pgd, address, 0);
+    uint64_t entry = (frame & PG_ADDR_MASK) |
+                     PG_PAGE | PG_AF | PG_NG | PG_SH | PG_NORMAL | PG_EL0 | PG_PXN;
     if (slot && *slot == entry)
         return Val_true;
     /* An invalid leaf has no cached translation. Replacing a valid page
@@ -488,7 +500,7 @@ value lx_space_map(value vpgd, value va, value pa)
     if (!slot || (*slot & 1))
         forget_tagged_table((uint64_t)pgd);
     if (!slot) {
-        slot = pgt_slot(pgd, Long_val(va), 1);
+        slot = pgt_slot(pgd, address, 1);
         if (!slot)
             return Val_false;
     }
@@ -521,11 +533,29 @@ value lx_enter_space(value c, value vttbr)
                          !(tcr & (1ULL << 22)) && !(lx_default_ttbr >> 48);
 #endif
     }
-    if (t)
-        ttbr0_switch(t);
-    lx_enter_asm(CTX(c));
-    if (t)
-        ttbr0_switch(lx_default_ttbr);
+    /* Programs without a private CoW/high mapping also need an EL0 view.
+     * The tender's identity map is exclusively for kernel execution. */
+    static uint64_t guest_identity;
+    if (!t) {
+        if (!guest_identity) {
+            if (!lx_hi)
+                caml_failwith("lx: guest region is uninitialized");
+            guest_identity = Long_val(lx_space_new_native(Val_long(0), Val_long(0),
+                Val_long(0), Val_long(0), Val_long(0)));
+            if (!guest_identity)
+                caml_failwith("lx: guest page table allocation failed");
+        }
+        t = guest_identity;
+    }
+    struct lx_ctx *context = CTX(c);
+    /* Exec and signal restore both supply saved state. Only condition
+     * flags come from that state; select the exception level here. */
+    context->pstate = (context->pstate & 0xf0000000UL) | 0x3c0;
+    ttbr0_switch(t);
+    lx_enter_asm(context);
+    ttbr0_switch(lx_default_ttbr);
+    if ((context->pstate & 0x1f) != 0)
+        caml_failwith("lx: unexpected guest exception level");
     return Val_unit;
 }
 
@@ -536,7 +566,6 @@ value lx_enter_space(value c, value vttbr)
 /* Guest pointers handed to system calls must lie in guest memory: a bad
  * pointer is EFAULT for the guest, never a fault in the unikernel. */
 #include <caml/callback.h>
-static uintptr_t lx_lo = 0x200000, lx_hi = 0;
 
 value lx_set_bounds(value lo, value hi)
 {
