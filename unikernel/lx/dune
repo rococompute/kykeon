@@ -1,7 +1,7 @@
 (library
  (name lx)
  ; Checked catalog constants are rendered into Shell, not imported at runtime.
- (modules (:include build-info/native_modules.sexp))
+ (modules (:include build-info/native_modules.sexp) disk_read_diagnostics blk_read_checked tar_read_checked)
  (enabled_if (= %{context_name} "solo5"))
  (libraries lwt cstruct fmt logs mirage-mtime mirage-ptime mirage-sleep
    mirage-crypto-rng ptime re digestif)

@@ -62,4 +62,4 @@ OCaml Native Build make_operations :
   load_ops block_device node timestamp :=
   "native" "size" "read" "normalize" "protect" "mkdir" "mode" "make" "mtime" "lookup" "install_node".
 OCaml Native External Value interpret :
-  load_ops block_device node timestamp -> block_device -> promise word := "Tar_load.load_with".
+  load_ops block_device node timestamp -> block_device -> promise word := "Tar_read_checked.load_with".

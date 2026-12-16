@@ -72,5 +72,16 @@ let () =
   let _, state, tree, calls = observe Tar.load `Pending in
   assert (match state with `Return _ -> true | _ -> false);
   assert (match tree with [Some (_,_,`Dir); Some (_,_,`Range (1024,4)); Some (_,_,`Link "data")] -> true | _ -> false);
+  assert (Tar_read_checked.path_for 1025 2 = Some "/root/data");
+  assert (Tar_read_checked.path_for 1025 4 = None);
+  let disk : Blk.t = {size = String.length image; read = (fun _ _ -> raise Out_of_memory)} in
+  Blk_read_checked.register disk Tar_read_checked.path_for;
+  assert (match Blk_read_checked.read Blk.read_string disk 1025 2 with
+          | exception Out_of_memory -> true | _ -> false);
+  let pending, resolve = Lwt.wait () in
+  let observed = Blk_read_checked.read (fun _ _ _ -> pending) disk 1024 4 in
+  assert (observed == pending);
+  Lwt.wakeup_exn resolve Out_of_memory;
+  assert (match Lwt.state observed with Lwt.Fail Out_of_memory -> true | _ -> false);
   assert (List.for_all (fun (_,_,context) -> context = Some "TAR") calls);
   print_endline "PASS: public TAR retains raw field aliases, live disk ranges, exact read phases, and saved callback context."
