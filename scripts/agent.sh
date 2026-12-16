@@ -821,6 +821,11 @@ set -- solo5-vmnet $dns $allow_vmnet -- "$tender" "--mem=$guest_mib" --block:roo
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" $trace $stdin_null
+journal=""
+if [ "$agent" = gremlin ] && [ -n "$market_token_file" ]; then
+  journal="$(dirname "$market_token_file")/transcript.jsonl"
+  set -- "$@" "--env=GREMLIN_MARKET_TRANSCRIPT=1"
+fi
 for e in $envs $extra_envs; do set -- "$@" "--env=$e"; done
 for d in $dumps; do set -- "$@" "--dump=$d"; done
 if [ -n "$keys" ]; then keys=$(esc "$keys"); fi
@@ -836,6 +841,9 @@ if [ -f "$stage/jj-bin/kykeon-no-editor" ]; then
 fi
 rm -rf "$stage"
 trap - EXIT
+if [ -n "$journal" ]; then
+  exec > >(python3 "$here/scripts/gremlin-transcript.py" "$journal" "$market_token_file" "$inbox_token_file") 2>&1
+fi
 export SOLO5_HVT_READONLY_BLOCK="${SOLO5_HVT_READONLY_BLOCK-rootfs}"
 if [ "$console" = raw ] && [ -t 0 ] && saved=$(stty -g 2>/dev/null); then
   stty -echo
