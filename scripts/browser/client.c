@@ -9,10 +9,13 @@
 
 int main(int argc, char **argv)
 {
-    (void)argv;
     if (argc != 1) {
-        fprintf(stderr, "usage: browser\n");
-        return 2;
+        int help = argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"));
+        FILE *out = help ? stdout : stderr;
+        fputs("usage: browser\nPrint the paired Chromium WebSocket endpoint.\n", out);
+        if (access("/usr/bin/bs", X_OK) == 0)
+            fputs("Drive the page with bs --endpoint \"$(browser)\" test.bs. See bs --help.\n", out);
+        return help ? 0 : 2;
     }
     char ip[16], token[65], reply[512];
     unsigned port;

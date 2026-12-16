@@ -603,6 +603,7 @@ if [ "$browser" = 1 ]; then
   fi
   if [ -x "$browser_script" ]; then
     files+=("$browser_script=/usr/bin/bs")
+    if [ "$agent" = gremlin ]; then extra_envs="$extra_envs GREMLIN_BROWSER=1"; fi
   elif [ -n "${KYKEON_BROWSER_SCRIPT:-}" ]; then
     echo "agent.sh: missing BrowserScript executable: $browser_script" >&2
     exit 1
