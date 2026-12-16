@@ -128,6 +128,11 @@ def fetch(archive, destination):
         if elf_info(source / "pi") is None or json.loads((source / "package.json").read_text()).get("version") != VERSION:
             raise ValueError("archive does not contain the expected Pi release")
         (source / "KYKEON-PAYLOAD.json").write_text(json.dumps({"version": VERSION, "url": URL, "sha256": digest}, indent=2) + "\n")
+        # Recolour the built-in dark theme to Everforest Dark Soft (the same
+        # palette as c12 and the site), so `theme: dark` matches the stack.
+        overlay = HERE / "scripts" / "everforest-dark.json"
+        if overlay.is_file():
+            shutil.copyfile(overlay, source / "theme" / "dark.json")
         compress_install_file(source / "pi")
         source.rename(destination)
     print(f"Pi {VERSION} installed at {destination}; run scripts/pi-payload.py check")
