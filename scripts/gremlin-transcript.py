@@ -7,7 +7,7 @@ import sys
 import time
 
 PREFIX = b"GREMLIN_EVENT "
-KINDS = {"thinking", "command", "result", "compacting", "compacted", "submit", "error", "rejected"}
+KINDS = {"thinking", "command", "result", "compacting", "compacted", "submit", "error", "rejected", "activity"}
 LIMIT = 512 * 1024
 
 

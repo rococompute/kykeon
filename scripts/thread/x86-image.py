@@ -141,12 +141,12 @@ def launch(scratch, original):
                     guest_tool('chat-view', 'thread/chat-view.c', view)
                     add_program(out, view, 'usr/bin/chat-view')
                     args[:0] = ['/usr/bin/chat-view', 'OpenCode']
+                if rpc or (kept and args[0] == '/usr/bin/thread-shell'):
+                    name = args[0].split('/')[-1]
+                    tool = scratch / name
+                    guest_tool(name, 'thread/' + ('shell.c' if name == 'thread-shell' else 'gizmo-rpc.c'), tool)
+                    add_program(out, tool, 'usr/bin/' + name)
                 if kept:
-                    if rpc or args[0] == '/usr/bin/thread-shell':
-                        name = args[0].split('/')[-1]
-                        tool = scratch / name
-                        guest_tool(name, 'thread/' + ('shell.c' if name == 'thread-shell' else 'gizmo-rpc.c'), tool)
-                        add_program(out, tool, 'usr/bin/' + name)
                     args[:0] = ['/usr/bin/thread', 'run-kept']
                 explicit_exec = profile == 'codex' and 'exec' in args[1:]
                 # Older kernels lack the keyboard device opened by this entry point.
