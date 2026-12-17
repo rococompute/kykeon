@@ -1,0 +1,15 @@
+Module In_channel.
+  t : Type.
+  stdin : t.
+  with_open_bin : forall {A}, string -> (t -> A) -> A.
+  input_line : t -> option string.
+End In_channel.
+Module Seq.
+  t : Type -> Type.
+  unfold : forall {A S}, (S -> option (A * S)) -> S -> t A.
+  fold_left : forall {A B}, (A -> B -> A) -> A -> t B -> A.
+End Seq.
+print_endline : string -> unit.
+prerr_endline : string -> unit.
+exit : forall {A}, nat -> A.
+OCaml Bind Module "Stdlib".

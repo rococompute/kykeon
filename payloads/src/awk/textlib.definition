@@ -1,0 +1,3 @@
+concat : string -> list string -> string.
+split_on_char : Ascii.ascii -> string -> list string.
+OCaml Bind Module "String".

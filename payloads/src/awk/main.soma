@@ -1,0 +1,158 @@
+(** A record-oriented awk subset for guest shell pipelines. Compile the rules
+    once, then carry variable bindings across records and input files. *)
+Import regex runtime textlib.
+From Stdlib Require Import Lists.List Strings.Ascii Strings.String.
+From Corelib Require Import Extraction.
+Require Soma.Host.
+Import ListNotations.
+Local Open Scope string_scope.
+
+Parameter after : forall {A B : Type}, A -> (A -> B) -> B.
+Extract Constant after => "Stdlib.( |> )".
+Definition fail {A : Type} (message : string) : A :=
+  after (runtime.prerr_endline ("awk: " ++ message)) (fun _ => runtime.exit 2).
+
+Inductive token := Word (s : string) | Pattern (r : regex.re) | Literal (s : string)
+  | Open | Close | LeftParen | RightParen | Comma | Assign | Semi.
+Definition digit n := Nat.leb 48 n && Nat.leb n 57.
+Definition name_byte n := digit n || (Nat.leb 65 n && Nat.leb n 90) ||
+  (Nat.leb 97 n && Nat.leb n 122) || Nat.eqb n 95.
+Definition char_code i text := option_map nat_of_ascii (String.get i text).
+Definition part text start stop := substring start (stop-start) text.
+
+Fixpoint word_end fuel text i :=
+  match fuel with
+  | O => i
+  | S rest => match char_code i text with
+    | Some n => if name_byte n then word_end rest text (S i) else i
+    | None => i end
+  end.
+Fixpoint quoted_end fuel text delimiter i :=
+  match fuel with
+  | O => None
+  | S rest => match char_code i text with
+    | Some n => if Nat.eqb n delimiter then Some i else
+        quoted_end rest text delimiter (if Nat.eqb n 92 then i+2 else S i)
+    | None => None end
+  end.
+
+Fixpoint lex fuel text i : list token :=
+  match char_code i text with
+  | None => []
+  | Some n => match fuel with
+    | O => fail "program too long"
+    | S rest =>
+      let more := fun j => lex rest text j in
+      if name_byte n then let stop := word_end rest text (S i) in
+        Word (part text i stop) :: more stop
+      else if Nat.eqb n 47 || Nat.eqb n 34 then
+        match quoted_end rest text n (S i) with
+        | None => fail "unterminated regex or string"
+        | Some stop => let value := part text (S i) stop in
+          (if Nat.eqb n 47 then Pattern (regex.Posix.compile_pat value) else Literal value) :: more (S stop)
+        end
+      else if existsb (Nat.eqb n) [32;9;13] then more (S i)
+      else if Nat.eqb n 10 then Semi :: more (S i)
+      else match substring i 1 text with
+      | ";" => Semi :: more (S i)
+      | "{" => Open :: more (S i) | "}" => Close :: more (S i)
+      | "(" => LeftParen :: more (S i) | ")" => RightParen :: more (S i)
+      | "," => Comma :: more (S i) | "=" => Assign :: more (S i)
+      | _ => fail ("unexpected program character: " ++ substring i 1 text)
+      end
+    end
+  end.
+
+Definition vars := list (string * bool).
+Record record_state := RecordState { line : string; bindings : vars }.
+Definition action := record_state -> record_state.
+Definition substitution r replacement state :=
+  match regex.exec_opt r (line state) with
+  | None => (false,state)
+  | Some hit =>
+    let text := line state in
+    let start := regex.Group.start hit 0 in let stop := regex.Group.stop hit 0 in
+    let replaced := textlib.concat (part text start stop)
+      (textlib.split_on_char (ascii_of_nat 38) replacement) in
+    (true, RecordState (part text 0 start ++ replaced ++ substring stop (String.length text) text) (bindings state))
+  end.
+Definition with_sub {A : Type} tokens (next : (record_state -> bool * record_state) -> list token -> A) :=
+  match tokens with
+  | LeftParen :: Pattern r :: Comma :: Literal replacement :: RightParen :: rest =>
+    if String.index 0 (String (ascii_of_nat 92) "") replacement is Some _ then
+      fail "escapes in replacement strings are unsupported"
+    else next (substitution r replacement) rest
+  | _ => fail "expected sub(/pattern/, ""replacement"")"
+  end.
+Definition sequence_actions (actions : list action) state :=
+  fold_left (fun current step => step current) actions state.
+Definition is_number text := negb (String.eqb text "") &&
+  forallb (fun c => digit (nat_of_ascii c)) (list_ascii_of_string text).
+Definition set_number name value state :=
+  RecordState (line state) ((name, existsb (fun c => negb (Ascii.eqb c "0"%char)) (list_ascii_of_string value)) ::
+    filter (fun entry => negb (String.eqb (fst entry) name)) (bindings state)).
+
+Fixpoint block fuel tokens : list action * list token :=
+  match fuel with
+  | O => fail "unclosed action block"
+  | S rest =>
+    let continue := fun (step : action) tail =>
+      let '(steps, remaining) := block rest tail in (step :: steps, remaining) in
+    let statement := fun step tail => match tail with
+      | Semi :: _ | Close :: _ => continue step tail
+      | _ => fail "expected a semicolon or closing brace after statement" end in
+    match tokens with
+    | Close :: tail => ([],tail)
+    | Semi :: tail => block rest tail
+    | Word "print" :: tail => statement (fun s => after (runtime.print_endline (line s)) (fun _ => s)) tail
+    | Word "exit" :: tail => statement (fun (_ : record_state) => runtime.exit 0) tail
+    | Word "sub" :: tail => with_sub tail (fun apply tail => statement (fun s => snd (apply s)) tail)
+    | Word "if" :: LeftParen :: Word "sub" :: tail =>
+      with_sub tail (fun apply tail => match tail with
+        | RightParen :: Open :: body =>
+          let '(steps, remaining) := block rest body in
+          continue (fun s => let '(matched,changed) := apply s in
+            if matched then sequence_actions steps changed else changed) remaining
+        | _ => fail "expected ) { after if condition" end)
+    | Word name :: Assign :: Word value :: tail =>
+      if is_number value && negb (is_number name) then statement (set_number name value) tail
+      else fail "expected a variable and unsigned integer assignment"
+    | _ => fail "expected print, exit, assignment, sub, if (sub(...)), or }"
+    end
+  end.
+
+Definition rule := record_state -> record_state.
+Fixpoint rules fuel tokens : list rule :=
+  match tokens with
+  | [] => []
+  | _ => match fuel with
+    | O => fail "invalid rule list"
+    | S rest =>
+      let parse := fun (matches : record_state -> bool) body =>
+        let '(steps, tail) := block (S (List.length body)) body in
+        (fun state => if matches state then sequence_actions steps state else state) :: rules rest tail in
+      match tokens with
+      | Semi :: tail => rules rest tail
+      | Pattern r :: Open :: body => parse (fun state => if regex.exec_opt r (line state) is Some _ then true else false) body
+      | Word name :: Open :: body => parse (fun state =>
+          existsb (fun entry => String.eqb (fst entry) name && snd entry) (bindings state)) body
+      | Open :: body => parse (fun _ => true) body
+      | _ => fail "expected /regex/ { ... }, variable { ... }, or { ... }"
+      end
+    end
+  end.
+
+Definition read_records program initial channel :=
+  let records := runtime.Seq.unfold (fun _ : unit =>
+    option_map (fun text => (text,tt)) (runtime.In_channel.input_line channel)) tt in
+  runtime.Seq.fold_left (fun env text => bindings (sequence_actions program (RecordState text env))) initial records.
+Definition run source files :=
+  let tokens := lex (S (String.length source)) source 0 in
+  let program := rules (S (List.length tokens)) tokens in
+  let inputs := match files with [] => ["-"] | _ => files end in
+  after (fold_left (fun env file => if String.eqb file "-" then
+    read_records program env runtime.In_channel.stdin else
+    runtime.In_channel.with_open_bin file (read_records program env)) inputs []) (fun _ => tt).
+Definition main := match Host.argv tt with
+  | source :: files => run source files
+  | [] => fail "usage: awk PROGRAM [FILE ...]" end.

@@ -1,0 +1,12 @@
+OCaml Library "re".
+re : Type.
+Module Posix.
+  compile_pat : string -> re.
+End Posix.
+Module Group.
+  t : Type.
+  start : t -> nat -> nat.
+  stop : t -> nat -> nat.
+End Group.
+exec_opt : re -> string -> option Group.t.
+OCaml Bind Module "Re".
