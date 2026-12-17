@@ -540,16 +540,14 @@ static int lx_emulate_system(struct lx_ctx *ctx)
 {
     if (((ctx->esr >> 26) & 0x3f) != 0x18) /* trapped MSR/MRS/system */
         return 0;
-    uintptr_t pc = (uintptr_t)ctx->pc;
-    if (pc < lx_lo || !lx_hi || pc >= lx_hi)
+    /* The syndrome carries the operands of the trapped instruction.  The
+     * guest PC may be a private ELF mapping unavailable on the kernel TTBR. */
+    uint32_t iss = (uint32_t)ctx->esr;
+    if (!(iss & 1)) /* system register write */
         return 0;
-    uint32_t insn;
-    memcpy(&insn, (const void *)pc, sizeof insn);
-    if ((insn & 0xffe00000u) != 0xd5200000u) /* mrs (not msr/sys) */
-        return 0;
-    unsigned op0 = (insn >> 19) & 0x3, op1 = (insn >> 16) & 0x7;
-    unsigned crn = (insn >> 12) & 0xf, crm = (insn >> 8) & 0xf;
-    unsigned op2 = (insn >> 5) & 0x7, rt = insn & 0x1f;
+    unsigned op0 = (iss >> 20) & 3, op1 = (iss >> 14) & 7;
+    unsigned crn = (iss >> 10) & 15, crm = (iss >> 1) & 15;
+    unsigned op2 = (iss >> 17) & 7, rt = (iss >> 5) & 31;
     uint64_t value;
     /* Read-only identification registers are safe to answer at EL0. */
     if (op0 == 3 && op1 == 0 && crn == 0) {
@@ -569,7 +567,8 @@ static int lx_emulate_system(struct lx_ctx *ctx)
         case (7 << 3) | 2: __asm__ __volatile__("mrs %0, id_aa64mmfr2_el1" : "=r"(value)); break;
         default: return 0;
         }
-        ctx->x[rt] = value;
+        if (rt != 31) /* XZR discards the result. */
+            ctx->x[rt] = value;
         ctx->pc += 4;
         return 1;
     }
@@ -616,11 +615,10 @@ value lx_enter_space(value c, value vttbr)
             break;
         if (((context->esr >> 26) & 0x3f) != 0x18)
             break; /* only trapped system accesses are emulated */
-        ttbr0_switch(lx_default_ttbr);
-        int emulated = lx_emulate_system(context);
-        if (!emulated)
+        /* lx_emulate_system decodes the syndrome and never reads guest
+         * memory, so it stays on the guest's own page table. */
+        if (!lx_emulate_system(context))
             break;
-        ttbr0_switch(t);
     }
     ttbr0_switch(lx_default_ttbr);
     if ((context->pstate & 0x1f) != 0)
