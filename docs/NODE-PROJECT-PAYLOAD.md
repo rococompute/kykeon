@@ -1,7 +1,9 @@
 # Node project toolchains for agent and CI guests
 
 `scripts/agent.sh` accepts `--rootfs-dir DIR` to merge a prepared toolchain
-payload before staging the source workspace. `--loopback` permits guest-local
+payload before staging the source workspace. Set `KYKEON_ROOTFS_DIR` in a
+launcher environment to supply the default overlay for its guests. An explicit
+`--rootfs-dir` takes precedence. `--loopback` permits guest-local
 IPv4 TCP; it adds no host/tender network allowance. `KYKEON_IMAGE` selects a
 previously validated image without replacing the installed one. The default
 invocation remains unchanged when these options are absent.

@@ -29,7 +29,7 @@
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
-#   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace
+#   --rootfs-dir DIR  overlay a prepared project toolchain before the workspace (default $KYKEON_ROOTFS_DIR)
 #   --browser         provide the browser command (one lazy Chromium VM per run)
 #   --browser-host-access agent|viewer|devtools  select local browser access
 #   --browser-preview IPv4:PORT   pair a browser and permit QA of this HTTP guest
@@ -76,7 +76,7 @@ keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" d
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 market_database="" market_token_file=""
 market_inbox="" inbox_token_file="" thread_inbox="" thread_token_file=""
-project_rootfs="" loopback=0
+project_rootfs=${KYKEON_ROOTFS_DIR:-} loopback=0
 browser=0
 turn_tui=0
 inbox_tui=0
@@ -159,7 +159,7 @@ fi
 shift "$option_count"
 . "$here/scripts/guest-network.sh"
 if [ -n "$project_rootfs" ]; then
-  [ -d "$project_rootfs" ] || { echo 'agent.sh: --rootfs-dir requires an existing directory' >&2; exit 2; }
+  [ -d "$project_rootfs" ] || { echo "agent.sh: --rootfs-dir or KYKEON_ROOTFS_DIR requires an existing directory: $project_rootfs" >&2; exit 2; }
   case $project_rootfs in *=*) echo 'agent.sh: --rootfs-dir cannot contain =' >&2; exit 2 ;; esac
 fi
 case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
